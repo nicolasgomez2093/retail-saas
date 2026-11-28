@@ -3,6 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ShopError, shopAPI, type Shop as ShopData, type ShopProduct, type ShopProductDetail, type ShopVariant } from './api';
 import { accentInk, addLine, money, orderMessage, parseCart, priceText, setQuantity, sortSizes, swatchColor, total, units, variantLabel, whatsappURL, maxQuantity, type CartLine } from './cart';
 
+// Credit to the platform at the foot of every shop. Without a public site yet, it shows the name only.
+const rumbo = { name: 'Rumbo', url: '' };
+
 type Route = { slug: string; view: 'catalog' } | { slug: string; view: 'product'; id: string } | { slug: string; view: 'cart' };
 
 export function readRoute(pathname: string): Route | null {
@@ -153,6 +156,10 @@ function Store({ route, go, back: goBack }: { route: Route; go: (route: Route, r
           <WhatsAppIcon />Escribinos por WhatsApp
         </a>
       </div>
+      <p className="shop-credit">
+        Tienda creada con {rumbo.url ? <a href={rumbo.url} target="_blank" rel="noopener">{rumbo.name}</a> : <b>{rumbo.name}</b>}
+        <span className="shop-credit-sep" aria-hidden="true"> · </span><span className="shop-credit-what">Sistema de gestión para comercios</span>
+      </p>
     </footer>
   </div>;
 }
