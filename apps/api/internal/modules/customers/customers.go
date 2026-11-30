@@ -16,20 +16,89 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrInvalid = errors.New("verificá el nombre, el teléfono y la búsqueda de clientes")
+var ErrInvalid = errors.New("verificá el nombre, el teléfono, el mail, la dirección, el DNI y la búsqueda de clientes")
 
 var ErrNotFound = errors.New("cliente inexistente en la sucursal")
 
 type Customer struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Phone    string `json:"phone"`
+	Email    string `json:"email"`
+	Address  string `json:"address"`
+	Document string `json:"document"`
 }
 
+// Input creates or edits a customer. Email, Address and Document are optional: on an edit, a field left out
+// (null) keeps what the customer already had, so older screens that only send name and phone erase nothing.
 type Input struct {
-	StoreID string `json:"storeId"`
-	Name    string `json:"name"`
-	Phone   string `json:"phone"`
+	StoreID  string  `json:"storeId"`
+	Name     string  `json:"name"`
+	Phone    string  `json:"phone"`
+	Email    *string `json:"email"`
+	Address  *string `json:"address"`
+	Document *string `json:"document"`
+}
+
+const columns = "id,name,phone,email,address,document"
+
+type details struct {
+	name, phone              string
+	email, address, document *string
+}
+
+func (input Input) clean() (details, bool) {
+	d := details{name: strings.TrimSpace(input.Name), phone: strings.TrimSpace(input.Phone)}
+	trim := func(value *string) *string {
+		if value == nil {
+			return nil
+		}
+		text := strings.Join(strings.Fields(*value), " ")
+		return &text
+	}
+	d.email, d.address, d.document = trim(input.Email), trim(input.Address), trim(input.Document)
+	if d.email != nil {
+		lower := strings.ToLower(*d.email)
+		d.email = &lower
+	}
+	ok := d.name != "" && validText(d.name, 120) && validText(d.phone, 40) &&
+		(d.email == nil || validEmail(*d.email)) && (d.address == nil || validText(*d.address, 200)) &&
+		(d.document == nil || validDocument(*d.document))
+	return d, ok
+}
+
+// validEmail accepts an empty value or a plain address: one @, something on each side and a dot in the domain.
+func validEmail(value string) bool {
+	if value == "" {
+		return true
+	}
+	local, domain, found := strings.Cut(value, "@")
+	return found && validText(value, 254) && local != "" && !strings.ContainsAny(value, " ,;<>") &&
+		!strings.Contains(domain, "@") && strings.Contains(strings.Trim(domain, "."), ".")
+}
+
+// validDocument accepts an empty value or a DNI/CUIT as people write it: digits, letters, dots, dashes and spaces.
+func validDocument(value string) bool {
+	if utf8.RuneCountInString(value) > 20 {
+		return false
+	}
+	for _, r := range value {
+		if !unicode.IsDigit(r) && !unicode.IsLetter(r) && r != '.' && r != '-' && r != ' ' {
+			return false
+		}
+	}
+	return true
+}
+
+func orEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func scan(row pgx.Row, customer *Customer) error {
+	return row.Scan(&customer.ID, &customer.Name, &customer.Phone, &customer.Email, &customer.Address, &customer.Document)
 }
 
 type Balance struct {
@@ -55,30 +124,31 @@ type Service struct{ cash cash.Service }
 func New(db *pgxpool.Pool) Service { return Service{cash: cash.New(db)} }
 
 func (s Service) Create(ctx context.Context, actor auth.Identity, input Input) (Customer, error) {
-	name, phone := strings.TrimSpace(input.Name), strings.TrimSpace(input.Phone)
-	if name == "" || !validText(name, 120) || !validText(phone, 40) {
+	d, ok := input.clean()
+	if !ok {
 		return Customer{}, ErrInvalid
 	}
 	var customer Customer
 	err := s.cash.WriteStoreSales(ctx, actor, input.StoreID, func(tx pgx.Tx, _ bool) error {
-		return tx.QueryRow(ctx, `INSERT INTO customers(tenant_id,store_id,name,phone,created_by)
-			VALUES ($1,$2,$3,$4,$5) RETURNING id,name,phone`,
-			actor.TenantID, input.StoreID, name, phone, actor.UserID).Scan(&customer.ID, &customer.Name, &customer.Phone)
+		return scan(tx.QueryRow(ctx, `INSERT INTO customers(tenant_id,store_id,name,phone,email,address,document,created_by)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+columns,
+			actor.TenantID, input.StoreID, d.name, d.phone, orEmpty(d.email), orEmpty(d.address), orEmpty(d.document), actor.UserID), &customer)
 	})
 	return customer, err
 }
 
 func (s Service) Update(ctx context.Context, actor auth.Identity, id string, input Input) (Customer, error) {
-	name, phone := strings.TrimSpace(input.Name), strings.TrimSpace(input.Phone)
+	d, ok := input.clean()
 	var customerID pgtype.UUID
-	if customerID.Scan(id) != nil || !customerID.Valid || name == "" || !validText(name, 120) || !validText(phone, 40) {
+	if customerID.Scan(id) != nil || !customerID.Valid || !ok {
 		return Customer{}, ErrInvalid
 	}
 	var customer Customer
 	err := s.cash.WriteStoreSales(ctx, actor, input.StoreID, func(tx pgx.Tx, _ bool) error {
-		err := tx.QueryRow(ctx, `UPDATE customers SET name=$4, phone=$5
-			WHERE tenant_id=$1 AND store_id=$2 AND id=$3 RETURNING id,name,phone`,
-			actor.TenantID, input.StoreID, customerID, name, phone).Scan(&customer.ID, &customer.Name, &customer.Phone)
+		err := scan(tx.QueryRow(ctx, `UPDATE customers SET name=$4, phone=$5,
+			email=coalesce($6,email), address=coalesce($7,address), document=coalesce($8,document)
+			WHERE tenant_id=$1 AND store_id=$2 AND id=$3 RETURNING `+columns,
+			actor.TenantID, input.StoreID, customerID, d.name, d.phone, d.email, d.address, d.document), &customer)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -94,9 +164,10 @@ func (s Service) List(ctx context.Context, actor auth.Identity, storeID, query s
 	}
 	var page Page
 	err := s.cash.ReadStoreSales(ctx, actor, storeID, func(tx pgx.Tx, supervise bool) error {
-		rows, err := tx.Query(ctx, `SELECT id,name,phone FROM customers
-			WHERE tenant_id=$1 AND store_id=$2 AND (strpos(lower(name),lower($3)) > 0 OR strpos(phone,$3) > 0)
-			ORDER BY lower(name),id LIMIT $4 OFFSET $5`, actor.TenantID, storeID, query, limit+1, offset)
+		rows, err := tx.Query(ctx, `SELECT `+columns+` FROM customers
+			WHERE tenant_id=$1 AND store_id=$2 AND (strpos(lower(name),lower($3)) > 0 OR strpos(phone,$3) > 0
+				OR strpos(lower(email),lower($3)) > 0 OR ($4 <> '' AND strpos(regexp_replace(document,'[^0-9]','','g'),$4) > 0))
+			ORDER BY lower(name),id LIMIT $5 OFFSET $6`, actor.TenantID, storeID, query, digits(query), limit+1, offset)
 		if err != nil {
 			return err
 		}
@@ -154,6 +225,16 @@ func customerSummaries(ctx context.Context, tx pgx.Tx, actor auth.Identity, stor
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Summary])
+}
+
+// digits keeps only the digits of a search, so «30.123.456» and «30123456» find the same DNI.
+func digits(value string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, value)
 }
 
 func validText(value string, limit int) bool {

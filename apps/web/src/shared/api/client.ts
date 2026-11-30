@@ -245,7 +245,9 @@ export type CashSessionSummary = {
 };
 export type CashMovementInput = { storeId: string; type: 'manual_in' | 'manual_out'; amount: string; reason: string };
 
-export type Customer = { id: string; name: string; phone: string };
+export type Customer = { id: string; name: string; phone: string; email: string; address: string; document: string };
+/** Email, address and document left out keep what the customer already had. */
+export type CustomerInput = { name: string; phone: string; email?: string; address?: string; document?: string };
 export type CustomerSummary = { customerId: string; lastPurchase: string | null; balances: { currency: string; amount: string }[] };
 export type CustomerPage = { items: Customer[]; hasMore: boolean; summaries?: CustomerSummary[]; timezone?: string };
 export type SaleCredit = { id: string; customerId: string; customerName: string; originalAmount: string };
@@ -724,10 +726,10 @@ export const api = {
   customers: (storeId: string, query: string, offset: number, summary = false) => request<CustomerPage>(
     '/customers?' + new URLSearchParams({ store_id: storeId, q: query, offset: String(offset), ...(summary ? { summary: 'true' } : {}) }),
   ),
-  createCustomer: (storeId: string, name: string, phone: string) =>
-    request<Customer>('/customers', json('POST', { storeId, name, phone })),
-  updateCustomer: (storeId: string, customerId: string, name: string, phone: string) =>
-    request<Customer>('/customers/' + encodeURIComponent(customerId), json('PATCH', { storeId, name, phone })),
+  createCustomer: (storeId: string, input: CustomerInput) =>
+    request<Customer>('/customers', json('POST', { storeId, ...input })),
+  updateCustomer: (storeId: string, customerId: string, input: CustomerInput) =>
+    request<Customer>('/customers/' + encodeURIComponent(customerId), json('PATCH', { storeId, ...input })),
   reservations: (storeId: string, status: ReservationStatus, offset: number) => request<{ items: Reservation[]; hasMore: boolean }>(
     '/reservations?' + new URLSearchParams({ store_id: storeId, status, offset: String(offset) }),
   ),

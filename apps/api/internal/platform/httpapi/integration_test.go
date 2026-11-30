@@ -1725,6 +1725,34 @@ func TestIdentityAcrossTenants(t *testing.T) {
 	if list := request("GET", customersPath+cashQuery+"&q=0123", "", "", cashier, 200).Body.String(); !strings.Contains(list, customerID) {
 		t.Fatalf("búsqueda de clientes por teléfono incorrecta: %s", list)
 	}
+	if body := request("GET", customersPath+cashQuery+"&q=ana", "", "", cashier, 200).Body.String(); !strings.Contains(body, `"email":"","address":"","document":""`) {
+		t.Fatalf("un cliente sin datos extra debe devolverlos vacíos: %s", body)
+	}
+	for _, bad := range []string{`"email":"ana@"`, `"email":"ana prueba@mail.com"`, `"document":"30<123>"`, `"document":"123456789012345678901"`} {
+		request("PATCH", customersPath+"/"+customerID, fmt.Sprintf(`{"storeId":"%s","name":"Ana de Prueba","phone":"381 555 0123",%s}`, created.StoreID, bad), origin, cashier, 400)
+	}
+	detailed := request("PATCH", customersPath+"/"+customerID, fmt.Sprintf(`{"storeId":"%s","name":"Ana de Prueba","phone":"381 555 0123",
+		"email":" Ana@Correo.com.ar ","address":"  Av. Mitre   1234, piso 2 ","document":"30.123.456"}`, created.StoreID), origin, cashier, 200).Body.String()
+	if !strings.Contains(detailed, `"email":"ana@correo.com.ar","address":"Av. Mitre 1234, piso 2","document":"30.123.456"`) {
+		t.Fatalf("los datos del cliente no se normalizaron: %s", detailed)
+	}
+	// A screen that only knows name and phone must not erase the rest.
+	if kept := request("PATCH", customersPath+"/"+customerID, customerBody(created.StoreID, "Ana de Prueba"), origin, cashier, 200).Body.String(); !strings.Contains(kept, `"document":"30.123.456"`) || !strings.Contains(kept, `"email":"ana@correo.com.ar"`) {
+		t.Fatalf("editar sin los datos nuevos los borró: %s", kept)
+	}
+	for _, q := range []string{"30123456", "123.456", "correo.com"} {
+		if list := request("GET", customersPath+cashQuery+"&q="+q, "", "", cashier, 200).Body.String(); !strings.Contains(list, customerID) {
+			t.Fatalf("búsqueda de clientes por %q incorrecta: %s", q, list)
+		}
+	}
+	withDetails := readID(request("POST", customersPath, fmt.Sprintf(`{"storeId":"%s","name":"Bruno Datos","phone":"","email":"bruno@mail.com","address":"Calle 1","document":"20-30111222-3"}`, created.StoreID), origin, cashier, 201))
+	if list := request("GET", customersPath+cashQuery+"&q=30111222", "", "", cashier, 200).Body.String(); !strings.Contains(list, withDetails) || strings.Contains(list, customerID) {
+		t.Fatalf("alta de cliente con datos o búsqueda por CUIT incorrecta: %s", list)
+	}
+	request("PATCH", customersPath+"/"+withDetails, fmt.Sprintf(`{"storeId":"%s","name":"Bruno Datos","phone":"","email":"","address":"","document":""}`, created.StoreID), origin, cashier, 200)
+	if list := request("GET", customersPath+cashQuery+"&q=bruno", "", "", cashier, 200).Body.String(); !strings.Contains(list, `"email":"","address":"","document":""`) {
+		t.Fatalf("vaciar los datos del cliente no funcionó: %s", list)
+	}
 	if empty := request("GET", receivablesPath+cashQuery, "", "", manager, 200).Body.String(); !strings.Contains(empty, `"items":[]`) {
 		t.Fatalf("la consulta de fiados vacía debe devolver una lista: %s", empty)
 	}

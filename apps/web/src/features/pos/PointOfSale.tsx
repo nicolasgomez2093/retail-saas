@@ -431,7 +431,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     setRejection('');
     setTender('');
     setAllocations({});
-    setCustomer(reservation ? { id: reservation.customerId, name: reservation.customerName, phone: '' } : null);
+    setCustomer(reservation ? { id: reservation.customerId, name: reservation.customerName, phone: '', email: '', address: '', document: '' } : null);
   }
 
   function cashOverview(cashAssigned?: string) {

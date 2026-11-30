@@ -3140,7 +3140,7 @@ paths:
           schema: {type: boolean, default: false}
         - name: q
           in: query
-          description: Parte del nombre o teléfono.
+          description: Parte del nombre, teléfono o mail, o dígitos del DNI/CUIT (se ignoran puntos y guiones).
           schema: {type: string, maxLength: 120}
       responses:
         '200':
@@ -3192,6 +3192,9 @@ paths:
                 storeId: {type: string, format: uuid}
                 name: {type: string, minLength: 1, maxLength: 120}
                 phone: {type: string, maxLength: 40}
+                email: {type: [string, 'null'], maxLength: 254, description: 'Vacío o una dirección de mail. Se guarda en minúsculas.'}
+                address: {type: [string, 'null'], maxLength: 200}
+                document: {type: [string, 'null'], maxLength: 20, description: 'DNI o CUIT: números, letras, puntos, guiones y espacios.'}
       responses:
         '201':
           description: Cliente registrado.
@@ -3206,7 +3209,8 @@ paths:
   /api/v1/customers/{id}:
     patch:
       operationId: updateCustomer
-      summary: Actualizar nombre y teléfono de un cliente de la sucursal.
+      summary: Actualizar los datos de un cliente de la sucursal.
+      description: Mail, dirección y documento omitidos o nulos conservan el valor guardado; un texto vacío lo borra.
       parameters:
         - name: id
           in: path
@@ -3224,6 +3228,9 @@ paths:
                 storeId: {type: string, format: uuid}
                 name: {type: string, minLength: 1, maxLength: 120}
                 phone: {type: string, maxLength: 40}
+                email: {type: [string, 'null'], maxLength: 254, description: 'Vacío o una dirección de mail. Se guarda en minúsculas.'}
+                address: {type: [string, 'null'], maxLength: 200}
+                document: {type: [string, 'null'], maxLength: 20, description: 'DNI o CUIT: números, letras, puntos, guiones y espacios.'}
       responses:
         '200':
           description: Cliente actualizado.
@@ -4925,11 +4932,14 @@ components:
         contactName: {type: string}
     Customer:
       type: object
-      required: [id, name, phone]
+      required: [id, name, phone, email, address, document]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
         phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        document: {type: string}
     SaleCredit:
       type: object
       required: [id, customerId, customerName, originalAmount]

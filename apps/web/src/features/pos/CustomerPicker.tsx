@@ -1,8 +1,35 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, type Customer, type CustomerPage } from '../../shared/api/client';
+import { api, type Customer, type CustomerInput, type CustomerPage } from '../../shared/api/client';
 import { posPrice } from './priceDisplay';
 
 const pageSize = 25;
+
+const read = (form: HTMLFormElement): CustomerInput => {
+  const values = new FormData(form);
+  const text = (name: string) => String(values.get(name) ?? '');
+  return { name: text('name'), phone: text('phone'), email: text('email'), document: text('document'), address: text('address') };
+};
+
+/** Name and phone first (what a sale needs), then the optional details. */
+function CustomerFields({ customer }: { customer?: Customer }) {
+  return <div className="customer-fields">
+    <label>Nombre y apellido<input name="name" defaultValue={customer?.name} required maxLength={120} autoComplete="off" /></label>
+    <label>Teléfono<input name="phone" defaultValue={customer?.phone} type="tel" maxLength={40} autoComplete="off" /></label>
+    <label><span>Mail <small>(opcional)</small></span><input name="email" defaultValue={customer?.email} type="email" maxLength={254} autoComplete="off" /></label>
+    <label><span>DNI o CUIT <small>(opcional)</small></span><input name="document" defaultValue={customer?.document} inputMode="numeric" maxLength={20} autoComplete="off"
+      pattern="[0-9A-Za-z.\- ]*" title="Solo números, letras, puntos y guiones" /></label>
+    <label className="customer-fields-wide"><span>Dirección <small>(opcional)</small></span><input name="address" defaultValue={customer?.address} maxLength={200} autoComplete="off"
+      placeholder="Calle, número, piso, localidad" /></label>
+  </div>;
+}
+
+/** The customer's details as a short list; only what was loaded. */
+function CustomerFacts({ customer }: { customer: Customer }) {
+  const facts = [['Teléfono', customer.phone], ['Mail', customer.email], ['DNI o CUIT', customer.document], ['Dirección', customer.address]].filter(([, value]) => value);
+  if (!facts.length) return <p className="customers-muted">Todavía no tiene datos de contacto. Tocá «Editar cliente» para cargarlos.</p>;
+  return <dl className="customer-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{
+    label === 'Mail' ? <a href={'mailto:' + value}>{value}</a> : label === 'Teléfono' ? <a href={'tel:' + value.replace(/[^\d+]/g, '')}>{value}</a> : value}</dd></div>)}</dl>;
+}
 
 export function CustomerPicker({ storeId, disabled, selection, onSelect, label = 'Cliente del fiado', directory = false, directoryActive = false }: {
   directory?: boolean; directoryActive?: boolean;
@@ -62,12 +89,11 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
     if (creating.current || disabled || busy) return;
     creating.current = true;
     const form = event.currentTarget;
-    const values = new FormData(form);
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const customer = await api.createCustomer(storeId, String(values.get('name')), String(values.get('phone')));
+      const customer = await api.createCustomer(storeId, read(form));
       if (!directory) onSelect(customer);
       form.reset();
       if (directory) {
@@ -86,12 +112,12 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
   async function update(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!profile || busy || disabled) return;
-    const values = new FormData(event.currentTarget);
+    const form = event.currentTarget;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const customer = await api.updateCustomer(storeId, profile.id, String(values.get('name')), String(values.get('phone')));
+      const customer = await api.updateCustomer(storeId, profile.id, read(form));
       setProfile(customer);
       setEditing(false);
       await search(result?.query ?? '', result?.offset ?? 0);
@@ -114,7 +140,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
       event.preventDefault();
       void search(String(new FormData(event.currentTarget).get('q')));
     }}>
-      <label>Nombre o teléfono<input name="q" maxLength={120} /></label>
+      <label>Nombre, teléfono, mail o DNI<input name="q" maxLength={120} /></label>
       <button>Buscar clientes</button>
     </form>
     {result && directory && result.page.items.length > 0 && <div className="pu-card customers-table"><div className="pu-table-wrap"><table className="pu-table">
@@ -123,7 +149,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
       <tbody>{result.page.items.map((item) => {
         const summary = summaries.get(item.id);
         return <tr key={item.id}>
-          <th scope="row">{item.name}</th>
+          <th scope="row">{item.name}{item.document && <small className="customer-doc">DNI {item.document}</small>}</th>
           <td data-label="Teléfono">{item.phone || <span className="customers-muted">Sin teléfono</span>}</td>
           <td data-label="Última compra">{summary?.lastPurchase && date
             ? <time dateTime={summary.lastPurchase}>{date.format(new Date(summary.lastPurchase))}</time> : <span className="customers-muted">Sin compras</span>}</td>
@@ -154,14 +180,13 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
     {directory && profile && <section className="feature-panel customer-profile" aria-label="Ficha de cliente">
       <h3 tabIndex={-1} ref={profileHeading}>{profile.name}</h3>
       {editing ? <form aria-label="Editar cliente" onSubmit={(event) => void update(event)}>
-        <label>Nombre del cliente<input name="name" defaultValue={profile.name} required maxLength={120} /></label>
-        <label>Teléfono<input name="phone" defaultValue={profile.phone} type="tel" maxLength={40} /></label>
+        <CustomerFields customer={profile} />
         <div className="actions">
           <button>Guardar cambios</button>
           <button type="button" className="button-secondary" onClick={() => { setEditing(false); setError(''); }}>Cancelar</button>
         </div>
       </form> : <>
-        <p>{profile.phone || 'Sin teléfono registrado'}</p>
+        <CustomerFacts customer={profile} />
         <div className="actions">
           <button type="button" className="button-secondary" onClick={() => setEditing(true)}>Editar cliente</button>
           <button type="button" className="button-secondary" onClick={() => onSelect(profile)}>Ver cuenta corriente</button>
@@ -172,8 +197,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
     <details className="catalog-classifications">
       <summary>Nuevo cliente</summary>
       <form aria-label="Nuevo cliente" className="inventory-form" onSubmit={(event) => void create(event)}>
-        <label>Nombre del cliente<input name="name" required maxLength={120} /></label>
-        <label>Teléfono<input name="phone" type="tel" maxLength={40} /></label>
+        <CustomerFields />
         <button>Registrar cliente</button>
       </form>
     </details>

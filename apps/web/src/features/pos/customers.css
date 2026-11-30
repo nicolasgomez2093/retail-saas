@@ -24,3 +24,16 @@
   .app-shell .customers-view .customers-table .pu-table td.pu-cell-actions{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-start}
   .app-shell .customers-view .customers-table .pu-cell-actions .pu-btn{margin:0;flex:1}
 }
+/* Customer details: name and phone first, the optional ones after; two columns when there is room. */
+.customer-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;max-width:46rem;margin-bottom:12px}
+@media (max-width:560px){.customer-fields{grid-template-columns:minmax(0,1fr)}}
+.customer-fields>label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.customer-fields>label>input{width:100%;box-sizing:border-box}
+.customers-directory-view .customer-fields>label small,.customer-fields>label small{display:inline;font-weight:500;color:var(--p-muted,#6b7280)}
+.customer-fields .customer-fields-wide{grid-column:1/-1}
+.customer-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:10px 18px;margin:6px 0 14px}
+.customer-facts>div{min-width:0}
+.customer-facts dt{font-size:12px;color:var(--p-muted,#6b7280);font-weight:600}
+.customer-facts dd{margin:2px 0 0;font-weight:650;overflow-wrap:anywhere}
+.customer-facts a{color:inherit}
+.customer-doc{display:block;font-size:12px;font-weight:500;color:var(--p-muted,#6b7280);margin-top:2px}
