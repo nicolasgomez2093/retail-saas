@@ -1,4 +1,5 @@
 import './commercial.css';
+import './tabs.css';
 import { resolveRoute, routeHref, type Destination } from './routes';
 import { ContextLinks, ManagementHub, Navigation, SalesShortcut, navigationContext, useRouteAccess } from './Navigation';
 import { resetNavigationAccess } from '../shared/api/navigationAccess';
@@ -148,6 +149,17 @@ export function App() {
   useLayoutEffect(() => {
     if (loginChoice) heading.current?.focus();
   }, [loginChoice]);
+
+  // The section tabs stay pinned while scrolling: choosing one starts the new section from its top,
+  // and on narrow screens the chosen tab is brought into view.
+  useEffect(() => {
+    const nav = document.querySelector<HTMLElement>('main.app-shell .section-tabs');
+    if (!nav) return;
+    const active = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    if (active) nav.scrollLeft = Math.max(0, active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2);
+    const top = nav.parentElement?.getBoundingClientRect().top ?? 0;
+    if (top < 0) window.scrollTo({ top: window.scrollY + top - 8 });
+  }, [destination]);
 
   useEffect(() => {
     if (!salePending) return;
@@ -326,15 +338,15 @@ export function App() {
               {routeAccess === 'denied' && (destination !== 'stock' && !movementView || branch) && <p role="status">No tenés permiso para acceder a esta sección.</p>}
               <div hidden={routeAccess === 'denied'}>
                 {(destination === 'vender' || destination === 'ventas') && branch && routeAccess === 'allowed' &&
-                  <nav className="report-links" aria-label="Operaciones de venta">
+                  <nav className="section-tabs" aria-label="Operaciones de venta">
                     <a href={routeHref('vender')} aria-current={destination === 'vender' ? 'page' : undefined}>Punto de venta</a>
                     <a href={routeHref('ventas')} aria-current={destination === 'ventas' ? 'page' : undefined}>Historial de ventas</a>
                   </nav>}
-                {stockView && branch && <nav className="report-links inventory-tabs" aria-label="Secciones de inventario">
+                {stockView && branch && <nav className="section-tabs inventory-tabs" aria-label="Secciones de inventario">
                   {stockViews.map(([id, label]) => <a key={id} href={routeHref(id)} aria-current={stockView === id ? 'page' : undefined}>{label}</a>)}
                 </nav>}
                 {(destination === 'clientes' || customerAccounts) && branch && routeAccess === 'allowed' &&
-                  <nav className="report-links" aria-label="Operaciones de clientes">
+                  <nav className="section-tabs" aria-label="Operaciones de clientes">
                     <a href={routeHref('clientes')} aria-current={destination === 'clientes' ? 'page' : undefined}>Clientes</a>
                     <a href={routeHref('fiados')} aria-current={customerAccounts ? 'page' : undefined}>Fiados y abonos</a>
                   </nav>}

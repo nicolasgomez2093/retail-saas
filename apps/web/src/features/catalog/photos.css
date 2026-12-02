@@ -1,0 +1,22 @@
+/* Camera / gallery pickers: big, friendly buttons; the real file inputs sit invisibly on top of them. */
+.photo-pickers{display:flex;flex-wrap:wrap;gap:10px}
+.photo-picker{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;
+  border:1px dashed #9dbbad;border-radius:11px;background:#f6faf7;color:var(--accent,#22664f);font-weight:750;cursor:pointer;
+  transition:background .15s,border-color .15s,box-shadow .15s}
+.photo-picker:hover{background:#edf5f0;border-color:var(--accent,#22664f)}
+.photo-picker.primary{border-style:solid;border-color:var(--accent,#22664f);background:var(--accent,#22664f);color:#fff}
+.photo-picker.primary:hover{background:#174d3c}
+.photo-picker:focus-within{outline:2px solid var(--accent,#22664f);outline-offset:2px}
+.photo-picker.disabled{opacity:.5;cursor:default}
+.photo-picker input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:inherit;font-size:0}
+.photo-upload{display:grid;gap:8px;margin-top:12px}
+.photo-upload small{color:var(--muted,#64756e)}
+/* Photos chosen while creating a product. */
+.qa-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;list-style:none;margin:0 0 14px;padding:0}
+.qa-photos li{position:relative;aspect-ratio:4/5;border:1px solid var(--q-line,#d9e2dc);border-radius:10px;overflow:hidden;background:#f3f5f2}
+.qa-photos img{width:100%;height:100%;object-fit:cover;display:block}
+.qa-photo-main{position:absolute;left:6px;bottom:6px;padding:2px 7px;border-radius:6px;background:rgba(20,40,32,.78);color:#fff;font-size:11px;font-weight:700}
+.qa-create button.qa-photo-remove{position:absolute;top:5px;right:5px;width:28px;min-width:0;height:28px;min-height:0;padding:0;border:0;border-radius:50%;
+  background:rgba(255,255,255,.92);color:#20342d;font-size:18px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:pointer}
+.qa-optional{font-size:12px;font-weight:600;color:var(--q-muted,#64756e)}
+@media (max-width:560px){.photo-pickers{display:grid;grid-template-columns:minmax(0,1fr)}.photo-picker{min-height:50px}}

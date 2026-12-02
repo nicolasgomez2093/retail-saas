@@ -5,6 +5,7 @@ import {
 } from '../../shared/api/client';
 import { ClassificationFields, type ClassificationReadStates } from './Classifications';
 import { LabelDialog } from './LabelDialog';
+import { maxPhotos, PhotoPickers, preparePhoto } from './ProductPhotos';
 import {
   DEFAULT_COLORS, QUICK_CONFIRM_THRESHOLD, QUICK_VARIANT_LIMIT, TEMPLATES, attributeId, barcodePattern, combinationCount,
   combinations, formatAmount, fromTemplate, orderedValues, parsePrice, parseQuantity, sameText, variantLabel,
@@ -18,6 +19,7 @@ type RowDraft = { quantity: string; price: string; priceCustom: boolean; barcode
 type CodeCheck = { state: 'checking' | 'free' | 'taken' | 'unknown'; owner?: string };
 type Attempt = { key: string; input: QuickProductInput; rowKeys: string[]; then: 'finish' | 'labels' };
 type Phase = 'edit' | 'saving' | 'uncertain' | 'done';
+type DraftPhoto = { id: string; file: File; url: string };
 type Read<T> = { status: 'loading' | 'ready' | 'error' | 'denied'; data?: T };
 type Masters = Partial<Record<'sizes' | 'colors' | 'size-groups', CatalogAttribute[]>>;
 
@@ -77,6 +79,34 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   const [attempt, setAttempt] = useState<Attempt>();
   const [result, setResult] = useState<QuickProductResult>();
   const [labelsOpen, setLabelsOpen] = useState(false);
+  // Photos chosen during the alta: uploaded right after the product is saved.
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const [photoUpload, setPhotoUpload] = useState<{ done: number; failed: number } | null>(null);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const photoUrls = useRef<string[]>([]);
+  useEffect(() => () => { photoUrls.current.forEach(url => URL.revokeObjectURL(url)); }, []);
+  function addPhotos(files: File[]) {
+    const added = files.slice(0, maxPhotos - photos.length).map(file => {
+      const url = URL.createObjectURL(file);
+      photoUrls.current.push(url);
+      return { id: newKey(), file, url };
+    });
+    setPhotos(current => [...current, ...added].slice(0, maxPhotos));
+  }
+  function removePhoto(id: string) {
+    setPhotos(current => current.filter(photo => photo.id !== id));
+  }
+  async function uploadPhotos(productId: string) {
+    if (!photos.length) { setPhotoUpload(null); return; }
+    setUploadingPhotos(true);
+    let done = 0, failed = 0;
+    for (const photo of photos) {
+      try { await api.uploadProductPhoto(productId, await preparePhoto(photo.file)); done++; }
+      catch { failed++; }
+    }
+    setPhotoUpload({ done, failed });
+    setUploadingPhotos(false);
+  }
   const labelOrigin = useRef<HTMLElement | null>(null);
   const [locations, setLocations] = useState<Read<{ items: StockLocation[]; canAdjust: boolean }>>({ status: 'loading' });
   const [locationId, setLocationId] = useState('');
@@ -307,6 +337,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
     setError('');
     try {
       const saved = await api.quickCreateProduct(next.input, next.key);
+      await uploadPhotos(saved.product.id);
       closeReview();
       setResult(saved);
       setPhase('done');
@@ -352,11 +383,12 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   function restart() {
     setName(''); setMode('variants'); chooseTemplate('ropa'); setDrafts({}); setGeneralPrice(''); setGeneralQuantity('');
     setIssues({}); setFieldErrors({}); setError(''); setResult(undefined); setPhase('edit'); setChecks({});
+    setPhotos([]); setPhotoUpload(null);
     requestAnimationFrame(() => heading.current?.focus());
   }
 
   const locked = phase === 'saving' || phase === 'uncertain';
-  const savingLabel = 'Guardando producto, variantes, precios y mercadería…';
+  const savingLabel = uploadingPhotos ? 'Subiendo las fotos…' : 'Guardando producto, variantes, precios y mercadería…';
 
   if (phase === 'done' && result) {
     const internal = result.variants.filter(item => item.variant.internalBarcode && item.variant.barcodes[0] === item.variant.internalBarcode).length;
@@ -377,6 +409,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
             <div><dt>Stock registrado</dt><dd>{result.units} {result.units === 1 ? 'unidad' : 'unidades'}</dd></div>
             <div><dt>Precios configurados</dt><dd>{pricedCount} de {result.variants.length}</dd></div>
             <div><dt>Códigos asignados</dt><dd>{result.variants.length}{internal ? ' · ' + internal + ' internos Code 128' : ''}</dd></div>
+            {photoUpload && <div><dt>Fotos</dt><dd>{photoUpload.done}{photoUpload.failed ? ' · ' + photoUpload.failed + ' sin subir' : ''}</dd></div>}
             <div><dt>Sucursal</dt><dd>{store?.name ?? 'Sucursal'}{resultLocation ? ' · ' + resultLocation.name : ''}</dd></div>
           </dl>
           <div className="qa-table-wrap">
@@ -391,6 +424,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
               </tr>)}</tbody>
             </table>
           </div>
+          {photoUpload?.failed ? <div className="qa-note warn" role="status">{photoUpload.failed === 1 ? 'Una foto no se pudo subir.' : photoUpload.failed + ' fotos no se pudieron subir.'} El producto quedó guardado: agregalas desde «Ver ficha del producto».</div> : null}
           <div className="qa-note">La impresión de etiquetas es opcional y no modifica el stock. Los códigos quedan fijos: podés reimprimirlos cuando quieras desde la ficha, en Etiquetas.</div>
           {forPurchase && <div className="qa-note"><p>El pedido de compra en curso está esperando este producto. Al volver, sus variantes se agregan como renglones del pedido.</p></div>}
           <div className="qa-actions">
@@ -469,8 +503,23 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
                 <label className="wide">Descripción<textarea name="description" maxLength={2000} rows={2} /></label>
                 <ClassificationFields values={classifications} states={classificationStates} onRetry={onRetryClassification} />
               </div>
-              <p className="qa-hint">La foto se agrega desde la ficha del producto, una vez creado. El costo se registra al recepcionar compras.</p>
+              <p className="qa-hint">El costo se registra al recepcionar compras.</p>
             </details>
+          </div>
+        </div>
+
+        <div className="qa-card">
+          <div className="qa-panelhead"><h3>Fotos <small className="qa-optional">(opcional)</small></h3><p>Sacale una foto a la prenda o elegila de la galería. La primera es la principal.</p></div>
+          <div className="qa-panelbody">
+            {photos.length > 0 && <ul className="qa-photos" aria-label="Fotos elegidas">
+              {photos.map((photo, index) => <li key={photo.id}>
+                <img src={photo.url} alt={'Foto ' + (index + 1) + (index === 0 ? ', principal' : '')} />
+                {index === 0 && <span className="qa-photo-main">Principal</span>}
+                <button type="button" className="qa-photo-remove" aria-label={'Quitar foto ' + (index + 1)} onClick={() => removePhoto(photo.id)}>×</button>
+              </li>)}
+            </ul>}
+            {photos.length < maxPhotos ? <PhotoPickers disabled={locked} room={maxPhotos - photos.length} onFiles={addPhotos} />
+              : <p className="qa-hint">Llegaste a {maxPhotos} fotos, el máximo por producto.</p>}
           </div>
         </div>
 

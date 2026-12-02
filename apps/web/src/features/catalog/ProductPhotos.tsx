@@ -1,15 +1,17 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
 import { api, type Product, type ProductPhoto } from '../../shared/api/client';
+import './photos.css';
 
-const maxPhotos = 6;
+export const maxPhotos = 6;
 const maxSourceBytes = 12 * 1024 * 1024;
 const maxEdge = 1600;
 
-async function preparePhoto(file: File): Promise<Blob> {
+/** Any picture the browser can open (camera, gallery, JPEG, PNG, WebP…) becomes a JPEG of at most 1600 px. */
+export async function preparePhoto(file: File): Promise<Blob> {
   if (file.size > maxSourceBytes) throw new Error('Seleccioná una imagen de hasta 12 MiB.');
-  if (file.type !== 'image/jpeg' && file.type !== 'image/png') throw new Error('Seleccioná una imagen JPEG o PNG.');
+  if (file.type && !file.type.startsWith('image/')) throw new Error('Ese archivo no es una imagen.');
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
-    throw new Error('No pudimos abrir esa imagen.');
+    throw new Error('No pudimos abrir esa imagen. Probá con una foto JPEG o PNG.');
   });
   try {
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
@@ -27,6 +29,31 @@ async function preparePhoto(file: File): Promise<Blob> {
   } finally {
     bitmap.close();
   }
+}
+
+const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+const subscribeCoarse = (change: () => void) => { coarse?.addEventListener('change', change); return () => coarse?.removeEventListener('change', change); };
+
+/** «Sacar foto» opens the camera on phones and tablets; «Elegir fotos» takes files or the gallery. */
+export function PhotoPickers({ disabled, room, onFiles, describedBy }: {
+  disabled: boolean; room: number; onFiles: (files: File[]) => void; describedBy?: string;
+}) {
+  const touch = useSyncExternalStore(subscribeCoarse, () => Boolean(coarse?.matches), () => false);
+  const take = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.currentTarget.files ?? []).slice(0, room);
+    event.currentTarget.value = '';
+    if (files.length) onFiles(files);
+  };
+  return <div className="photo-pickers">
+    {touch && <label className={'photo-picker primary' + (disabled ? ' disabled' : '')}>
+      <span aria-hidden="true">📷</span> Sacar foto
+      <input type="file" accept="image/*" capture="environment" disabled={disabled} aria-describedby={describedBy} onChange={take} />
+    </label>}
+    <label className={'photo-picker' + (touch ? '' : ' primary') + (disabled ? ' disabled' : '')}>
+      <span aria-hidden="true">🖼</span> {touch ? 'Elegir de la galería' : 'Elegir fotos'}
+      <input type="file" accept="image/*" multiple={room > 1} disabled={disabled} aria-describedby={describedBy} onChange={take} />
+    </label>
+  </div>;
 }
 
 function PhotoImage({ product, photo, alt }: { product: Product; photo: ProductPhoto; alt: string }) {
@@ -114,20 +141,12 @@ export function ProductPhotos({ product, images, canManage, active, onChanged }:
     }
   }
 
-  function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const file = new FormData(form).get('photo');
-    if (!(file instanceof File) || !file.size) {
-      setError('Seleccioná una foto.');
-      return;
-    }
+  function upload(files: File[]) {
     void perform(async () => {
-      const prepared = await preparePhoto(file);
-      const result = await api.uploadProductPhoto(product.id, prepared);
-      form.reset();
+      let result: { images: ProductPhoto[] } = { images };
+      for (const file of files) result = await api.uploadProductPhoto(product.id, await preparePhoto(file));
       return result;
-    }, 'Foto agregada.');
+    }, files.length === 1 ? 'Foto agregada.' : files.length + ' fotos agregadas.');
   }
 
   return (
@@ -180,11 +199,10 @@ export function ProductPhotos({ product, images, canManage, active, onChanged }:
       {active && expanded && <PhotoDialog product={product} photo={expanded} alt={description(expanded)}
         returnTo={opener.current} onClose={() => setExpandedId('')} />}
       {canManage && (images.length < maxPhotos ? (
-        <form aria-label="Subir foto de producto" onSubmit={upload}>
-          <label>Foto JPEG o PNG<input name="photo" type="file" accept="image/jpeg,image/png" aria-describedby={photoHelp} required disabled={busy} /></label>
-          <small id={photoHelp}>Hasta 12 MiB por archivo.</small>
-          <button disabled={busy}>{busy ? 'Procesando…' : 'Subir foto'}</button>
-        </form>
+        <div className="photo-upload" role="group" aria-label="Agregar fotos al producto">
+          <PhotoPickers disabled={busy} room={maxPhotos - images.length} onFiles={upload} describedBy={photoHelp} />
+          <small id={photoHelp}>{busy ? 'Subiendo…' : 'Hasta ' + maxPhotos + ' fotos por producto. La primera es la principal.'}</small>
+        </div>
       ) : <p>Este producto ya tiene {maxPhotos} fotos.</p>)}
     </section>
   );
