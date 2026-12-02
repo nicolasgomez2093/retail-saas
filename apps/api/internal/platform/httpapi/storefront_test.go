@@ -171,6 +171,8 @@ func TestStorefront(t *testing.T) {
 	// Shirt L Negro: its only units are reserved; shirt S Blanco: units only in the warehouse.
 	execSQL(t, ctx, db, "UPDATE stock_balances SET quantity_reserved=quantity_on_hand WHERE variant_id=$1", shirt["L Negro"])
 	execSQL(t, ctx, db, "UPDATE stock_balances SET location_id=$2 WHERE variant_id=$1", shirt["S Blanco"], warehouse)
+	// Shirt M Blanco: more units than one order can take; the storefront only learns the cap.
+	execSQL(t, ctx, db, "UPDATE stock_balances SET quantity_on_hand=35 WHERE variant_id=$1", shirt["M Blanco"])
 	// Shirt M Negro: price dropped from the list; it is not offered.
 	execSQL(t, ctx, db, "DELETE FROM price_list_items WHERE variant_id=$1", shirt["M Negro"])
 
@@ -295,8 +297,10 @@ func TestStorefront(t *testing.T) {
 			t.Fatalf("ficha: %+v", detail)
 		}
 		available := map[string]bool{}
+		maxQuantity := map[string]int{}
 		for _, variant := range detail.Variants {
 			available[variant.Size+" "+variant.Color] = variant.Available
+			maxQuantity[variant.Size+" "+variant.Color] = variant.MaxQuantity
 			if variant.Price != "25000.00" {
 				t.Fatalf("precio de variante: %+v", variant)
 			}
@@ -309,6 +313,13 @@ func TestStorefront(t *testing.T) {
 		for key, value := range want {
 			if got, ok := available[key]; !ok || got != value {
 				t.Fatalf("disponibilidad de %s: %v (%v)", key, got, available)
+			}
+		}
+		// The cart limit is the sellable stock, capped at 20 so a larger stock is never revealed.
+		wantMax := map[string]int{"S Blanco": 0, "S Negro": 3, "M Blanco": 20, "L Blanco": 3, "L Negro": 0}
+		for key, value := range wantMax {
+			if maxQuantity[key] != value {
+				t.Fatalf("máximo por pedido de %s: %d, esperado %d (%v)", key, maxQuantity[key], value, maxQuantity)
 			}
 		}
 		if strings.Contains(res.Body.String(), "quantity") || strings.Contains(res.Body.String(), "sku") {

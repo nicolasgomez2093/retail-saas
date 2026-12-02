@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { ShopError, shopAPI, type Shop as ShopData, type ShopProduct, type ShopProductDetail, type ShopVariant } from './api';
-import { accentInk, addLine, money, orderMessage, parseCart, priceText, setQuantity, sortSizes, swatchColor, total, units, variantLabel, whatsappURL, maxQuantity, type CartLine } from './cart';
+import { accentInk, addLine, applyLimits, lineMax, room, money, orderMessage, parseCart, priceText, setQuantity, sortSizes, swatchColor, total, units, variantLabel, whatsappURL, maxQuantity, type CartLine } from './cart';
 
 // Credit to the platform at the foot of every shop. Without a public site yet, it shows the name only.
 const rumbo = { name: 'Rumbo', url: '' };
@@ -133,7 +133,7 @@ function Store({ route, go, back: goBack }: { route: Route; go: (route: Route, r
     </header>
     <main className="shop-main">
       {route.view === 'catalog' && <Catalog shop={shop} restore={catalogScroll} onOpen={(product) => open({ slug: shop.slug, view: 'product', id: product.id })} />}
-      {route.view === 'product' && <ProductView key={route.id} shop={shop} id={route.id} onBack={back}
+      {route.view === 'product' && <ProductView key={route.id} shop={shop} id={route.id} cart={lines} onBack={back}
         onAdd={(line) => { setLines((current) => addLine(current, line)); setToast('Agregaste ' + line.name + (variantLabel(line) ? ' (' + variantLabel(line) + ')' : '')); }} />}
       {route.view === 'cart' && <CartView shop={shop} lines={lines} setLines={setLines} onContinue={() => go({ slug: shop.slug, view: 'catalog' })}
         onOpen={(id) => open({ slug: shop.slug, view: 'product', id })} />}
@@ -221,7 +221,7 @@ function Catalog({ shop, restore, onOpen }: { shop: ShopData; restore: { current
   </>;
 }
 
-function ProductView({ shop, id, onBack, onAdd }: { shop: ShopData; id: string; onBack: () => void; onAdd: (line: CartLine) => void }) {
+function ProductView({ shop, id, cart, onBack, onAdd }: { shop: ShopData; id: string; cart: CartLine[]; onBack: () => void; onAdd: (line: CartLine) => void }) {
   const [product, setProduct] = useState<ShopProductDetail | null>(null);
   const [error, setError] = useState<ShopError | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -265,15 +265,19 @@ function ProductView({ shop, id, onBack, onAdd }: { shop: ShopData; id: string; 
   const colorAvailable = (value: string) => product.variants.some((variant) => variant.color === value && variant.available);
   const swatch = (value: string) => swatchColor(value, product.variants.find((variant) => variant.color === value)?.colorHex ?? null);
   const price = selected?.price ?? product.priceFrom;
+  // Units of the chosen variant that still fit: the store's limit minus what is already in the cart.
+  const left = selected?.available ? room(cart, selected.id, selected.maxQuantity) : 0;
+  const shown = Math.max(1, Math.min(quantity, left || 1));
 
   function add() {
     if (hasColors && !color) { setWarning('Elegí un color.'); return; }
     if (hasSizes && !size) { setWarning('Elegí un talle.'); return; }
     if (!selected) { setWarning('Esa combinación no está disponible. Probá con otro talle o color.'); return; }
     if (!selected.available) { setWarning('Ese talle y color está agotado.'); return; }
+    if (left < 1) { setWarning('Ya tenés en el carrito todas las unidades disponibles de ' + (variantLabel(selected) || 'este producto') + '.'); return; }
     setWarning('');
     onAdd({ variantId: selected.id, productId: product!.id, name: product!.name, size: selected.size, color: selected.color,
-      price: selected.price, imageId: product!.images[0] ?? product!.imageId, quantity });
+      price: selected.price, imageId: product!.images[0] ?? product!.imageId, quantity: Math.min(quantity, left), max: selected.maxQuantity });
     setQty(1);
   }
 
@@ -312,10 +316,12 @@ function ProductView({ shop, id, onBack, onAdd }: { shop: ShopData; id: string; 
 
         {selected && !selected.available && <p className="shop-warning" role="status">{variantLabel(selected) || 'Este producto'} está agotado.</p>}
         {warning && <p className="shop-warning" role="alert">{warning}</p>}
+        {selected?.available && left > 0 && left <= 3 && <p className="shop-stock-note" role="status">{left === 1 ? 'Podés agregar 1 unidad más.' : 'Podés agregar hasta ' + left + ' unidades.'}</p>}
+        {selected?.available && left === 0 && <p className="shop-stock-note" role="status">Ya tenés en el carrito todas las unidades disponibles.</p>}
 
         <div className="shop-buy">
-          <Stepper value={quantity} onChange={setQty} label={'Cantidad de ' + product.name} />
-          <button type="button" className="shop-btn primary shop-add" disabled={!product.available || (selected ? !selected.available : false)} onClick={add}>
+          <Stepper value={shown} max={Math.max(1, left)} onChange={setQty} label={'Cantidad de ' + product.name} />
+          <button type="button" className="shop-btn primary shop-add" disabled={!product.available || (selected ? !selected.available || left < 1 : false)} onClick={add}>
             {product.available ? 'Agregar al carrito' : 'Agotado'}
           </button>
         </div>
@@ -378,7 +384,8 @@ function CartView({ shop, lines, setLines, onContinue, onOpen }: {
         for (const line of lines.filter((item) => item.productId === id)) found[line.variantId] = detail?.variants.find((variant) => variant.id === line.variantId) ?? null;
       });
       setChecked(found);
-      setLines((current) => current.map((line) => { const variant = found[line.variantId]; return variant && variant.price !== line.price ? { ...line, price: variant.price } : line; }));
+      setLines((current) => applyLimits(current.map((line) => { const variant = found[line.variantId]; return variant && variant.price !== line.price ? { ...line, price: variant.price } : line; }),
+        Object.fromEntries(Object.entries(found).flatMap(([id, variant]) => variant ? [[id, variant.maxQuantity]] : []))));
     });
     return () => controller.abort();
   }, [shop.slug, products]);
@@ -412,7 +419,8 @@ function CartView({ shop, lines, setLines, onContinue, onOpen }: {
             : <span className="shop-line-price">{priceText(line.price, shop.currency)}</span>}
         </div>
         <div className="shop-line-side">
-          {!off && <Stepper value={line.quantity} small onChange={(value) => setLines((current) => setQuantity(current, line.variantId, value))} label={'Cantidad de ' + line.name} />}
+          {!off && <Stepper value={line.quantity} max={lineMax(line)} small onChange={(value) => setLines((current) => setQuantity(current, line.variantId, value))} label={'Cantidad de ' + line.name} />}
+          {!off && line.max !== undefined && line.quantity >= lineMax(line) && lineMax(line) < maxQuantity && <small className="shop-line-limit">Máximo disponible</small>}
           <button type="button" className="shop-remove" onClick={() => setLines((current) => setQuantity(current, line.variantId, 0))} aria-label={'Quitar ' + line.name}>Quitar</button>
         </div>
       </li>;
@@ -449,11 +457,11 @@ function CartView({ shop, lines, setLines, onContinue, onOpen }: {
   </div>;
 }
 
-function Stepper({ value, onChange, label, small = false }: { value: number; onChange: (value: number) => void; label: string; small?: boolean }) {
+function Stepper({ value, onChange, label, small = false, max = maxQuantity }: { value: number; onChange: (value: number) => void; label: string; small?: boolean; max?: number }) {
   return <div className={'shop-stepper' + (small ? ' small' : '')} role="group" aria-label={label}>
     <button type="button" onClick={() => onChange(value - 1)} disabled={!small && value <= 1} aria-label="Uno menos">−</button>
     <output aria-live="polite">{value}</output>
-    <button type="button" onClick={() => onChange(value + 1)} disabled={value >= maxQuantity} aria-label="Uno más">+</button>
+    <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label="Uno más">+</button>
   </div>;
 }
 

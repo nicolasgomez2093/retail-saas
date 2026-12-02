@@ -27,7 +27,8 @@ export type Shop = {
   products: ShopProduct[];
 };
 
-export type ShopVariant = { id: string; size: string; color: string; colorHex: string | null; price: string; available: boolean };
+/** maxQuantity: units of this variant one order can take (the sellable stock, capped at 20). */
+export type ShopVariant = { id: string; size: string; color: string; colorHex: string | null; price: string; available: boolean; maxQuantity: number };
 
 export type ShopProductDetail = ShopProduct & {
   description: string;

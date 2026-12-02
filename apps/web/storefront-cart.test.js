@@ -90,3 +90,26 @@ test('texto sobre el color del comercio: blanco en colores oscuros, oscuro en cl
   assert.equal(cart.accentInk('#ffffff'), '#1c2321');
   assert.equal(cart.accentInk('rojo'), '#fff');
 });
+
+test('no deja pedir más unidades que las que el local puede vender', () => {
+  // Three units in stock: adding 2 and then 5 stops at 3.
+  let lines = cart.addLine([], line('a', '100.00', 2, { max: 3 }));
+  lines = cart.addLine(lines, line('a', '100.00', 5, { max: 3 }));
+  assert.equal(lines[0].quantity, 3);
+  assert.equal(cart.room(lines, 'a', 3), 0);
+  assert.equal(cart.room(lines, 'b', 3), 3);
+  // The stepper of the cart cannot go above the limit either.
+  assert.equal(cart.setQuantity(lines, 'a', 9)[0].quantity, 3);
+  // A variant with nothing to sell is never added.
+  assert.deepEqual(cart.addLine([], line('z', '100.00', 1, { max: 0 })), []);
+  // Old carts (no limit stored) keep the general cap of 20.
+  assert.equal(cart.setQuantity([line('b', '1.00', 1)], 'b', 50)[0].quantity, 20);
+  // When the store has fewer units now, the cart comes down to them; unchanged limits keep the same array.
+  const updated = cart.applyLimits([line('a', '100.00', 5, { max: 20 }), line('b', '1.00', 2, { max: 4 })], { a: 2, b: 4 });
+  assert.deepEqual(updated.map((item) => [item.quantity, item.max]), [[2, 2], [2, 4]]);
+  const same = [line('b', '1.00', 2, { max: 4 })];
+  assert.equal(cart.applyLimits(same, { b: 4 }), same);
+  // Stored carts with a broken limit are discarded.
+  assert.deepEqual(cart.parseCart(JSON.stringify([line('a', '1.00', 1, { max: 'x' })])), []);
+  assert.equal(cart.parseCart(JSON.stringify([line('a', '1.00', 1, { max: 2 })])).length, 1);
+});

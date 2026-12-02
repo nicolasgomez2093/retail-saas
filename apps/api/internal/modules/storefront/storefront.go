@@ -266,11 +266,19 @@ func (s Service) manage(ctx context.Context, actor auth.Identity, writing bool, 
 	})
 }
 
-// availableSQL tells whether variant v has units to sell in the branch of a.store_id:
-// active sellable locations, minus reservations. Quantities never leave the database.
-const availableSQL = `coalesce((SELECT sum(b.quantity_on_hand-b.quantity_reserved) FROM stock_balances b
+// sellableSQL counts the units of variant v the branch of a.store_id can sell: active sellable
+// locations, minus reservations. Shoppers only ever see it capped at MaxQuantity.
+const sellableSQL = `coalesce((SELECT sum(b.quantity_on_hand-b.quantity_reserved) FROM stock_balances b
 	JOIN stock_locations l ON (l.tenant_id,l.id)=(b.tenant_id,b.location_id)
-	WHERE b.tenant_id=v.tenant_id AND b.variant_id=v.id AND l.store_id=a.store_id AND l.status='active' AND l.is_sellable),0)>0`
+	WHERE b.tenant_id=v.tenant_id AND b.variant_id=v.id AND l.store_id=a.store_id AND l.status='active' AND l.is_sellable),0)`
+
+const availableSQL = sellableSQL + `>0`
+
+// MaxQuantity is the most units of one variant a shopper can put in the cart. The storefront is told
+// the sellable stock only up to this cap, so it can stop the cart there without revealing larger stocks.
+const MaxQuantity = 20
+
+const maxQuantitySQL = `least(greatest(` + sellableSQL + `,0),` + "20" + `)::int` // keep in sync with MaxQuantity
 
 // normalizeWhatsApp keeps the digits of a number typed with spaces, dashes, parentheses or a leading +.
 func normalizeWhatsApp(value string) string {

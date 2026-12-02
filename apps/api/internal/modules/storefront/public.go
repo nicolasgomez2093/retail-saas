@@ -42,14 +42,16 @@ type PublicStore struct {
 	Products   []PublicProduct  `json:"products"`
 }
 
-// PublicVariant tells only whether a size and color can be bought, never how many units there are.
+// PublicVariant tells whether a size and color can be bought and how many units fit in one order:
+// the sellable stock capped at MaxQuantity, so a larger stock is never revealed.
 type PublicVariant struct {
-	ID        string  `json:"id"`
-	Size      string  `json:"size"`
-	Color     string  `json:"color"`
-	ColorHex  *string `json:"colorHex"`
-	Price     string  `json:"price"`
-	Available bool    `json:"available"`
+	ID          string  `json:"id"`
+	Size        string  `json:"size"`
+	Color       string  `json:"color"`
+	ColorHex    *string `json:"colorHex"`
+	Price       string  `json:"price"`
+	Available   bool    `json:"available"`
+	MaxQuantity int     `json:"maxQuantity"`
 }
 
 type PublicProductDetail struct {
@@ -69,7 +71,7 @@ const publishedSQL = `WITH sf AS (
 		JOIN stores s ON (s.tenant_id,s.id)=(f.tenant_id,f.store_id)
 		WHERE t.slug=$1 AND t.status='active' AND f.enabled AND s.status='active'
 	), offer AS (
-		SELECT v.tenant_id,v.product_id,v.id AS variant_id,price.amount,` + availableSQL + ` AS available
+		SELECT v.tenant_id,v.product_id,v.id AS variant_id,price.amount,` + availableSQL + ` AS available,` + maxQuantitySQL + ` AS max_quantity
 		FROM sf JOIN store_price_list_assignments a ON (a.tenant_id,a.store_id)=(sf.tenant_id,sf.store_id)
 		JOIN price_list_items price ON (price.tenant_id,price.price_list_id)=(a.tenant_id,a.price_list_id)
 		JOIN product_variants v ON (v.tenant_id,v.id)=(price.tenant_id,price.variant_id) AND v.status='active'
@@ -147,7 +149,7 @@ func (s Service) PublicProduct(ctx context.Context, slug, productID string) (Pub
 		}
 		// Sizes and colors follow the order of the commerce attribute lists, then their names.
 		rows, err := tx.Query(ctx, publishedSQL+`
-			SELECT o.variant_id::text,v.size,v.color,color.hex,o.amount::text,o.available
+			SELECT o.variant_id::text,v.size,v.color,color.hex,o.amount::text,o.available,o.max_quantity
 			FROM offer o JOIN product_variants v ON (v.tenant_id,v.id)=(o.tenant_id,o.variant_id)
 			LEFT JOIN catalog_attributes size ON (size.tenant_id,size.kind,size.id)=(v.tenant_id,'sizes',v.size_id)
 			LEFT JOIN catalog_attributes color ON (color.tenant_id,color.kind,color.id)=(v.tenant_id,'colors',v.color_id)

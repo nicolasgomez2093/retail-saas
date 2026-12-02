@@ -10,6 +10,8 @@ export type CartLine = {
   price: string;
   imageId: string;
   quantity: number;
+  /** Most units the store can sell of this variant, as last told by the storefront (at most maxQuantity). */
+  max?: number;
 };
 
 export const maxQuantity = 20;
@@ -38,16 +40,40 @@ export function variantLabel(line: Pick<CartLine, 'size' | 'color'>) {
   return [line.size && 'Talle ' + line.size, line.color].filter(Boolean).join(' · ');
 }
 
+/** The most units of a line the cart accepts: what the store can sell, never more than maxQuantity. */
+export function lineMax(line: Pick<CartLine, 'max'>) {
+  return Math.max(0, Math.min(maxQuantity, line.max ?? maxQuantity));
+}
+
+/** Units of a variant that can still be added, given what the cart already holds. */
+export function room(lines: CartLine[], variantId: string, max: number) {
+  const inCart = lines.find((item) => item.variantId === variantId)?.quantity ?? 0;
+  return Math.max(0, Math.min(maxQuantity, max) - inCart);
+}
+
 export function addLine(lines: CartLine[], line: CartLine): CartLine[] {
   const existing = lines.find((item) => item.variantId === line.variantId);
-  if (!existing) return [...lines, { ...line, quantity: clamp(line.quantity) }];
+  const max = lineMax(line);
+  if (!existing) return max < 1 ? lines : [...lines, { ...line, quantity: clamp(line.quantity, max) }];
   return lines.map((item) => item.variantId === line.variantId
-    ? { ...item, ...line, quantity: clamp(item.quantity + line.quantity) } : item);
+    ? { ...item, ...line, quantity: clamp(item.quantity + line.quantity, max) } : item);
 }
 
 export function setQuantity(lines: CartLine[], variantId: string, quantity: number): CartLine[] {
   if (quantity < 1) return lines.filter((item) => item.variantId !== variantId);
-  return lines.map((item) => item.variantId === variantId ? { ...item, quantity: clamp(quantity) } : item);
+  return lines.map((item) => item.variantId === variantId ? { ...item, quantity: clamp(quantity, lineMax(item)) } : item);
+}
+
+/** Applies the latest per-variant limits from the store: lines above them come down to what can be sold. */
+export function applyLimits(lines: CartLine[], limits: Record<string, number>): CartLine[] {
+  let changed = false;
+  const next = lines.map((line) => {
+    const max = limits[line.variantId];
+    if (max === undefined || (line.max === max && line.quantity <= Math.max(1, max))) return line;
+    changed = true;
+    return { ...line, max, quantity: max > 0 ? Math.min(line.quantity, Math.min(maxQuantity, max)) : line.quantity };
+  });
+  return changed ? next : lines;
 }
 
 export function units(lines: CartLine[]) {
@@ -58,8 +84,8 @@ export function total(lines: CartLine[]) {
   return lines.reduce((sum, line) => sum + cents(line.price) * BigInt(line.quantity), 0n);
 }
 
-function clamp(quantity: number) {
-  return Math.max(1, Math.min(maxQuantity, Math.trunc(quantity) || 1));
+function clamp(quantity: number, max = maxQuantity) {
+  return Math.max(1, Math.min(maxQuantity, max, Math.trunc(quantity) || 1));
 }
 
 /** Reads a stored cart, dropping anything that does not look like a cart line. */
@@ -72,7 +98,8 @@ export function parseCart(raw: string | null): CartLine[] {
       typeof line.variantId === 'string' && typeof line.productId === 'string' && typeof line.name === 'string' &&
       typeof line.size === 'string' && typeof line.color === 'string' && typeof line.imageId === 'string' &&
       typeof line.price === 'string' && /^\d+(\.\d{1,2})?$/.test(line.price) &&
-      Number.isInteger(line.quantity) && line.quantity >= 1 && line.quantity <= maxQuantity).slice(0, 100);
+      Number.isInteger(line.quantity) && line.quantity >= 1 && line.quantity <= maxQuantity &&
+      (line.max === undefined || (Number.isInteger(line.max) && line.max >= 0))).slice(0, 100);
   } catch {
     return [];
   }

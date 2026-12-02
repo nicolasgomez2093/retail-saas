@@ -18,7 +18,7 @@ Los comercios quieren mostrar sus productos en internet y recibir pedidos sin ar
 - **Qué ve el cliente:**
   - Nombre, descripción, marca, categoría, fotos y precio.
   - Por cada talle y color, solo si está disponible.
-  - **Nunca** cantidades, SKU, costos, ubicaciones ni identificadores del comercio.
+  - **Nunca** cantidades, SKU, costos, ubicaciones ni identificadores del comercio. La única excepción es `maxQuantity` por variante: cuántas unidades entran en un pedido, que es el stock vendible con tope de 20. Así el carrito no deja pedir más de lo que hay, y un stock mayor nunca se revela.
 - **API pública** (`/api/v1/public/storefronts/...`):
   - Sin sesión ni cookies.
   - Límite por dirección del cliente: 10 consultas por segundo, con ráfaga de 60.
@@ -29,7 +29,7 @@ Los comercios quieren mostrar sus productos en internet y recibir pedidos sin ar
   - Las copias reducidas se guardan en memoria hasta 64 MB.
   - El navegador las puede guardar una hora.
 - **Carrito:**
-  - Queda en el navegador del cliente (`localStorage`), con un tope de 20 unidades por variante.
+  - Queda en el navegador del cliente (`localStorage`). Cada variante tiene como tope su `maxQuantity`, y nunca más de 20 unidades. Al abrir el carrito se vuelven a consultar los topes, y si el stock bajó la cantidad baja con él.
   - Al abrirlo se vuelven a consultar los precios y la disponibilidad. Lo agotado o retirado se marca y no entra en el pedido.
 - **Pedido:**
   - «Enviar por WhatsApp» abre `wa.me` con el pedido escrito: productos con talle y color, cantidades, subtotales, total, nombre y comentario opcionales, y el enlace a la tienda.
