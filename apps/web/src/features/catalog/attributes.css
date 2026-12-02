@@ -1,0 +1,8 @@
+/* «＋ Nuevo color / talle» right under the selector that needs it. */
+.app-shell button.attribute-new-toggle{display:inline-flex;align-items:center;width:auto;min-height:34px;margin-top:8px;padding:0 12px;
+  border:1px dashed #9dbbad;border-radius:9px;background:#f6faf7;color:var(--accent,#22664f);font-size:13px;font-weight:750;box-shadow:none}
+.app-shell button.attribute-new-toggle:hover{background:#edf5f0;border-color:var(--accent,#22664f)}
+.attribute-new{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.app-shell .attribute-new input{flex:1 1 12rem;min-width:0;width:auto}
+.app-shell .attribute-new button{width:auto;min-height:40px;padding:0 14px}
+.attribute-new [role=alert]{flex-basis:100%;margin:0;font-size:13px}

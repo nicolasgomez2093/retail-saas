@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { api, ApiError, type AttributeData, type AttributeKind, type CatalogAttribute, type PendingVariant } from '../../shared/api/client';
+import './attributes.css';
 
 const labels = { sizes: 'Talles', colors: 'Colores', 'size-groups': 'Grupos de talles' };
 const kinds: AttributeKind[] = ['size-groups', 'sizes', 'colors'];
@@ -30,6 +31,54 @@ export function useCatalogAttributes(enabled: boolean, scope: number, expire: ()
   return { ...valid, retry: () => setAttempt(n => n + 1) };
 }
 
+const folded = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('es-AR');
+
+/** Creates a size or color from where it is needed. An equivalent existing value (ignoring case and accents) is reused. */
+export async function createAttribute(kind: 'sizes' | 'colors', name: string, known: CatalogAttribute[]): Promise<CatalogAttribute> {
+  const clean = name.replace(/\s+/g, ' ').trim();
+  const lower = (value: string) => value.trim().toLocaleLowerCase('es-AR');
+  const same = known.find(item => lower(item.name) === lower(clean)) ?? known.find(item => folded(item.name) === folded(clean));
+  if (same && same.status === 'active') return same;
+  if (same) throw new Error('«' + same.name + '» existe pero está inactivo. Activalo en Herramientas › Talles y colores.');
+  const position = known.reduce((max, item) => Math.max(max, item.position), 0) + 1;
+  return api.saveAttribute(kind, { name: clean, code: null, hex: null, groupId: null, position, status: 'active' });
+}
+
+/** «＋ Nuevo color»: a small inline form under a size or color selector. */
+export function NewAttributeInline({ kind, known, onAdded }: {
+  kind: 'sizes' | 'colors'; known: CatalogAttribute[]; onAdded: (item: CatalogAttribute) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const noun = kind === 'colors' ? 'color' : 'talle';
+  useEffect(() => { if (open) input.current?.focus(); }, [open]);
+  async function add() {
+    if (busy || !name.trim()) return;
+    setBusy(true); setError('');
+    try {
+      const item = await createAttribute(kind, name, known);
+      onAdded(item); setName(''); setOpen(false);
+    } catch (cause) {
+      setError(message(cause));
+    } finally { setBusy(false); }
+  }
+  if (!open) return <button type="button" className="attribute-new-toggle" onClick={() => setOpen(true)}>＋ Nuevo {noun}</button>;
+  return <div className="attribute-new" role="group" aria-label={'Nuevo ' + noun}>
+    <input ref={input} value={name} maxLength={60} disabled={busy} aria-label={'Nombre del nuevo ' + noun}
+      placeholder={kind === 'colors' ? 'Ej. Petróleo' : 'Ej. XXL'} onChange={event => setName(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === 'Enter') { event.preventDefault(); void add(); }
+        if (event.key === 'Escape') { event.preventDefault(); setOpen(false); }
+      }} />
+    <button type="button" disabled={busy || !name.trim()} onClick={() => void add()}>{busy ? 'Agregando…' : 'Agregar'}</button>
+    <button type="button" className="button-secondary" disabled={busy} onClick={() => { setOpen(false); setError(''); }}>Cancelar</button>
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 export function AttributePicker({ label, kind, id, text, masters, error, invalid, describedBy }: {
   label: string; kind: 'sizes' | 'colors'; id?: string | null; text?: string; masters?: Masters; error?: string;
   invalid?: boolean; describedBy?: string;
@@ -37,9 +86,12 @@ export function AttributePicker({ label, kind, id, text, masters, error, invalid
   const fieldID = useId();
   const [selection, setSelection] = useState(id ?? (text ? 'legacy' : ''));
   const [query, setQuery] = useState('');
-  const current = masters?.[kind].find(item => item.id === selection || 'refresh-' + item.id === selection);
+  const [added, setAdded] = useState<CatalogAttribute[]>([]);
+  const own = masters?.[kind] ?? [];
+  const known = [...own, ...added.filter(item => !own.some(value => value.id === item.id))];
+  const current = known.find(item => item.id === selection || 'refresh-' + item.id === selection);
   const q = query.trim().toLocaleLowerCase();
-  const items = (masters?.[kind] ?? []).filter(item => item.id === current?.id || item.id === id ||
+  const items = known.filter(item => item.id === current?.id || item.id === id ||
     (item.status === 'active' && (!q || [item.name, item.code].some(value => value?.toLocaleLowerCase().includes(q)))));
   const groups = kind === 'sizes' ? masters?.['size-groups'] ?? [] : [];
   const choices = (entries: CatalogAttribute[]) => entries.map(item =>
@@ -74,6 +126,10 @@ export function AttributePicker({ label, kind, id, text, masters, error, invalid
     {id && text && storedMaster && storedMaster.name !== text && <small>Etiqueta de la variante: {text}</small>}
     {!masters && !error && <small role="status">Cargando opciones…</small>}
     {q && items.length === 0 && <small role="status">Sin coincidencias.</small>}
+    {masters && <NewAttributeInline kind={kind} known={known} onAdded={item => {
+      setAdded(current => current.some(value => value.id === item.id) ? current : [...current, item]);
+      setSelection(item.id); setQuery('');
+    }} />}
   </div>;
 }
 

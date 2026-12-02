@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { NewAttributeInline } from './CatalogAttributes';
 import {
   api, ApiError, type AttributeKind, type BatchVariantInput, type CatalogAttribute, type Variant,
   type VariantBatchIssue, type VariantBatchResult,
@@ -16,8 +17,8 @@ function combination(size: CatalogAttribute | null, color: CatalogAttribute | nu
   return { key: (size?.id ?? '') + ':' + (color?.id ?? ''), size, color };
 }
 
-function MatrixAxis({ title, items, selected, groups, onChange }: {
-  title: string; items?: CatalogAttribute[]; selected: CatalogAttribute[]; groups?: CatalogAttribute[];
+function MatrixAxis({ title, kind, items, selected, groups, onChange }: {
+  title: string; kind: 'sizes' | 'colors'; items?: CatalogAttribute[]; selected: CatalogAttribute[]; groups?: CatalogAttribute[];
   onChange: (items: CatalogAttribute[]) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -47,6 +48,10 @@ function MatrixAxis({ title, items, selected, groups, onChange }: {
         </label>;
       })}
     </div>
+    {items && <NewAttributeInline kind={kind} known={items} onAdded={item => {
+      if (!selected.some(value => value.id === item.id)) onChange([...selected, item]);
+      setQuery('');
+    }} />}
   </fieldset>;
 }
 
@@ -58,6 +63,14 @@ export function VariantMatrix({ productId, masters, masterError, reloadMasters, 
   const heading = useRef<HTMLHeadingElement>(null);
   const mounted = useRef(false);
   const running = useRef(false);
+  // Values created from here show up at once, before the catalog reloads.
+  const [added, setAdded] = useState<Record<'sizes' | 'colors', CatalogAttribute[]>>({ sizes: [], colors: [] });
+  const withAdded = (kind: 'sizes' | 'colors') => masters
+    ? [...masters[kind], ...added[kind].filter(item => !masters[kind].some(value => value.id === item.id))] : undefined;
+  const remember = (kind: 'sizes' | 'colors', items: CatalogAttribute[]) => {
+    const fresh = items.filter(item => masters && !masters[kind].some(value => value.id === item.id) && !added[kind].some(value => value.id === item.id));
+    if (fresh.length) setAdded(current => ({ ...current, [kind]: [...current[kind], ...fresh] }));
+  };
   const [sizes, setSizes] = useState<CatalogAttribute[]>([]);
   const [colors, setColors] = useState<CatalogAttribute[]>([]);
   const [without, setWithout] = useState(false);
@@ -248,8 +261,10 @@ export function VariantMatrix({ productId, masters, masterError, reloadMasters, 
         <label className="matrix-check"><input type="checkbox" checked={without} onChange={event => { setWithout(event.target.checked); setPage(0); }} />
           Generar una variante sin talle ni color</label>
         {!without && <div className="variant-matrix-axes">
-          <MatrixAxis title="Talles" items={masters?.sizes} selected={sizes} groups={masters?.['size-groups']} onChange={items => { setSizes(items); setPage(0); }} />
-          <MatrixAxis title="Colores" items={masters?.colors} selected={colors} onChange={items => { setColors(items); setPage(0); }} />
+          <MatrixAxis title="Talles" kind="sizes" items={withAdded('sizes')} selected={sizes} groups={masters?.['size-groups']} onChange={items => {
+            remember('sizes', items); setSizes(items); setPage(0); }} />
+          <MatrixAxis title="Colores" kind="colors" items={withAdded('colors')} selected={colors} onChange={items => {
+            remember('colors', items); setColors(items); setPage(0); }} />
         </div>}
         {total === 0 && <p>Elegí talles, colores o la opción sin atributos.</p>}
         {total > 0 && <>
