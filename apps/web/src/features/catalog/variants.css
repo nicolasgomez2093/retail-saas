@@ -1,0 +1,28 @@
+/* Product card: «Variantes» lists and edits; «Etiquetas» prints. */
+.variant-section-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 16px;margin:4px 0 12px}
+.variant-section-head h3{margin:0;font-size:17px}
+.variant-section-head h3 small{margin-left:6px;padding:1px 8px;border-radius:999px;background:#edf1ec;color:var(--muted,#64756e);font-size:12px;font-weight:750}
+.variant-section-head p{margin:4px 0 0;color:var(--muted,#64756e);font-size:13px;max-width:46rem}
+.app-shell .variant-section-head>button{width:auto}
+.variant-table-wrap{overflow-x:auto;border:1px solid var(--line,#d9e2dc);border-radius:12px;background:#fff}
+.variant-table{width:100%;border-collapse:collapse;font-size:14px}
+.variant-table th,.variant-table td{padding:10px 14px;text-align:left;border-top:1px solid var(--line,#d9e2dc);vertical-align:middle}
+.variant-table thead th{border-top:0;background:#f6f8f5;color:var(--muted,#64756e);font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.variant-table tbody th{font-weight:750}
+.variant-table tbody th small{display:block;margin-top:2px;color:var(--muted,#64756e);font-size:12px;font-weight:500}
+.variant-table tr.inactive>*{color:var(--muted,#64756e)}
+.variant-table .variant-code{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.variant-table .variant-actions{text-align:right;white-space:nowrap}
+.app-shell .variant-table .variant-actions button{width:auto;min-height:36px;padding:0 14px}
+.variant-status{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:750;background:#e6f2ea;color:#1f6b45}
+.variant-status.inactive{background:#f1f1ef;color:#6b6f6c}
+.variant-labels-note{margin:10px 0 0;color:var(--muted,#64756e);font-size:12px}
+@media (max-width:640px){
+  .variant-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .variant-table,.variant-table tbody{display:block}
+  .variant-table tr{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 14px;border-top:1px solid var(--line,#d9e2dc)}
+  .variant-table tbody tr:first-child{border-top:0}
+  .variant-table th,.variant-table td{padding:0;border:0}
+  .variant-table td[data-label]::before{content:attr(data-label) ' ';color:var(--muted,#64756e);font-size:11px;font-family:system-ui,sans-serif;font-weight:600}
+  .variant-table .variant-actions{grid-column:2;grid-row:1 / span 4;align-self:center}
+}

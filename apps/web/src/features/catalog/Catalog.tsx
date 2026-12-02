@@ -4,6 +4,8 @@ import {
   api, ApiError, type BarcodeMatch, type CatalogPage, type CatalogPreview, type ClassificationIDs, type ClassificationKind, type Classifications, type Product, type ProductDetail, type Store, type Term, type Variant, type VariantCreateData,
 } from '../../shared/api/client';
 import { VariantPrice, type PriceAccess } from '../pricing/VariantPrice';
+import { variantLabel } from './quickProduct';
+import './variants.css';
 import { BarcodeScanner, ScannedStock } from './BarcodeScanner';
 import { LabelDialog } from './LabelDialog';
 import { posPrice } from '../pos/priceDisplay';
@@ -183,7 +185,6 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
   const [batchLabels, setBatchLabels] = useState(false);
   useEffect(() => { if (!active) setLabel(null); }, [active]);
   const labelOrigin = useRef<HTMLButtonElement>(null);
-  const [pricedVariant, setPricedVariant] = useState('');
   const [form, setForm] = useState<Form | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState('general');
   const workspaceTabs = useRef<HTMLElement>(null);
@@ -323,7 +324,6 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       setLabel(null);
       setQuickProduct(undefined);
       setToolsOpen(false);
-      setPricedVariant('');
       setUncertain(false);
       setError('');
       setNotice('');
@@ -472,7 +472,6 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
     setDetail(null);
     setForm(null);
     setEditedVariant(null);
-    setPricedVariant('');
     setUncertain(false);
     setError('');
     setNotice('');
@@ -740,6 +739,8 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
   const authorizedStores = stores ?? [];
   const authorizedBranch = authorizedStores.find((store) => store.id === branchId);
   const catalogLookupKey = JSON.stringify([scope, access]);
+  const shownVariants = detail ? detail.variants.filter((variant) => access !== 'read' || variant.status === 'active') : [];
+  const printable = detail?.product.status === 'active' ? shownVariants.filter((variant) => variant.status === 'active' && variant.barcodes.length > 0) : [];
   const previews = new Map((page?.previews ?? []).map((item) => [item.productId, item]));
   const editing = form === 'edit' ? detail?.product : undefined;
   const recordReadable = access !== 'read' || (detail?.product.status !== 'inactive' && (form !== 'variant' || editedVariant?.status !== 'inactive'));
@@ -1054,44 +1055,44 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
             onChanged={(images) => setDetail((current) =>
               current?.product.id === detail.product.id ? { ...current, images } : current)} />
           </div>
-          <div hidden={workspaceTab !== 'variantes' && workspaceTab !== 'etiquetas'}>
-          <h3>{workspaceTab === 'etiquetas' ? 'Etiquetas de las variantes' : 'Variantes'}</h3>
-          {workspaceTab === 'etiquetas' && detail.product.status === 'active' && detail.variants.some(item => item.status === 'active' && item.barcodes.length) &&
-            <button type="button" onClick={event => {
-              const first = detail.variants.find(item => item.status === 'active' && item.barcodes.length)!;
-              labelOrigin.current = event.currentTarget; setBatchLabels(true); setLabel({ product: detail.product, variant: first });
-            }}>Imprimir todas las etiquetas</button>}
-          {detail.variants.length === 0 ? <p>Este producto todavía no tiene variantes.</p> : (
-            <ul className="catalog-items">{detail.variants.filter((variant) => access !== 'read' || variant.status === 'active').map((variant) => (
-              <li key={variant.id}>
-                <VariantInfo variant={variant} />
-                {variant.status === 'inactive' && <p>Variante inactiva</p>}
-                {canManage && (
-                  <button type="button" className="catalog-link" disabled={busy} onClick={() => openVariant(variant)}>
-                    Editar variante {variant.sku}
-                  </button>
-                )}
-                {detail.product.status === 'active' && variant.status === 'active' && (
-                  <>
-                    <button type="button" className="catalog-link" aria-expanded={pricedVariant === variant.id}
-                      onClick={() => setPricedVariant((current) => current === variant.id ? '' : variant.id)}>
-                      Precio de {variant.sku}
-                    </button>
-                    {active && pricedVariant === variant.id && <VariantPrice key={catalogLookupKey} variantId={variant.id} store={branch}
-                      stores={authorizedStores} revision={priceRevision} access={priceAccess} />}
-                    {variant.barcodes.length > 0 ? (
-                      <button type="button" className="catalog-link" aria-haspopup="dialog" onClick={(event) => {
-                        labelOrigin.current = event.currentTarget;
-                        setBatchLabels(false); setLabel({ product: detail.product, variant });
-                      }}>Imprimir etiqueta de {variant.sku}</button>
-                    ) : <p>Etiqueta no disponible: esta variante no tiene código de barras.</p>}
-                  </>
-                )}
-                {(detail.product.status !== 'active' || variant.status !== 'active') &&
-                  <p>Etiqueta no disponible para productos o variantes inactivos.</p>}
-              </li>
-            ))}</ul>
-          )}
+          <div hidden={workspaceTab !== 'variantes'}>
+          <div className="variant-section-head"><h3>Variantes <small>{shownVariants.length}</small></h3></div>
+          {shownVariants.length === 0 ? <p>Este producto todavía no tiene variantes.</p> :
+            <div className="variant-table-wrap"><table className="variant-table">
+              <thead><tr><th scope="col">Variante</th><th scope="col">SKU</th><th scope="col">Código de barras</th><th scope="col">Estado</th>
+                {canManage && <th scope="col"><span className="pos-sr-only">Acciones</span></th>}</tr></thead>
+              <tbody>{shownVariants.map((variant) => <tr key={variant.id} className={variant.status === 'inactive' ? 'inactive' : undefined}>
+                <th scope="row">{variantLabel(variant) || 'Sin talle ni color'}</th>
+                <td data-label="SKU">{variant.sku}</td>
+                <td data-label="Código" className="variant-code">{variant.barcodes[0] ?? '—'}{variant.barcodes.length > 1 && <small> +{variant.barcodes.length - 1}</small>}</td>
+                <td data-label="Estado"><span className={'variant-status ' + variant.status}>{variant.status === 'active' ? 'Activa' : 'Inactiva'}</span></td>
+                {canManage && <td className="variant-actions"><button type="button" className="button-secondary" disabled={busy}
+                  aria-label={'Editar variante ' + variant.sku} onClick={() => openVariant(variant)}>Editar</button></td>}
+              </tr>)}</tbody>
+            </table></div>}
+          </div>
+          <div hidden={workspaceTab !== 'etiquetas'}>
+          <div className="variant-section-head">
+            <div><h3>Etiquetas</h3>
+              <p>Imprimí la etiqueta con código de barras de cada variante. Al imprimir todas, la cantidad sugerida es el stock de cada una.</p></div>
+            {printable.length > 0 && <button type="button" onClick={event => {
+              labelOrigin.current = event.currentTarget; setBatchLabels(true); setLabel({ product: detail.product, variant: printable[0] });
+            }}>🖨 Imprimir todas ({printable.length})</button>}
+          </div>
+          {detail.product.status !== 'active' ? <p>Este producto está inactivo: activalo para imprimir etiquetas.</p>
+            : shownVariants.length === 0 ? <p>Este producto todavía no tiene variantes.</p> :
+            <div className="variant-table-wrap"><table className="variant-table">
+              <thead><tr><th scope="col">Variante</th><th scope="col">Código de barras</th><th scope="col"><span className="pos-sr-only">Imprimir</span></th></tr></thead>
+              <tbody>{shownVariants.map((variant) => <tr key={variant.id} className={variant.status === 'inactive' ? 'inactive' : undefined}>
+                <th scope="row">{variantLabel(variant) || 'Sin talle ni color'}<small>{variant.sku}</small></th>
+                <td data-label="Código" className="variant-code">{variant.barcodes[0] ?? '—'}</td>
+                <td className="variant-actions">{variant.status !== 'active' ? <span className="customers-muted">Variante inactiva</span>
+                  : variant.barcodes.length === 0 ? <span className="customers-muted">Sin código de barras</span>
+                  : <button type="button" className="button-secondary" aria-haspopup="dialog" aria-label={'Imprimir etiqueta de ' + variant.sku}
+                    onClick={(event) => { labelOrigin.current = event.currentTarget; setBatchLabels(false); setLabel({ product: detail.product, variant }); }}>Imprimir</button>}</td>
+              </tr>)}</tbody>
+            </table></div>}
+          <p className="variant-labels-note">El tamaño de la etiqueta se elige al imprimir. Si llevan precio o no, se define en Configuración › Etiquetas.</p>
           </div>
         </section>
       )}
