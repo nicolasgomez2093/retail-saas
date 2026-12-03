@@ -284,7 +284,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
           <div className="pu-panelbody" style={{ display: 'grid', gap: 12 }}>
             <div className="pu-scan" role="search" aria-label="Escanear artículo devuelto">
               <label className="pu-label">Escanear código o SKU
-                <input value={scan} disabled={locked} autoComplete="off" maxLength={80} placeholder="Cada lectura suma una unidad que vuelve"
+                <input value={scan} data-scanner="" disabled={locked} autoComplete="off" maxLength={80} placeholder="Cada lectura suma una unidad que vuelve"
                   onChange={(event) => setScan(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void readScan(); } }} />
               </label>
               <button type="button" className="pu-btn" disabled={locked || !scan.trim()} onClick={() => void readScan()}>Sumar</button>

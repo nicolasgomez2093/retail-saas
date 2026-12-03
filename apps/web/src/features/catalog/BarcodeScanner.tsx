@@ -85,7 +85,7 @@ export function BarcodeScanner({ access, children }: {
     <div id={id} hidden={!open}>
       <form className="catalog-scanner-form" aria-label="Buscar código de barras" onSubmit={submit}>
         <label>Código de barras
-          <input ref={input} name="barcode" type="search" autoComplete="off" autoCapitalize="none" spellCheck={false}
+          <input ref={input} name="barcode" type="search" data-scanner="" autoComplete="off" autoCapitalize="none" spellCheck={false}
             maxLength={80} required />
         </label>
         <button>Buscar código</button>

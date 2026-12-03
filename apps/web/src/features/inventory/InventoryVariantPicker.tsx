@@ -1,3 +1,4 @@
+import { cleanScan, takeScanned } from '../../shared/scanner';
 import { primaryLabel, variantLabel } from '../catalog/quickProduct';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { commercialStatus } from '../catalog/commercialStatus';
@@ -160,7 +161,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
     const input = unifiedInput.current;
     if (!input) return;
     const query = input.value.trim();
-    if (scanMode) {
+    if (scanMode || takeScanned(input)) {
       scanCode(input);
     } else {
       loadProducts(query, 0, listing?.categoryId, true);
@@ -211,7 +212,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
 
   function scanCode(input: HTMLInputElement) {
     if (unavailable) return;
-    const code = input.value.trim();
+    const code = cleanScan(input.value);
     if (!barcodePattern.test(code)) {
       setError('Ingresá un código válido.');
       return;
@@ -279,7 +280,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
         <form className="pos-unified-search" aria-label="Buscar por nombre, SKU o código de barras" onSubmit={searchUnified}>
           <label>
             <span className="pos-sr-only">{scanMode ? 'Código de barras' : 'Nombre, SKU o código de barras'}</span>
-            <input ref={unifiedInput} name="posQuery" type="search" maxLength={scanMode ? 80 : 160} readOnly={unavailable}
+            <input ref={unifiedInput} name="posQuery" type="search" data-scanner="" maxLength={scanMode ? 80 : 160} readOnly={unavailable}
               placeholder={scanMode ? 'Escaneá o ingresá el código' : 'Nombre, SKU o código'} />
           </label>
           <button className="pos-secondary pos-search-submit" disabled={unavailable}>{scanMode ? 'Agregar' : 'Buscar'}</button>
@@ -304,7 +305,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
       </div>}
       {forSale && categoryError && <details className="auxiliary-status"><summary>Filtro de categorías no disponible</summary><p>Podés seguir buscando productos. <button type="button" onClick={() => setCategoryAttempt(value => value + 1)}>Reintentar categorías</button></p></details>}
       <form aria-label={forSale ? "Escanear para vender" : "Escanear para inventario"} className={forSale ? "inventory-form pos-scan-form" : "inventory-form"} onSubmit={scan}>
-        <label>Código de barras<input name="inventoryBarcode" type="search" maxLength={80} required disabled={!forSale && disabled} readOnly={forSale && unavailable} /></label>
+        <label>Código de barras<input name="inventoryBarcode" type="search" data-scanner="" maxLength={80} required disabled={!forSale && disabled} readOnly={forSale && unavailable} /></label>
         <button className={forSale ? 'pos-secondary' : undefined} disabled={unavailable}>{forSale ? 'Agregar' : 'Buscar código'}</button>
       </form>
       <form className={forSale ? 'inventory-form pos-catalog-search' : 'inventory-form'} aria-label={forSale ? "Buscar productos para vender" : "Buscar variante para inventario"} onSubmit={search}>

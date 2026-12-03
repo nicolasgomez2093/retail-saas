@@ -112,7 +112,7 @@ export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label
   return <div className="pu-finder">
     <div className="pu-finder-bar" role="search" aria-label={label}>
       <label className="pu-search"><span aria-hidden="true">⌕</span>
-        <input ref={input} id={uid} value={query} disabled={disabled} maxLength={120} autoComplete="off" aria-label={label}
+        <input ref={input} id={uid} value={query} disabled={disabled} maxLength={120} data-scanner="" autoComplete="off" aria-label={label}
           placeholder="Nombre, SKU o código de barras (podés escanear)" onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void search(); } }} />
       </label>

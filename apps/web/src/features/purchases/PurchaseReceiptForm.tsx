@@ -215,7 +215,7 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
             </div>
             <div className="pu-scan" role="search" aria-label="Escanear mercadería">
               <label className="pu-label">Escanear código o SKU
-                <input ref={scanInput} value={scan} disabled={locked} autoComplete="off" maxLength={80} placeholder="Cada lectura suma una unidad aceptada"
+                <input ref={scanInput} value={scan} data-scanner="" disabled={locked} autoComplete="off" maxLength={80} placeholder="Cada lectura suma una unidad aceptada"
                   onChange={(event) => setScan(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void readScan(event); }} />
               </label>
               <button type="button" className="pu-btn" disabled={locked || !scan.trim()} onClick={(event) => void readScan(event)}>Sumar</button>

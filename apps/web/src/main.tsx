@@ -1,6 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import './style.css';
+import { installScannerSupport } from './shared/scanner';
+
+installScannerSupport();
 
 createRoot(document.getElementById('root')!).render(<App />);
 
