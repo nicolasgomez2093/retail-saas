@@ -24,6 +24,13 @@ export const stockViews = [
 ] as const;
 type StockView = typeof stockViews[number][0];
 
+/** Inventory tabs: three groups, each with its own sections. */
+export const stockGroups: { label: string; views: StockView[] }[] = [
+  { label: 'Stock', views: ['stock', 'stock/valuacion'] },
+  { label: 'Movimientos', views: ['stock/movimientos'] },
+  { label: 'Ajustes y conteos', views: ['stock/ajustes', 'stock/conteos', 'stock/transferencias'] },
+];
+
 export function Inventory({ stores, stockRevision, view, active, linkedLocation, onLocationsChanged, onStockChanged, ...adjustment }: {
   stores: Store[]; stockRevision: number; view: StockView; active: boolean; linkedLocation: string; onLocationsChanged: () => void; onStockChanged: () => void;
 } & AdjustmentContext) {

@@ -10,7 +10,7 @@ import { Login } from '../features/auth/Login';
 import { Catalog } from '../features/catalog/Catalog';
 import { isCatalogHash } from '../features/catalog/catalogQuery';
 import { StockCounts } from '../features/inventory/StockCounts';
-import { Inventory, stockViews } from '../features/inventory/Inventory';
+import { Inventory, stockGroups, stockViews } from '../features/inventory/Inventory';
 import { Movements } from '../features/inventory/Movements';
 import { isMovementHash, movementHref, movementPath, readMovementHash } from '../features/inventory/movementQuery';
 import { Existences } from '../features/inventory/Existences';
@@ -343,8 +343,14 @@ export function App() {
                     <a href={routeHref('ventas')} aria-current={destination === 'ventas' ? 'page' : undefined}>Historial de ventas</a>
                   </nav>}
                 {stockView && branch && <nav className="section-tabs inventory-tabs" aria-label="Secciones de inventario">
-                  {stockViews.map(([id, label]) => <a key={id} href={routeHref(id)} aria-current={stockView === id ? 'page' : undefined}>{label}</a>)}
+                  {stockGroups.map((group) => <a key={group.label} href={routeHref(group.views[0])}
+                    aria-current={group.views.includes(stockView) ? 'page' : undefined}>{group.label}</a>)}
                 </nav>}
+                {stockView && branch && (stockGroups.find((group) => group.views.includes(stockView))?.views.length ?? 0) > 1 &&
+                  <nav className="section-subtabs" aria-label="Partes de esta sección">
+                    {stockGroups.find((group) => group.views.includes(stockView))!.views.map((id) => <a key={id} href={routeHref(id)}
+                      aria-current={stockView === id ? 'page' : undefined}>{stockViews.find(([view]) => view === id)?.[1]}</a>)}
+                  </nav>}
                 {(destination === 'clientes' || customerAccounts) && branch && routeAccess === 'allowed' &&
                   <nav className="section-tabs" aria-label="Operaciones de clientes">
                     <a href={routeHref('clientes')} aria-current={destination === 'clientes' ? 'page' : undefined}>Clientes</a>
