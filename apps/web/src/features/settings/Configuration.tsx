@@ -6,6 +6,7 @@ import { StoreAdmin } from '../stores/StoreAdmin';
 import { UserAdmin } from '../users/UserAdmin';
 import { PricingAdmin } from '../pricing/PricingAdmin';
 import { LabelSettings } from './LabelSettings';
+import { PaymentAdjustmentSettings } from './PaymentAdjustmentSettings';
 
 export const configurationViews = [
   ['configuracion/sucursales', 'Sucursales', 'Administrá los datos y el estado de tus locales.'],
@@ -41,6 +42,7 @@ export function Configuration({ view, branch, storeRevision, onStoresChanged, on
           <span>{access[id] === 'error' ? 'Hay un problema de conexión. Abrí la sección para reintentar.' : description}</span>
         </a>)}
       </div>
+      <PaymentAdjustmentSettings />
       <LabelSettings />
     </>}
     {view && view !== 'configuracion' && access[view] === 'denied' &&

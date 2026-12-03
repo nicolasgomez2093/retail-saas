@@ -70,3 +70,4 @@
   .ticket-print { display: block; }
   .ticket-print .receipt { page: retail-ticket; }
 }
+.receipt-customer{margin:6px 0 0;font-size:12px;line-height:1.35}

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import type { SaleTicket } from '../../shared/api/client';
 import { posPrice } from './priceDisplay';
-import { SalePaymentBreakdown } from './SalePayments';
+import { paymentLabels, SalePaymentBreakdown } from './SalePayments';
+import { beforeAdjustment } from './cartMath';
+import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import './ticket.css';
 
 type PaperWidth = '58' | '80';
@@ -13,6 +15,10 @@ function TicketBody({ ticket, paper }: { ticket: SaleTicket; paper: PaperWidth }
     dateStyle: 'short', timeStyle: 'short', timeZone: ticket.timezone,
   }).format(new Date(sale.createdAt));
   const display = (amount: string) => sale.currency + '\u00a0' + posPrice(amount);
+  const percent = sale.adjustmentPercent ?? 0;
+  const before = percent ? beforeAdjustment(sale) : null;
+  const adjustment = before ? minorUnits(sale.total) - before.subtotal : 0n;
+  const method = sale.adjustmentSource === 'payment' && sale.payments.length === 1 ? paymentLabels[sale.payments[0].method]?.toLowerCase() : '';
   return (
     <article className="receipt" aria-label="Contenido del ticket" style={{ width: paper === '58' ? '52mm' : '74mm' }}>
       <header>
@@ -22,22 +28,29 @@ function TicketBody({ ticket, paper }: { ticket: SaleTicket; paper: PaperWidth }
         <p className="receipt-notice"><strong>COMPROBANTE NO FISCAL</strong><b>NO VÁLIDO COMO FACTURA</b></p>
         <h3>Venta N.º {sale.number}</h3>
         <time dateTime={sale.createdAt}>{datetime}</time>
+        {sale.customer && <p className="receipt-customer">Cliente: <strong>{sale.customer.name}</strong>
+          {sale.customer.document && <><br />DNI/CUIT: {sale.customer.document}</>}</p>}
       </header>
       <ul>
-        {sale.items.map((line) => <li key={line.variantId}>
+        {sale.items.map((line, index) => <li key={line.variantId}>
           <strong>{line.product}</strong>
           <div className="receipt-variant">{[line.sku, line.size, line.color].filter(Boolean).join(' · ')}</div>
           {!!line.discountPercent && <div>
             Descuento {line.discountPercent} %{line.listUnitPrice && <> · Lista {display(line.listUnitPrice)}</>}
           </div>}
           <dl className="receipt-line">
-            <dt><span className="pos-sr-only">Cantidad por precio unitario: </span>{line.quantity} × {display(line.unitPrice)}</dt>
-            <dd><span className="pos-sr-only">Subtotal: </span><span aria-hidden="true">= </span>{display(line.subtotal)}</dd>
+            <dt><span className="pos-sr-only">Cantidad por precio unitario: </span>{line.quantity} × {display(before ? decimalText(before.units[index]) : line.unitPrice)}</dt>
+            <dd><span className="pos-sr-only">Subtotal: </span><span aria-hidden="true">= </span>{display(before ? decimalText(before.units[index] * BigInt(line.quantity)) : line.subtotal)}</dd>
           </dl>
         </li>)}
       </ul>
       <section className="receipt-payment" aria-label="Total y medios de pago">
         <dl>
+          {before && <>
+            <dt>Subtotal</dt><dd>{display(decimalText(before.subtotal))}</dd>
+            <dt>{percent < 0 ? 'Descuento' : 'Recargo'} {Math.abs(percent)} %{method ? ' (' + method + ')' : ''}</dt>
+            <dd>{adjustment < 0n ? '−' : '+'}{display(decimalText(adjustment < 0n ? -adjustment : adjustment))}</dd>
+          </>}
           <dt>Total</dt><dd>{display(sale.total)}</dd>
           <SalePaymentBreakdown sale={sale} display={display} />
         </dl>

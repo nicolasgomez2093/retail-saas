@@ -1,0 +1,10 @@
+.payment-adjust-help{margin:4px 0 12px;color:var(--muted,#64756e);font-size:13px;max-width:48rem}
+.payment-adjust-rows{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.payment-adjust-rows li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 0;border-bottom:1px solid var(--line,#d9e2dc)}
+.payment-adjust-name{min-width:110px;font-weight:750}
+.payment-adjust-mode{display:inline-flex;padding:3px;border-radius:10px;background:#e9eee9}
+.app-shell .payment-adjust-mode button{width:auto;min-width:0;min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--muted,#64756e);font-weight:700;box-shadow:none}
+.app-shell .payment-adjust-mode button[aria-pressed="true"]{background:#fff;color:var(--ink,#20342d);box-shadow:0 1px 2px rgba(22,48,38,.15)}
+.payment-adjust-value{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.app-shell .payment-adjust-value input{width:64px;min-height:36px;padding:0 8px;text-align:right}
+.app-shell .payment-adjust-card form>button{width:auto}

@@ -3632,8 +3632,6 @@ paths:
                 not:
                   required: [cashReceived]
               else:
-                not:
-                  required: [customerId]
                 if:
                   required: [reservationId]
                 then:
@@ -3649,7 +3647,16 @@ paths:
                 expectedDeposit: [reservationId]
               properties:
                 onCredit: {type: boolean, default: false}
-                customerId: {type: string, format: uuid}
+                customerId: {type: string, format: uuid, description: 'Cliente de la venta. Obligatorio en ventas fiadas y opcional en las demás; el ticket muestra su nombre y DNI.'}
+                adjustmentPercent:
+                  type: integer
+                  minimum: -50
+                  maximum: 50
+                  description: 'Descuento (negativo) o recargo (positivo) sobre toda la venta. Se aplica al precio unitario de cada renglón después de su descuento, redondeado al centavo con la mitad hacia arriba.'
+                adjustmentSource:
+                  type: string
+                  enum: [payment, manual]
+                  description: 'payment: el porcentaje configurado para el único medio de pago usado (si no coincide, 409 sale_adjustment_changed). manual: escrito en la caja; un descuento manual requiere permiso de descuentos.'
                 reservationId: {type: string, format: uuid}
                 expectedDeposit: {$ref: '#/components/schemas/CashAmount'}
                 storeId: {type: string, format: uuid}
@@ -4293,6 +4300,36 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '500': {$ref: '#/components/responses/Error'}
+  /api/v1/settings/payment-adjustments:
+    get:
+      operationId: getPaymentAdjustments
+      summary: Descuento o recargo de toda la venta según el medio de pago.
+      responses:
+        '200':
+          description: Porcentaje por medio de pago (negativo descuenta, positivo recarga).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentAdjustments'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: savePaymentAdjustments
+      summary: Definir el descuento o recargo de cada medio de pago.
+      description: Requiere pricing:manage. Los medios omitidos quedan en 0.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaymentAdjustments'}
+      responses:
+        '200':
+          description: Porcentajes guardados.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentAdjustments'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
   /api/v1/settings/labels:
     get:
       operationId: getLabelSettings
@@ -5409,6 +5446,15 @@ components:
         costOfGoods: {type: [string, 'null'], pattern: '^\\d+\\.\\d{2}$'}
         grossProfit: {type: [string, 'null'], pattern: '^-?\\d+\\.\\d{2}$'}
         grossMarginPercent: {type: [string, 'null'], pattern: '^-?\\d+\\.\\d{4}$'}
+    PaymentAdjustments:
+      type: object
+      additionalProperties: false
+      properties:
+        cash: {type: integer, minimum: -50, maximum: 50}
+        debit: {type: integer, minimum: -50, maximum: 50}
+        credit: {type: integer, minimum: -50, maximum: 50}
+        transfer: {type: integer, minimum: -50, maximum: 50}
+        qr: {type: integer, minimum: -50, maximum: 50}
     Sale:
       type: object
       required: [id, storeId, cashSessionId, locationId, number, currency, total, cashReceived, change, createdBy, createdAt, items, payments]
@@ -5437,6 +5483,16 @@ components:
             method: {$ref: '#/components/schemas/SalePaymentMethod'}
             amount: {$ref: '#/components/schemas/CashAmount'}
         credit: {$ref: '#/components/schemas/SaleCredit'}
+        customer:
+          type: object
+          required: [id, name, document]
+          description: Cliente de la venta, con nombre y documento tal como estaban al vender.
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+            document: {type: string}
+        adjustmentPercent: {type: integer, minimum: -50, maximum: 50}
+        adjustmentSource: {type: string, enum: ['', payment, manual]}
         createdBy: {type: string, format: uuid}
         createdAt: {type: string, format: date-time}
         items:

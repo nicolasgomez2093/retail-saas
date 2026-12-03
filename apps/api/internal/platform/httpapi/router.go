@@ -158,6 +158,7 @@ func New(cfg config.Config, db *pgxpool.Pool, service *auth.Service) *gin.Engine
 	registerSales(version, db, service)
 	registerStorefront(version, db, service)
 	registerLabels(version, db, service)
+	registerPaymentAdjustments(version, db, service)
 	return router
 }
 

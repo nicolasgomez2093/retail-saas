@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, useId } from 'react';
-import { api, ApiError, type CashRegisters, type Customer, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type StockLocation, type Store } from '../../shared/api/client';
+import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type StockLocation, type Store } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import { InventoryVariantPicker, type FavoriteProduct, type Selected } from '../inventory/InventoryVariantPicker';
 import { CustomerPicker } from './CustomerPicker';
@@ -8,19 +8,14 @@ import { Receivables } from './Receivables';
 import { paymentLabels, paymentMethods, SalePaymentBreakdown } from './SalePayments';
 import { SalesHistory } from './SalesHistory';
 import { posPrice } from './priceDisplay';
+import { cartTotals, lineTotal, validAdjustment, validDiscount, validQuantity } from './cartMath';
+import './pos-cart.css';
 
 type CartLine = Selected & { quantity: string; price: string | null; discountPercent?: string };
+type ManualAdjustment = { mode: 'discount' | 'surcharge'; value: string };
 
-function validDiscount(value = '') {
-  return value === '' || (/^\d{1,2}$/.test(value) && Number(value) <= 80);
-}
-
-function lineTotal(line: CartLine) {
-  if (line.price === null || !validQuantity(line.quantity) || !validDiscount(line.discountPercent)) return 0n;
-  const unit = minorUnits(line.price);
-  const discount = unit * BigInt(Number(line.discountPercent ?? '')) / 100n;
-  return (unit - discount) * BigInt(line.quantity);
-}
+const methodIcons: Record<string, string> = { cash: '💵', debit: '💳', credit: '💳', transfer: '🏦', qr: '▦', mixed: '➗', creditSale: '📒' };
+const percentText = (percent: number) => (percent > 0 ? '+' : '−') + Math.abs(percent) + ' %';
 type PaymentField = 'cash' | 'allocations' | 'customer' | 'method';
 
 class PaymentIssue extends Error {
@@ -115,6 +110,10 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const [cart, setCart] = useState<CartLine[]>([]);
   const [method, setMethod] = useState<CheckoutMethod>('cash');
   const [customer, setCustomer] = useState<Customer | null>(null);
+  const [choosingCustomer, setChoosingCustomer] = useState(false);
+  const [manualAdjustment, setManualAdjustment] = useState<ManualAdjustment | null>(null);
+  const [methodAdjustments, setMethodAdjustments] = useState<Partial<PaymentAdjustments>>({});
+  const [discountLine, setDiscountLine] = useState('');
   const [allocations, setAllocations] = useState<Partial<Record<SalePaymentMethod, string>>>({});
   const [tender, setTender] = useState('');
   const [sale, setSale] = useState<Sale | null>(null);
@@ -160,6 +159,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
       if (!current) return;
       setRegisters(cash); setSetup(previous => ({ ...previous, cash: { status: 'ready' } }));
     }).catch(cause => failure('cash', cause));
+    void api.paymentAdjustments().then(values => { if (current) setMethodAdjustments(values); }).catch(() => { if (current) setMethodAdjustments({}); });
     void api.locations(storeId).then(stock => {
       if (!current) return;
       setAllLocations(stock.items); setSetup(previous => ({ ...previous, locations: { status: 'ready' } }));
@@ -186,17 +186,24 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const canSell = Boolean(setupReady && activeSession?.openSessionId && activeLocation);
   const locked = busy || uncertain || collectionLocked || reservationLocked || returnLocked || !setupReady;
   const currency = registers?.currency ?? '';
-  const total = cart.reduce((value, line) => value + lineTotal(line), 0n);
-  const listSubtotal = cart.reduce((value, line) =>
-    line.price !== null && validQuantity(line.quantity)
-      ? value + minorUnits(line.price) * BigInt(line.quantity) : value, 0n);
+  // Whole-cart percent: typed at the till, or the one set for the single payment method chosen.
+  const manualValid = manualAdjustment !== null && validAdjustment(manualAdjustment.value);
+  const manualPercent = manualValid ? (manualAdjustment!.mode === 'discount' ? -1 : 1) * Number(manualAdjustment!.value) : 0;
+  const methodPercent = checkoutOpen && (paymentMethods as readonly string[]).includes(method) ? methodAdjustments[method as SalePaymentMethod] ?? 0 : 0;
+  const adjustmentPercent = manualAdjustment ? manualPercent : methodPercent;
+  const adjustmentSource = manualAdjustment ? (manualPercent ? 'manual' as const : undefined) : methodPercent ? 'payment' as const : undefined;
+  const adjustmentInvalid = manualAdjustment !== null && !manualValid ? 'Ingresá un porcentaje entero entre 1 y 50.'
+    : manualPercent < 0 && !registers?.canDiscount ? 'Tu usuario no tiene permiso para aplicar descuentos.' : '';
+  const totals = cartTotals(cart, adjustmentPercent);
+  const total = totals.total;
+  const listSubtotal = totals.list;
   const deposited = reservation?.deposit ? minorUnits(reservation.deposit.amount) : 0n;
   const due = total - deposited;
   const prepaid = deposited > 0n && due === 0n;
   const onCredit = method === 'creditSale';
   const splitPayments = method === 'mixed' || onCredit;
   const showTender = !prepaid && (method === 'cash' || (splitPayments && Boolean(allocations.cash?.trim())));
-  const cartValid = cart.length > 0 && cart.every((line) => line.price !== null && validQuantity(line.quantity) &&
+  const cartValid = cart.length > 0 && !adjustmentInvalid && cart.every((line) => line.price !== null && validQuantity(line.quantity) &&
     validDiscount(line.discountPercent) && (registers?.canDiscount || !Number(line.discountPercent)));
 
   function message(cause: unknown) {
@@ -262,6 +269,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
       setAllocations({});
       setMethod('cash');
       setCustomer(null);
+      setChoosingCustomer(false);
+      setManualAdjustment(null);
       setCheckoutOpen(false);
       setSale(confirmed);
       setAnnounceSale(true);
@@ -280,6 +289,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
           : cause.code === 'sale_location_unavailable' ? ' Elegí un depósito vendible para continuar.' : '';
         setRejection(message(cause) + guidance);
         if (cause.code === 'reservation_deposit_changed') onSold();
+        if (cause.code === 'sale_adjustment_changed') void api.paymentAdjustments().then(setMethodAdjustments).catch(() => undefined);
         if (cause.code === 'sale_price_changed' || cause.code === 'sale_price_missing') {
           try { await refreshPrices(); } catch {
             setRejection('El precio cambió. Quitá las variantes y volvé a agregarlas para consultar los importes actuales.');
@@ -300,6 +310,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
         storeId, cashSessionId: activeSession.openSessionId, locationId: activeLocation.id, reservationId: reservation?.id,
         expectedDeposit: reservation?.deposit?.amount,
         items: cart.map((line) => ({ variantId: line.id, quantity: Number(line.quantity), expectedUnitPrice: line.price ?? '', discountPercent: Number(line.discountPercent || 0) || undefined })),
+        ...(customer && !reservation ? { customerId: customer.id } : {}),
+        ...(adjustmentSource ? { adjustmentPercent, adjustmentSource } : {}),
         ...paymentInput(),
       };
       const next = { input, key: crypto.randomUUID() };
@@ -333,7 +345,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
       const cashReceived = readCash(tender, minorUnits(payment.amount), 'El efectivo recibido no cubre la parte en efectivo.').amount;
       return { ...payment, cashReceived };
     });
-    if (onCredit && customer) return { payments: applied, onCredit: true as const, customerId: customer.id };
+    if (onCredit && customer) return { payments: applied, onCredit: true as const };
     return { payments: applied };
   }
 
@@ -431,7 +443,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     setRejection('');
     setTender('');
     setAllocations({});
-    setCustomer(reservation ? { id: reservation.customerId, name: reservation.customerName, phone: '', email: '', address: '', document: '' } : null);
+    if (reservation) setCustomer({ id: reservation.customerId, name: reservation.customerName, phone: '', email: '', address: '', document: '' });
   }
 
   function cashOverview(cashAssigned?: string) {
@@ -495,10 +507,37 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   useEffect(() => {
     onCartChanged(storeId, { units: cartUnits, total: cartTotalLabel });
   }, [onCartChanged, storeId, cartUnits, cartTotalLabel]);
-  const discountSummary = cartValid && listSubtotal > total && <dl className="pos-discount-summary">
+  const paymentErrorId = instanceId + '-payment-error';
+  const adjustmentAbs = totals.adjustment < 0n ? -totals.adjustment : totals.adjustment;
+  const discountSummary = cartValid && listSubtotal !== total && <dl className="pos-discount-summary">
     <div><dt>Subtotal</dt><dd>{display(decimalText(listSubtotal))}</dd></div>
-    <div><dt>Descuento</dt><dd>− {display(decimalText(listSubtotal - total))}</dd></div>
+    {totals.list > totals.subtotal && <div><dt>Descuentos por producto</dt><dd>− {display(decimalText(totals.list - totals.subtotal))}</dd></div>}
+    {totals.adjustment !== 0n && <div className={totals.adjustment < 0n ? 'discount' : 'surcharge'}>
+      <dt>{totals.adjustment < 0n ? 'Descuento' : 'Recargo'} general ({percentText(adjustmentPercent)})</dt>
+      <dd>{totals.adjustment < 0n ? '− ' : '+ '}{display(decimalText(adjustmentAbs))}</dd></div>}
   </dl>;
+  const methodName = (entry: CheckoutMethod) => entry === 'mixed' ? 'Pago mixto' : entry === 'creditSale' ? 'Fiado' : paymentLabels[entry];
+  const customerBlock = cart.length > 0 && (reservation
+    ? <div className="pos-customer"><div className="pos-customer-chosen"><span className="pos-customer-icon" aria-hidden="true">👤</span>
+        <div><strong>{reservation.customerName}</strong><small>Cliente de la reserva</small></div></div></div>
+    : <div className={'pos-customer' + (onCredit && paymentVisible ? ' required' : '')} tabIndex={-1} data-payment-focus="customer"
+      aria-describedby={paymentIssue?.field === 'customer' ? paymentErrorId : undefined}>
+      {paymentIssue?.field === 'customer' && <p id={paymentErrorId} role="alert" className="pos-operation-error">{paymentIssue.message}</p>}
+      {customer && !choosingCustomer ? <div className="pos-customer-chosen">
+        <span className="pos-customer-icon" aria-hidden="true">👤</span>
+        <div><strong>{customer.name}</strong>
+          <small>{[customer.document && 'DNI ' + customer.document, customer.phone].filter(Boolean).join(' · ') || 'Sin DNI cargado'}</small></div>
+        <button type="button" className="pos-secondary" disabled={locked} onClick={() => setChoosingCustomer(true)}>Cambiar</button>
+        <button type="button" className="pos-secondary" disabled={locked} aria-label="Quitar cliente de la venta" onClick={() => setCustomer(null)}>×</button>
+      </div> : choosingCustomer || (onCredit && paymentVisible) ? <div className="pos-customer-picker">
+        <div className="pos-customer-head"><strong>{onCredit && paymentVisible ? 'Cliente del fiado' : 'Cliente de la venta'}</strong>
+          {choosingCustomer && <button type="button" className="pos-secondary" onClick={() => setChoosingCustomer(false)}>Cancelar</button>}</div>
+        <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Buscar o registrar cliente" onSelect={(selected) => {
+          setCustomer(selected); setChoosingCustomer(false); setPaymentIssue(null);
+        }} />
+      </div> : <button type="button" className="pos-customer-add" disabled={locked} onClick={() => setChoosingCustomer(true)}>
+        <span aria-hidden="true">👤</span> Agregar cliente <small>opcional · sale con nombre y DNI en el ticket</small></button>}
+    </div>);
   const allocation = checkoutOpen ? allocationOverview() : null;
   const difference = allocation ? due - allocation.paid : null;
   const cash = paymentVisible ? cashOverview(allocation?.payments.find((payment) => payment.method === 'cash')?.amount) : null;
@@ -510,7 +549,6 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const checkoutBlockId = instanceId + '-checkout-blocked';
   const sessionErrorId = sessionId && !activeSession ? instanceId + '-session-error' : undefined;
   const locationErrorId = locationId && !activeLocation ? instanceId + '-location-error' : undefined;
-  const paymentErrorId = instanceId + '-payment-error';
   if (active && [setup.cash, setup.locations].some(read => read.status === 'denied' || read.status === 'session')) {
     return <div role="alert" className="pos-operation-error"><p>{[setup.cash,setup.locations].find(read => read.status === 'session' || read.status === 'denied')?.message}</p>
       <button type="button" className="pos-secondary" onClick={() => setSetupAttempt(value => value + 1)}>Verificar acceso</button></div>;
@@ -610,63 +648,63 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                       setError('');
                     }}>Quitar reserva del carrito</button>
                   </div>}
-                  <ul className="catalog-items pos-lines">{cart.map((line) => {
+                  <ul className="pos-rows" aria-label="Productos del carrito">{cart.map((line) => {
                     const invalidQuantity = !validQuantity(line.quantity);
                     const unauthorizedDiscount = !registers?.canDiscount && Boolean(Number(line.discountPercent));
                     const discountError = unauthorizedDiscount ? 'Tu usuario no tiene permiso para aplicar descuentos.'
                       : !validDiscount(line.discountPercent) ? 'Ingresá un porcentaje entero entre 0 y 80.' : '';
                     const lineErrorId = instanceId + '-line-' + line.id;
-                    return <li key={line.id}>
-                    <div className="pos-line-identity">
-                      {line.photoURL && <img className="pos-line-image" src={line.photoURL} alt="" />}
-                      <div className="pos-line-description">
-                        <strong>{line.product}</strong>
-                        <div className="pos-line-meta">
-                          <small>{[line.size, line.color, line.sku].filter(Boolean).join(' · ')}</small>
-                          {line.price === null
-                            ? <small className="pos-line-price-status">Sin precio</small>
-                            : <small>Unidad {display(line.price)}</small>}
-                        </div>
-                      </div>
+                    const editingDiscount = discountLine === line.id || Boolean(discountError);
+                    return <li key={line.id} className="pos-row" data-invalid={invalidQuantity || Boolean(discountError) || line.price === null || undefined}>
+                    {line.photoURL ? <img className="pos-row-image" src={line.photoURL} alt="" /> : <span className="pos-row-image" aria-hidden="true" />}
+                    <div className="pos-row-main">
+                      <strong className="pos-row-name">{line.product}</strong>
+                      <small className="pos-row-meta">{[line.size, line.color].filter(Boolean).join(' · ') || line.sku}
+                        {line.price === null ? <b className="pos-row-warning"> · Sin precio</b>
+                          : <> · {display(line.price)}{Number(line.discountPercent) > 0 && validDiscount(line.discountPercent) && <b className="pos-row-discount"> −{line.discountPercent} %</b>}</>}
+                      </small>
                     </div>
-                    {line.price !== null && validQuantity(line.quantity) && validDiscount(line.discountPercent) &&
-                      <strong className="pos-line-subtotal">
-                        <span className="pos-sr-only">Importe de línea </span>
-                        {display(decimalText(lineTotal(line))).split('.').map((group, index) =>
-                          <span key={index}>{index > 0 && <>.<wbr /></>}{group}</span>)}
-                      </strong>}
-                    <div className="pos-line-controls">
-                      <div className="pos-line-actions">
-                        <button type="button" className="pos-secondary" aria-label={'Restar unidad de ' + line.sku}
-                          disabled={locked || Boolean(reservation) || !validQuantity(line.quantity) || Number(line.quantity) <= 1}
-                          onClick={() => changeQuantity(line.id, -1)}>−</button>
-                        <input type="number" aria-label={'Cantidad de ' + line.sku} inputMode="numeric"
-                          value={line.quantity} min={1} max={2147483647} step={1} required disabled={locked || Boolean(reservation)}
-                          aria-invalid={invalidQuantity} aria-describedby={invalidQuantity ? lineErrorId + '-quantity' : undefined}
-                          onChange={(event) => setCart((previous) => previous.map((item) =>
-                            item.id === line.id ? { ...item, quantity: event.target.value } : item))} />
-                        <button type="button" className="pos-secondary" aria-label={'Sumar unidad de ' + line.sku}
-                          disabled={locked || Boolean(reservation) || !validQuantity(line.quantity) || Number(line.quantity) >= 2147483647}
-                          onClick={() => changeQuantity(line.id, 1)}>+</button>
-                      </div>
-                      {(registers?.canDiscount || Boolean(line.discountPercent)) && <label className="pos-line-discount">
-                        <span aria-hidden="true">Dto.</span><span className="pos-sr-only">Descuento porcentual de {line.sku}</span>
-                        <input name={'discount-' + line.id} type="number" inputMode="numeric" min={0}
-                          max={registers?.canDiscount ? 80 : 0} step={1} value={line.discountPercent ?? ''}
-                          disabled={locked || paymentVisible || line.price === null}
-                          aria-invalid={Boolean(discountError)} aria-describedby={discountError ? lineErrorId + '-discount' : undefined}
-                          onChange={(event) => {
-                            const discountPercent = event.target.value;
-                            setCart((previous) => previous.map((item) => item.id === line.id ? { ...item, discountPercent } : item));
-                            setAllocations({});
-                            setTender('');
-                          }} />
-                        <span aria-hidden="true">%</span>
-                      </label>}
-                      <button type="button" className="pos-secondary pos-remove-line" disabled={locked || Boolean(reservation)}
+                    <div className="pos-row-qty" role="group" aria-label={'Cantidad de ' + line.sku}>
+                      <button type="button" aria-label={'Restar unidad de ' + line.sku}
+                        disabled={locked || Boolean(reservation) || !validQuantity(line.quantity) || Number(line.quantity) <= 1}
+                        onClick={() => changeQuantity(line.id, -1)}>−</button>
+                      <input type="number" aria-label={'Cantidad de ' + line.sku} inputMode="numeric"
+                        value={line.quantity} min={1} max={2147483647} step={1} required disabled={locked || Boolean(reservation)}
+                        aria-invalid={invalidQuantity} aria-describedby={invalidQuantity ? lineErrorId + '-quantity' : undefined}
+                        onChange={(event) => setCart((previous) => previous.map((item) =>
+                          item.id === line.id ? { ...item, quantity: event.target.value } : item))} />
+                      <button type="button" aria-label={'Sumar unidad de ' + line.sku}
+                        disabled={locked || Boolean(reservation) || !validQuantity(line.quantity) || Number(line.quantity) >= 2147483647}
+                        onClick={() => changeQuantity(line.id, 1)}>+</button>
+                    </div>
+                    <strong className="pos-row-total">
+                      <span className="pos-sr-only">Importe de línea </span>
+                      {line.price !== null && validQuantity(line.quantity) && validDiscount(line.discountPercent) ? display(decimalText(lineTotal(line))) : '—'}
+                    </strong>
+                    <div className="pos-row-tools">
+                      {(registers?.canDiscount || Boolean(line.discountPercent)) && !paymentVisible && line.price !== null &&
+                        <button type="button" className="pos-row-tool" aria-expanded={editingDiscount} disabled={locked}
+                          aria-label={'Descuento de ' + line.sku} title="Descuento de este producto"
+                          onClick={() => setDiscountLine(current => current === line.id ? '' : line.id)}>%</button>}
+                      <button type="button" className="pos-row-tool pos-row-remove" disabled={locked || Boolean(reservation)}
                         title={'Quitar ' + line.sku} aria-label={'Quitar ' + line.sku}
-                        onClick={() => setCart((previous) => previous.filter((item) => item.id !== line.id))}>Quitar</button>
+                        onClick={() => setCart((previous) => previous.filter((item) => item.id !== line.id))}>×</button>
                     </div>
+                    {editingDiscount && !paymentVisible && <label className="pos-row-discount-field">
+                      Descuento de este producto
+                      <input name={'discount-' + line.id} type="number" inputMode="numeric" min={0} autoFocus
+                        max={registers?.canDiscount ? 80 : 0} step={1} value={line.discountPercent ?? ''} placeholder="0"
+                        disabled={locked || line.price === null}
+                        aria-invalid={Boolean(discountError)} aria-describedby={discountError ? lineErrorId + '-discount' : undefined}
+                        onChange={(event) => {
+                          const discountPercent = event.target.value;
+                          setCart((previous) => previous.map((item) => item.id === line.id ? { ...item, discountPercent } : item));
+                          setAllocations({});
+                          setTender('');
+                        }}
+                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); if (!discountError) setDiscountLine(''); } }} />
+                      <span aria-hidden="true">%</span>
+                    </label>}
                     {(invalidQuantity || discountError) && <div className="pos-line-validation">
                       {invalidQuantity && <p id={lineErrorId + '-quantity'} className="pos-validation-note">Ingresá una cantidad entera mayor que cero dentro del rango permitido.</p>}
                       {discountError && <p id={lineErrorId + '-discount'} className="pos-validation-note">{discountError}</p>}
@@ -698,21 +736,52 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                           <strong>{line.price === null ? 'Sin precio' : display(decimalText(lineTotal(line)))}</strong>
                         </li>)}
                       </ul>
-                      {discountSummary}
                     </details>
+                    {discountSummary}
                     <div className="pos-payment-total">
                       <strong>Total a cobrar</strong>
                       <strong>{canCheckout ? display(decimalText(due)) : 'Pendiente'}</strong>
                       {reservation?.deposit && <small>Seña aplicada {display(reservation.deposit.amount)} sobre {display(decimalText(total))}</small>}
                     </div>
                     {!prepaid && <>
-                      <div className="pos-payment-choices" role="group" aria-label="Medio de pago" tabIndex={-1}
+                      <div className="pos-method-grid" role="group" aria-label="Medio de pago" tabIndex={-1}
                         data-payment-focus="method" aria-describedby={paymentIssue?.field === 'method' ? paymentErrorId : undefined}>
-                        {([...paymentMethods, 'mixed', 'creditSale'] as const).map((entry) =>
-                          <button key={entry} type="button" className="pos-secondary" aria-pressed={method === entry} disabled={locked}
+                        {([...paymentMethods, 'mixed', 'creditSale'] as const).map((entry) => {
+                          const percent = (paymentMethods as readonly string[]).includes(entry) ? methodAdjustments[entry as SalePaymentMethod] ?? 0 : 0;
+                          return <button key={entry} type="button" className="pos-method" aria-pressed={method === entry} disabled={locked}
                             onClick={() => { if (method !== entry) selectPayment(entry); }}>
-                            {entry === 'mixed' ? 'Pago mixto' : entry === 'creditSale' ? 'Fiado' : paymentLabels[entry]}
-                          </button>)}
+                            <span className="pos-method-icon" aria-hidden="true">{methodIcons[entry]}</span>
+                            <span className="pos-method-name">{methodName(entry)}</span>
+                            {percent !== 0 && <small className={'pos-method-badge ' + (percent < 0 ? 'discount' : 'surcharge')}>{percentText(percent)}</small>}
+                          </button>;
+                        })}
+                      </div>
+                      <div className="pos-adjust">
+                        <div className="pos-adjust-head">
+                          <strong>Descuento o recargo a toda la venta</strong>
+                          {!manualAdjustment ? <button type="button" className="pos-link" disabled={locked}
+                            onClick={() => setManualAdjustment({ mode: registers?.canDiscount ? 'discount' : 'surcharge', value: '' })}>Poner a mano</button>
+                            : <button type="button" className="pos-link" disabled={locked} onClick={() => setManualAdjustment(null)}>
+                              {methodPercent ? 'Usar el del medio de pago' : 'Quitar'}</button>}
+                        </div>
+                        {!manualAdjustment && <p className="pos-adjust-note">{methodPercent
+                          ? (methodPercent < 0 ? 'Descuento' : 'Recargo') + ' por pagar con ' + methodName(method).toLowerCase() + ': ' + percentText(methodPercent) + '.'
+                          : 'Sin descuento ni recargo. Podés ponerlo a mano para toda la venta.'}</p>}
+                        {manualAdjustment && <div className="pos-adjust-manual">
+                          <div className="pos-adjust-mode" role="group" aria-label="Tipo de ajuste">
+                            <button type="button" aria-pressed={manualAdjustment.mode === 'discount'} disabled={locked || !registers?.canDiscount}
+                              onClick={() => setManualAdjustment({ ...manualAdjustment, mode: 'discount' })}>Descuento</button>
+                            <button type="button" aria-pressed={manualAdjustment.mode === 'surcharge'} disabled={locked}
+                              onClick={() => setManualAdjustment({ ...manualAdjustment, mode: 'surcharge' })}>Recargo</button>
+                          </div>
+                          <label className="pos-adjust-value"><span className="pos-sr-only">Porcentaje para toda la venta</span>
+                            <input name="adjustmentPercent" inputMode="numeric" maxLength={2} value={manualAdjustment.value} placeholder="10" autoFocus
+                              disabled={locked} aria-invalid={Boolean(adjustmentInvalid)}
+                              onChange={(event) => { setManualAdjustment({ ...manualAdjustment, value: event.target.value.replace(/\D/g, '') }); setAllocations({}); }} />
+                            <span aria-hidden="true">%</span>
+                          </label>
+                        </div>}
+                        {adjustmentInvalid && <p className="pos-validation-note" role="alert">{adjustmentInvalid}</p>}
                       </div>
                       {paymentIssue?.field === 'method' && <p id={paymentErrorId} role="alert" className="pos-operation-error">{paymentIssue.message}</p>}
                     </>}
@@ -753,14 +822,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                     </div>}
                   </div>
                 </form>
-                {paymentVisible && onCredit && !reservation && <div className="pos-payment-customer" tabIndex={-1} data-payment-focus="customer"
-                  aria-describedby={paymentIssue?.field === 'customer' ? paymentErrorId : undefined}>
-                  {paymentIssue?.field === 'customer' && <p id={paymentErrorId} role="alert" className="pos-operation-error">{paymentIssue.message}</p>}
-                  <CustomerPicker storeId={storeId} disabled={locked} selection={customer} onSelect={(selected) => {
-                    setCustomer(selected);
-                    setPaymentIssue(null);
-                  }} />
-                </div>}
+                {customerBlock}
                 {paymentVisible && error && !uncertain && <p role="alert" className="pos-operation-error">{error}</p>}
                 {paymentVisible && rejection && <p ref={rejectionNotice} tabIndex={-1} role="alert" className="pos-operation-error pos-payment-rejection"><strong>Venta rechazada.</strong> {rejection}</p>}
               </div>
@@ -827,7 +889,3 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   );
 }
 
-function validQuantity(value: string) {
-  const quantity = Number(value);
-  return Number.isInteger(quantity) && quantity >= 1 && quantity <= 2147483647;
-}

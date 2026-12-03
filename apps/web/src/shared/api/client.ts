@@ -289,16 +289,23 @@ export type Reservation = Omit<ReservationInput, 'expiresAt' | 'items'> & {
   items: { variantId: string; quantity: number; product: string; sku: string; size: string; color: string }[];
 };
 
+/** Whole-cart percent: negative discounts, positive surcharges. «payment» is the commerce setting for the method used. */
+export type SaleAdjustmentSource = 'payment' | 'manual';
 export type SaleInput = {
   storeId: string; cashSessionId: string; locationId: string; reservationId?: string; expectedDeposit?: string;
   items: { variantId: string; quantity: number; expectedUnitPrice: string; discountPercent?: number }[];
+  customerId?: string; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource;
 } & (
   { cashReceived: string } |
-  { payments: (SalePayment & { cashReceived?: string })[]; onCredit?: true; customerId?: string }
+  { payments: (SalePayment & { cashReceived?: string })[]; onCredit?: true }
 );
+export type SaleCustomer = { id: string; name: string; document: string };
+/** Percent per payment method for the whole cart: e.g. { cash: -10, credit: 15 }. */
+export type PaymentAdjustments = Record<SalePaymentMethod, number>;
 export type Sale = {
   id: string; storeId: string; cashSessionId: string; locationId: string; number: string; currency: string;
   total: string; cashReceived: string; change: string; createdBy: string; createdAt: string; payments: SalePayment[]; credit?: SaleCredit; deposit?: SalePayment;
+  customer?: SaleCustomer; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource | '';
   items: { variantId: string; product: string; sku: string; size: string; color: string; quantity: number; unitPrice: string; subtotal: string; discountPercent?: number; listUnitPrice?: string | null }[];
 };
 
@@ -608,6 +615,8 @@ export const api = {
   adjustPrices: (listId: string, input: PriceAdjustInput) =>
     request<PriceAdjustResult>('/price-lists/' + encodeURIComponent(listId) + '/adjustments', json('POST', input)),
   labelSettings: () => request<LabelSettings>('/settings/labels'),
+  paymentAdjustments: () => request<PaymentAdjustments>('/settings/payment-adjustments'),
+  savePaymentAdjustments: (data: Partial<PaymentAdjustments>) => request<PaymentAdjustments>('/settings/payment-adjustments', json('PUT', data)),
   saveLabelSettings: (data: LabelSettings) => request<LabelSettings>('/settings/labels', json('PUT', data)),
   createPriceList: (name: string) => request<PriceList>('/price-lists', json('POST', { name })),
   assignPriceList: (storeId: string, listId: string | null) =>

@@ -45,6 +45,10 @@ type Input struct {
 	CustomerID      string         `json:"customerId,omitempty"`
 	ReservationID   string         `json:"reservationId,omitempty"`
 	ExpectedDeposit string         `json:"expectedDeposit,omitempty"`
+	// AdjustmentPercent discounts (negative) or surcharges (positive) the whole cart. Source "payment" means
+	// it is the percent the commerce set for the single payment method used; "manual" means typed at the till.
+	AdjustmentPercent int32  `json:"adjustmentPercent,omitempty"`
+	AdjustmentSource  string `json:"adjustmentSource,omitempty"`
 }
 
 type ItemInput struct {
@@ -68,22 +72,33 @@ type Item struct {
 	ListUnitPrice    *string `json:"listUnitPrice"`
 }
 
+// SaleCustomer is who the sale was for, as named on the day of the sale.
+type SaleCustomer struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Document string `json:"document"`
+}
+
 type Sale struct {
-	ID           string      `json:"id"`
-	StoreID      string      `json:"storeId"`
-	SessionID    string      `json:"cashSessionId"`
-	LocationID   string      `json:"locationId"`
-	Number       string      `json:"number"`
-	Currency     string      `json:"currency"`
-	Total        string      `json:"total"`
-	CashReceived string      `json:"cashReceived"`
-	Change       string      `json:"change"`
-	CreatedBy    string      `json:"createdBy"`
-	CreatedAt    time.Time   `json:"createdAt"`
-	Items        []Item      `json:"items"`
-	Payments     []Payment   `json:"payments"`
-	Credit       *SaleCredit `json:"credit,omitempty"`
-	Deposit      *Payment    `json:"deposit,omitempty"`
+	ID           string        `json:"id"`
+	StoreID      string        `json:"storeId"`
+	SessionID    string        `json:"cashSessionId"`
+	LocationID   string        `json:"locationId"`
+	Number       string        `json:"number"`
+	Currency     string        `json:"currency"`
+	Total        string        `json:"total"`
+	CashReceived string        `json:"cashReceived"`
+	Change       string        `json:"change"`
+	CreatedBy    string        `json:"createdBy"`
+	CreatedAt    time.Time     `json:"createdAt"`
+	Items        []Item        `json:"items"`
+	Payments     []Payment     `json:"payments"`
+	Credit       *SaleCredit   `json:"credit,omitempty"`
+	Deposit      *Payment      `json:"deposit,omitempty"`
+	Customer     *SaleCustomer `json:"customer,omitempty"`
+	// AdjustmentPercent is the discount (negative) or surcharge applied to the whole cart, already included in each line.
+	AdjustmentPercent int32  `json:"adjustmentPercent"`
+	AdjustmentSource  string `json:"adjustmentSource"`
 }
 
 type Service struct{ cash cash.Service }
@@ -95,8 +110,13 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		!validID(input.LocationID) || (input.ReservationID != "" && !validID(input.ReservationID)) || len(input.Items) == 0 || len(input.Items) > 100 {
 		return Sale{}, ErrInvalid
 	}
-	if input.OnCredit && !validID(input.CustomerID) || !input.OnCredit && input.CustomerID != "" {
+	if input.OnCredit && !validID(input.CustomerID) || input.CustomerID != "" && !validID(input.CustomerID) {
 		return Sale{}, ErrCustomerRequired
+	}
+	if input.AdjustmentPercent < -50 || input.AdjustmentPercent > 50 ||
+		(input.AdjustmentPercent == 0) != (input.AdjustmentSource == "") ||
+		input.AdjustmentSource != "" && input.AdjustmentSource != "payment" && input.AdjustmentSource != "manual" {
+		return Sale{}, ErrInvalid
 	}
 	var expectedDeposit int64
 	if input.ExpectedDeposit != "" {
@@ -145,7 +165,13 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if slices.ContainsFunc(input.Items, func(item ItemInput) bool { return item.DiscountPercent > 0 }) {
+		if input.AdjustmentSource == "payment" {
+			if err := checkPaymentAdjustment(ctx, tx, actor, input); err != nil {
+				return err
+			}
+		}
+		manualDiscount := input.AdjustmentSource == "manual" && input.AdjustmentPercent < 0
+		if manualDiscount || slices.ContainsFunc(input.Items, func(item ItemInput) bool { return item.DiscountPercent > 0 }) {
 			allowed, err := cash.CanDiscount(ctx, tx, actor)
 			if err != nil {
 				return err
@@ -192,10 +218,10 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		if err != nil {
 			return err
 		}
-		var customerName string
-		if input.OnCredit {
-			err = tx.QueryRow(ctx, `SELECT name FROM customers WHERE tenant_id=$1 AND store_id=$2 AND id=$3`,
-				actor.TenantID, input.StoreID, input.CustomerID).Scan(&customerName)
+		var customerName, customerDocument string
+		if input.CustomerID != "" {
+			err = tx.QueryRow(ctx, `SELECT name,document FROM customers WHERE tenant_id=$1 AND store_id=$2 AND id=$3`,
+				actor.TenantID, input.StoreID, input.CustomerID).Scan(&customerName, &customerDocument)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrCustomerNotFound
 			}
@@ -212,11 +238,14 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO sales(tenant_id,store_id,cash_session_id,location_id,sale_number,currency,total,
 			idempotency_key,request_hash,created_by,merchant_name_snapshot,store_code_snapshot,store_name_snapshot,
-			store_address_snapshot,timezone_snapshot)
-			SELECT r.tenant_id,r.id,$3,$4,$5,$6,$7::text::numeric,$8,$9,$10,t.name,r.code,r.name,r.address,t.timezone
+			store_address_snapshot,timezone_snapshot,customer_id,customer_name_snapshot,customer_document_snapshot,
+			adjustment_percent,adjustment_source)
+			SELECT r.tenant_id,r.id,$3,$4,$5,$6,$7::text::numeric,$8,$9,$10,t.name,r.code,r.name,r.address,t.timezone,
+				NULLIF($11,'')::uuid,$12,$13,$14,$15
 			FROM stores r JOIN tenants t ON t.id=r.tenant_id WHERE r.tenant_id=$1 AND r.id=$2
 			RETURNING id`, actor.TenantID, input.StoreID, input.SessionID, input.LocationID, number, currency,
-			money.Format(total), key, digest[:], actor.UserID).Scan(&id)
+			money.Format(total), key, digest[:], actor.UserID, input.CustomerID, customerName, customerDocument,
+			input.AdjustmentPercent, input.AdjustmentSource).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -267,6 +296,41 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 	return result, err
 }
 
+// adjustUnit applies the whole-cart percent to a unit price, rounding half up to the cent.
+func adjustUnit(unit int64, percent int32) int64 {
+	if percent == 0 {
+		return unit
+	}
+	return (unit*(100+int64(percent)) + 50) / 100
+}
+
+// ErrAdjustmentChanged means the percent sent for the payment method is not the one the commerce has set.
+var ErrAdjustmentChanged = errors.New("el descuento o recargo del medio de pago cambió; revisá el total")
+
+// checkPaymentAdjustment verifies that a «payment» adjustment is exactly the commerce setting for the single
+// method paying the sale.
+func checkPaymentAdjustment(ctx context.Context, tx pgx.Tx, actor auth.Identity, input Input) error {
+	method := ""
+	switch {
+	case input.CashReceived != nil:
+		method = "cash"
+	case len(input.Payments) == 1 && !input.OnCredit:
+		method = input.Payments[0].Method
+	default:
+		return ErrAdjustmentChanged
+	}
+	var percent int32
+	err := tx.QueryRow(ctx, `SELECT coalesce((payment_adjustments->>$2)::smallint,0) FROM tenants WHERE id=$1`,
+		actor.TenantID, method).Scan(&percent)
+	if err != nil {
+		return err
+	}
+	if percent != input.AdjustmentPercent {
+		return ErrAdjustmentChanged
+	}
+	return nil
+}
+
 func quote(ctx context.Context, tx pgx.Tx, actor auth.Identity, input Input) ([]Item, int64, error) {
 	items := make([]Item, 0, len(input.Items))
 	var total int64
@@ -291,6 +355,7 @@ func quote(ctx context.Context, tx pgx.Tx, actor auth.Identity, input Input) ([]
 		// Round the discount down to the cent per unit to preserve the exact refund value.
 		percent := int64(item.DiscountPercent)
 		unit -= (unit/100)*percent + (unit%100)*percent/100
+		unit = adjustUnit(unit, input.AdjustmentPercent)
 		if unit > (money.MaxCents-total)/int64(item.Quantity) {
 			return nil, 0, ErrTotal
 		}
@@ -300,7 +365,7 @@ func quote(ctx context.Context, tx pgx.Tx, actor auth.Identity, input Input) ([]
 			return nil, 0, err
 		}
 		line := Item{VariantID: item.VariantID, Quantity: item.Quantity, UnitPrice: money.Format(unit), UnitCostSnapshot: costSnapshot, DiscountPercent: item.DiscountPercent}
-		if item.DiscountPercent > 0 {
+		if item.DiscountPercent > 0 || input.AdjustmentPercent != 0 {
 			line.ListUnitPrice = price.Amount
 		}
 		// Additional attributes (for example a jean length) are kept next to the
@@ -337,10 +402,12 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 	var sale Sale
 	var credit SaleCredit
 	var deposit Payment
+	var customer SaleCustomer
 	err := tx.QueryRow(ctx, `SELECT s.id,s.store_id,s.cash_session_id,s.location_id,s.sale_number::text,s.currency,s.total::text,
 		COALESCE(p.cash_received,0.00)::text,COALESCE(p.change_amount,0.00)::text,s.created_by,s.created_at,
 		COALESCE(r.id::text,''),COALESCE(r.customer_id::text,''),COALESCE(r.customer_name_snapshot,''),COALESCE(r.original_amount,0.00)::text,
-		COALESCE(d.method,''),COALESCE(d.amount,0.00)::text
+		COALESCE(d.method,''),COALESCE(d.amount,0.00)::text,
+		COALESCE(s.customer_id::text,''),s.customer_name_snapshot,s.customer_document_snapshot,s.adjustment_percent,s.adjustment_source
 		FROM sales s
 		JOIN cash_sessions cs ON (cs.tenant_id,cs.id)=(s.tenant_id,s.cash_session_id)
 		LEFT JOIN sale_payments p ON (p.tenant_id,p.sale_id)=(s.tenant_id,s.id) AND p.method='cash'
@@ -349,7 +416,8 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 		WHERE s.tenant_id=$1 AND s.store_id=$2 AND s.id=$3 AND ($5 OR cs.opened_by=$4)`,
 		actor.TenantID, storeID, id, actor.UserID, supervise).Scan(&sale.ID, &sale.StoreID, &sale.SessionID, &sale.LocationID,
 		&sale.Number, &sale.Currency, &sale.Total, &sale.CashReceived, &sale.Change, &sale.CreatedBy, &sale.CreatedAt,
-		&credit.ID, &credit.CustomerID, &credit.CustomerName, &credit.OriginalAmount, &deposit.Method, &deposit.Amount)
+		&credit.ID, &credit.CustomerID, &credit.CustomerName, &credit.OriginalAmount, &deposit.Method, &deposit.Amount,
+		&customer.ID, &customer.Name, &customer.Document, &sale.AdjustmentPercent, &sale.AdjustmentSource)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Sale{}, ErrNotFound
 	}
@@ -361,6 +429,9 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 	}
 	if deposit.Method != "" {
 		sale.Deposit = &deposit
+	}
+	if customer.ID != "" {
+		sale.Customer = &customer
 	}
 	sale.CreatedAt = sale.CreatedAt.UTC()
 	rows, err := tx.Query(ctx, `SELECT variant_id,product_name,sku,size,color,quantity,unit_price::text,(unit_price*quantity)::text,unit_cost_snapshot::text,discount_percent,list_unit_price::text
