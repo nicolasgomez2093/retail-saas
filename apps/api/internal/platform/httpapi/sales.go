@@ -92,7 +92,7 @@ func registerSales(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.
 			return
 		}
 		result, err := svc.History(c.Request.Context(), actor, c.Query("store_id"), sales.HistoryFilter{
-			Number: c.Query("number"), Query: c.Query("q"), FromDate: c.Query("from_date"), ToDate: c.Query("to_date"), Method: c.Query("method"), Limit: limit, Offset: offset,
+			Number: c.Query("number"), Query: c.Query("q"), FromDate: c.Query("from_date"), ToDate: c.Query("to_date"), Method: c.Query("method"), CustomerID: c.Query("customer_id"), Limit: limit, Offset: offset,
 		})
 		respondSale(c, http.StatusOK, result, err)
 	}))

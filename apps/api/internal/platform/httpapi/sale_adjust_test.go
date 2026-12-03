@@ -181,6 +181,14 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		if res.Total != "21001.09" || res.Customer == nil || res.Customer.Name != "Ana Pérez" || res.Customer.Document != "30.123.456" || res.AdjustmentPercent != 0 {
 			t.Fatalf("venta con cliente: %+v", res)
 		}
+		mine := request("GET", "/api/v1/sales?store_id="+one.StoreID+"&customer_id="+customerID, "", cashier, 200).Body.String()
+		if !strings.Contains(mine, res.ID) {
+			t.Fatalf("el historial por cliente no trae su venta: %s", mine)
+		}
+		request("GET", "/api/v1/sales?store_id="+one.StoreID+"&customer_id=no-es-uuid", "", cashier, 400)
+		if byDocument := request("GET", "/api/v1/sales?store_id="+one.StoreID+"&q=30123456", "", cashier, 200).Body.String(); !strings.Contains(byDocument, res.ID) {
+			t.Fatalf("el historial no encuentra la venta por DNI: %s", byDocument)
+		}
 		ticket := request("GET", "/api/v1/sales/"+res.ID+"/ticket?store_id="+one.StoreID, "", cashier, 200).Body.String()
 		if !strings.Contains(ticket, `"document":"30.123.456"`) {
 			t.Fatalf("el ticket no trae el DNI: %s", ticket)

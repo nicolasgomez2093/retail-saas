@@ -346,7 +346,7 @@ export type SaleSummary = Pick<Sale, 'id' | 'number' | 'total' | 'currency' | 'c
   /** Methods charged at checkout, including a reservation deposit. */
   payments?: SalePaymentMethod[];
 };
-export type SaleHistoryFilters = { number: string; query: string; fromDate: string; toDate: string; method?: SaleMethodFilter };
+export type SaleHistoryFilters = { number: string; query: string; fromDate: string; toDate: string; method?: SaleMethodFilter; customerId?: string };
 /** A checkout method, or on_credit for fiado sales; empty keeps every sale. */
 export type SaleMethodFilter = '' | SalePaymentMethod | 'on_credit';
 /** One complete exchange or return, settled in a single server transaction. */
@@ -773,7 +773,7 @@ export const api = {
   saleHistory: (storeId: string, number: string, offset: number, limit = 25, filters?: Omit<SaleHistoryFilters, 'number'>) => request<SaleHistoryPage>(
     '/sales?' + new URLSearchParams({ store_id: storeId, number, offset: String(offset), limit: String(limit),
       ...(filters ? { q: filters.query, from_date: filters.fromDate, to_date: filters.toDate } : {}),
-      ...(filters?.method ? { method: filters.method } : {}) }),
+      ...(filters?.method ? { method: filters.method } : {}), ...(filters?.customerId ? { customer_id: filters.customerId } : {}) }),
   ),
   collectionsReport: (storeId: string, limit: number, offset: number, filters: CollectionsFilters) => request<CollectionsReport>(
     '/reports/collections?' + new URLSearchParams({ store_id: storeId, from_date: filters.fromDate, to_date: filters.toDate,

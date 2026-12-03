@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type Customer, type CustomerInput, type CustomerPage } from '../../shared/api/client';
 import { posPrice } from './priceDisplay';
 
@@ -31,8 +31,10 @@ function CustomerFacts({ customer }: { customer: Customer }) {
     label === 'Mail' ? <a href={'mailto:' + value}>{value}</a> : label === 'Teléfono' ? <a href={'tel:' + value.replace(/[^\d+]/g, '')}>{value}</a> : value}</dd></div>)}</dl>;
 }
 
-export function CustomerPicker({ storeId, disabled, selection, onSelect, label = 'Cliente del fiado', directory = false, directoryActive = false }: {
+export function CustomerPicker({ storeId, disabled, selection, onSelect, label = 'Cliente del fiado', directory = false, directoryActive = false, renderAccount }: {
   directory?: boolean; directoryActive?: boolean;
+  /** Directory only: the customer's account (fiados, payments, purchases) shown in the profile. */
+  renderAccount?: (customer: Customer) => ReactNode;
   storeId: string; disabled: boolean; selection: Customer | null; label?: string; onSelect: (customer: Customer | null) => void;
 }) {
   const [result, setResult] = useState<{ page: CustomerPage; query: string; offset: number } | null>(null);
@@ -163,7 +165,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
               setNotice('');
               setError('');
             }}>Ver ficha</button>
-            <button type="button" className="pu-btn" aria-label={'Ver cuenta de ' + item.name} onClick={() => onSelect(item)}>Ver cuenta</button>
+            {!renderAccount && <button type="button" className="pu-btn" aria-label={'Ver cuenta de ' + item.name} onClick={() => onSelect(item)}>Ver cuenta</button>}
           </td>
         </tr>; })}</tbody>
     </table></div></div>}
@@ -189,9 +191,10 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
         <CustomerFacts customer={profile} />
         <div className="actions">
           <button type="button" className="button-secondary" onClick={() => setEditing(true)}>Editar cliente</button>
-          <button type="button" className="button-secondary" onClick={() => onSelect(profile)}>Ver cuenta corriente</button>
+          {!renderAccount && <button type="button" className="button-secondary" onClick={() => onSelect(profile)}>Ver cuenta corriente</button>}
           <button type="button" className="button-secondary" onClick={() => setProfile(null)}>Cerrar ficha</button>
         </div>
+        {renderAccount?.(profile)}
       </>}
     </section>}
     <details className="catalog-classifications">

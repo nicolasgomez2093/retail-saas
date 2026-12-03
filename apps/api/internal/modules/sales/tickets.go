@@ -42,8 +42,10 @@ type HistoryFilter struct {
 	ToDate   string
 	// Method keeps the sales charged with it, as in the sales report.
 	Method string
-	Limit  int
-	Offset int
+	// CustomerID keeps the sales of one customer: named on the sale, on its fiado or on its reservation.
+	CustomerID string
+	Limit      int
+	Offset     int
 }
 
 type Ticket struct {
@@ -81,7 +83,8 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 			return History{}, ErrInvalid
 		}
 	}
-	if (filter.FromDate != "" && filter.ToDate != "" && filter.FromDate > filter.ToDate) || !validSaleMethod(filter.Method) {
+	if (filter.FromDate != "" && filter.ToDate != "" && filter.FromDate > filter.ToDate) || !validSaleMethod(filter.Method) ||
+		filter.CustomerID != "" && !validID(filter.CustomerID) {
 		return History{}, ErrInvalid
 	}
 	var result History
@@ -110,8 +113,9 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 			AND ($9='' OR (s.created_at AT TIME ZONE t.timezone)::date >= NULLIF($9,'')::date)
 			AND ($10='' OR (s.created_at AT TIME ZONE t.timezone)::date <= NULLIF($10,'')::date)
 			AND `+salePaidWith("$11")+`
+			AND ($12='' OR $12::uuid IN (s.customer_id,r.customer_id,v.customer_id))
 			ORDER BY s.sale_number DESC LIMIT $6 OFFSET $7`,
-			actor.TenantID, storeID, supervise, actor.UserID, number, filter.Limit+1, filter.Offset, filter.Query, filter.FromDate, filter.ToDate, filter.Method)
+			actor.TenantID, storeID, supervise, actor.UserID, number, filter.Limit+1, filter.Offset, filter.Query, filter.FromDate, filter.ToDate, filter.Method, filter.CustomerID)
 		if err != nil {
 			return err
 		}

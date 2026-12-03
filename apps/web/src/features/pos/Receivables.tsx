@@ -4,6 +4,7 @@ import { api, type CashRegisters, type Receivable, type ReceivablePage, type Rec
 import '../purchases/purchases.css';
 import './customers.css';
 import { CustomerPicker } from './CustomerPicker';
+import { CustomerAccount } from './CustomerAccount';
 import { posPrice } from './priceDisplay';
 import { ReceivableCollections } from './ReceivableCollections';
 import { paymentLabels } from './SalePayments';
@@ -98,6 +99,9 @@ export function Receivables({ active, showAccounts, storeId, revision, ticketBus
       <h2 className="pos-sr-only">Directorio de clientes</h2>
       <CustomerPicker storeId={storeId} directoryActive={active && !showAccounts} directory
         disabled={locked || disabled} selection={null} label="Directorio"
+        renderAccount={(person) => <CustomerAccount key={person.id} customer={person} storeId={storeId} registers={registers} revision={revision}
+          disabled={disabled} ticketBusy={ticketBusy} onTicket={onTicket} onCollected={onCollected}
+          onPending={(pending) => { setLocked(pending); onPending(pending); }} />}
         onSelect={(person) => {
           if (person) {
             viewCustomer(person.id, person.name);

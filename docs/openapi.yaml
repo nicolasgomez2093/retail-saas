@@ -3573,6 +3573,10 @@ paths:
           in: query
           description: Número exacto de venta, con ceros iniciales opcionales.
           schema: {type: string, pattern: '^[0-9]+$'}
+        - name: customer_id
+          in: query
+          description: Ventas de un cliente (nombrado en la venta, en su fiado o en su reserva).
+          schema: {type: string, format: uuid}
         - name: q
           in: query
           description: Coincidencia parcial con el cliente (ventas fiadas o de reservas) o el producto, o igualdad exacta con un SKU o un código de barras vendido.
