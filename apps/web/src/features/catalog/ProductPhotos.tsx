@@ -7,14 +7,14 @@ const maxSourceBytes = 12 * 1024 * 1024;
 const maxEdge = 1600;
 
 /** Any picture the browser can open (camera, gallery, JPEG, PNG, WebP…) becomes a JPEG of at most 1600 px. */
-export async function preparePhoto(file: File): Promise<Blob> {
+export async function preparePhoto(file: File, longestEdge = maxEdge): Promise<Blob> {
   if (file.size > maxSourceBytes) throw new Error('Seleccioná una imagen de hasta 12 MiB.');
   if (file.type && !file.type.startsWith('image/')) throw new Error('Ese archivo no es una imagen.');
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
     throw new Error('No pudimos abrir esa imagen. Probá con una foto JPEG o PNG.');
   });
   try {
-    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, longestEdge / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));

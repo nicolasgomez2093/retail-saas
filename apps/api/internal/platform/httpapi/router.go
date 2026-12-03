@@ -153,7 +153,7 @@ func New(cfg config.Config, db *pgxpool.Pool, service *auth.Service) *gin.Engine
 	registerCash(version, db, service)
 	registerCustomers(version, db, service)
 	registerSuppliers(version, db, service)
-	registerPurchases(version, db, service)
+	registerPurchases(version, db, service, cfg.AnthropicAPIKey)
 	registerReservations(version, db, service)
 	registerSales(version, db, service)
 	registerStorefront(version, db, service)

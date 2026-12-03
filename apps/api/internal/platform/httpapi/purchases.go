@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"retail-platform/api/internal/modules/auth"
 	"retail-platform/api/internal/modules/inventory"
@@ -14,8 +15,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func registerPurchases(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.Service) {
+func registerPurchases(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.Service, anthropicKey string) {
 	service := purchases.New(db)
+	var reader purchases.InvoiceReader
+	if anthropicKey != "" {
+		reader = purchases.NewClaudeInvoiceReader(anthropicKey)
+	}
+	registerInvoiceScan(router, authService, purchases.NewInvoiceScanner(service, reader))
 	router.GET("/purchase-orders", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
 		limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "25"))
 		offset, offsetErr := strconv.Atoi(c.DefaultQuery("offset", "0"))
@@ -106,10 +112,33 @@ func purchaseOrderFilter(c *gin.Context) purchases.ListFilter {
 		FromDate: c.Query("from_date"), ToDate: c.Query("to_date")}
 }
 
+func registerInvoiceScan(router *gin.RouterGroup, authService *auth.Service, scanner purchases.InvoiceScanner) {
+	router.GET("/purchase-orders/invoice-scan", authenticated(authService, func(c *gin.Context, _ auth.Identity) {
+		c.JSON(http.StatusOK, gin.H{"enabled": scanner.Enabled()})
+	}))
+	// The photo is the raw request body; nothing is stored, the result is a proposal to review.
+	router.POST("/purchase-orders/invoice-scan", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		mediaType := strings.TrimSpace(strings.Split(c.GetHeader("Content-Type"), ";")[0])
+		body, err := io.ReadAll(io.LimitReader(c.Request.Body, purchases.MaxInvoiceImage+1))
+		if err != nil {
+			respondPurchase(c, 0, nil, purchases.ErrInvoiceImage)
+			return
+		}
+		result, err := scanner.Scan(c.Request.Context(), actor, c.Query("store_id"), mediaType, body)
+		respondPurchase(c, http.StatusOK, result, err)
+	}))
+}
+
 func respondPurchase(c *gin.Context, status int, result any, err error) {
 	switch {
 	case err == nil:
 		c.JSON(status, result)
+	case errors.Is(err, purchases.ErrInvoiceReadingOff):
+		fail(c, 503, "invoice_reading_off", err.Error())
+	case errors.Is(err, purchases.ErrInvoiceImage):
+		fail(c, 415, "invoice_image", err.Error())
+	case errors.Is(err, purchases.ErrInvoiceUnreadable):
+		fail(c, 422, "invoice_unreadable", err.Error())
 	case errors.Is(err, purchases.ErrInvalid), errors.Is(err, purchases.ErrReceiptInvalid):
 		fail(c, 400, "invalid_request", err.Error())
 	case errors.Is(err, purchases.ErrNotFound):

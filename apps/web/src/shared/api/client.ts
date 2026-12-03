@@ -18,6 +18,12 @@ export type Identity = { tenantId: string; userId: string; name: string };
 export type SupplierInput = { name: string; email: string; phone: string; taxId: string; contactName: string; allowDuplicateName?: boolean };
 export type SupplierStatus = 'active' | 'inactive';
 export type Supplier = Omit<SupplierInput, 'allowDuplicateName'> & { id: string; status: SupplierStatus };
+/** A supplier invoice read from a photo: a proposal to review, nothing is saved. */
+export type InvoiceScan = {
+  supplier: string; supplierTaxId: string; supplierId: string; invoiceNumber: string; date: string; currency: string;
+  lines: { description: string; code: string; size: string; color: string; quantity: number; unitCost: string;
+    match: { variantId: string; productId: string; product: string; sku: string; size: string; color: string; by: 'barcode' | 'sku' } | null }[];
+};
 export type SupplierPage = { items: Supplier[]; hasMore: boolean; canManage: boolean };
 export type PurchaseOrderInput = {
   storeId: string; supplierId: string; reference?: string; items: { variantId: string; quantity: number; unitCost: string | null }[];
@@ -540,6 +546,10 @@ export const api = {
   suppliers: (query: string, offset: number) => request<SupplierPage>(
     '/suppliers?' + new URLSearchParams({ q: query, offset: String(offset) })),
   createSupplier: (input: SupplierInput) => request<Supplier>('/suppliers', json('POST', input)),
+  invoiceScanStatus: () => request<{ enabled: boolean }>('/purchase-orders/invoice-scan'),
+  scanInvoice: (storeId: string, image: Blob) => request<InvoiceScan>('/purchase-orders/invoice-scan?' + new URLSearchParams({ store_id: storeId }), {
+    method: 'POST', headers: { 'Content-Type': image.type || 'image/jpeg' }, body: image,
+  }),
   updateSupplier: (id: string, input: Partial<SupplierInput & { status: SupplierStatus }>) =>
     request<Supplier>('/suppliers/' + encodeURIComponent(id), json('PATCH', input)),
   purchaseOrders: (storeId: string, offset: number, filters: PurchaseOrderFilters) => request<PurchaseOrderPage>(

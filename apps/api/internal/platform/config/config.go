@@ -16,13 +16,16 @@ type Config struct {
 	Secure      bool
 	// TrustedProxies lists the reverse proxies (IP or CIDR) allowed to set X-Forwarded-For.
 	TrustedProxies []string
+	// AnthropicAPIKey turns on reading supplier invoices from a photo. Empty leaves that feature off.
+	AnthropicAPIKey string
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		Addr:        env("HTTP_ADDR", ":8080"),
-		WebOrigin:   env("WEB_ORIGIN", "http://localhost:5173"),
+		DatabaseURL:     os.Getenv("DATABASE_URL"),
+		Addr:            env("HTTP_ADDR", ":8080"),
+		WebOrigin:       env("WEB_ORIGIN", "http://localhost:5173"),
+		AnthropicAPIKey: strings.TrimSpace(os.Getenv("ANTHROPIC_API_KEY")),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL es obligatoria")

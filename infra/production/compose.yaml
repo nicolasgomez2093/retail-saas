@@ -27,6 +27,8 @@ services:
     environment: &api-environment
       DATABASE_URL: postgres://retail:${POSTGRES_PASSWORD}@db:5432/retail?sslmode=disable
       WEB_ORIGIN: https://${DOMAIN:?set DOMAIN in .env}${PUBLIC_PORT_SUFFIX:-}
+      # Optional: reading supplier invoices from a photo (purchases). Empty keeps it off.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       COOKIE_SECURE: "true"
       TRUSTED_PROXIES: 172.30.0.0/24,fd72:6574:6169::/64
     networks: [internal]

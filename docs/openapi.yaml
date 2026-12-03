@@ -2701,6 +2701,76 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/SupplierDuplicate'}
         '500': {$ref: '#/components/responses/Error'}
+  /api/v1/purchase-orders/invoice-scan:
+    get:
+      operationId: getInvoiceScanStatus
+      summary: Indica si la lectura de facturas desde una foto está activada (requiere ANTHROPIC_API_KEY en la API).
+      responses:
+        '200':
+          description: Estado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: {type: boolean}
+        '401': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: scanInvoice
+      summary: Lee la foto de una factura de proveedor y propone el pedido. No guarda nada.
+      description: Requiere purchases:manage en la sucursal. Empareja proveedor por nombre o CUIT y cada renglón por código de barras o SKU.
+      parameters:
+        - $ref: '#/components/parameters/InventoryStoreQuery'
+      requestBody:
+        required: true
+        content:
+          image/jpeg: {schema: {type: string, format: binary}}
+          image/png: {schema: {type: string, format: binary}}
+          image/webp: {schema: {type: string, format: binary}}
+      responses:
+        '200':
+          description: Propuesta de pedido para revisar.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [supplier, supplierTaxId, supplierId, invoiceNumber, date, currency, lines]
+                properties:
+                  supplier: {type: string}
+                  supplierTaxId: {type: string}
+                  supplierId: {type: string, description: 'Proveedor del comercio que coincide; vacío si ninguno.'}
+                  invoiceNumber: {type: string}
+                  date: {type: string}
+                  currency: {type: string}
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      required: [description, code, size, color, quantity, unitCost, match]
+                      properties:
+                        description: {type: string}
+                        code: {type: string}
+                        size: {type: string}
+                        color: {type: string}
+                        quantity: {type: integer, minimum: 0}
+                        unitCost: {type: string, description: 'Importe canónico o vacío si no se leyó.'}
+                        match:
+                          type: [object, 'null']
+                          properties:
+                            variantId: {type: string, format: uuid}
+                            productId: {type: string, format: uuid}
+                            product: {type: string}
+                            sku: {type: string}
+                            size: {type: string}
+                            color: {type: string}
+                            by: {type: string, enum: [barcode, sku]}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '415': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /api/v1/purchase-orders:
     get:
       operationId: listPurchaseOrders

@@ -4,6 +4,7 @@ import { api, ApiError, type PurchaseOrder, type PurchaseOrderInput, type Resolv
 import { productHandoff } from './productHandoff';
 import { itemLabel, lineCents, money, newKey, parseCost, sumCents } from './purchaseFormat';
 import { SupplierPicker, VariantFinder, type Picked } from './PurchaseParts';
+import { InvoiceScanDialog, type ScannedOrder } from './InvoiceScan';
 
 type Line = Picked & { quantity: string; cost: string };
 type Attempt = { input: PurchaseOrderInput; key: string };
@@ -30,6 +31,31 @@ export function NewPurchaseOrder({ store, currency, onClose, onSaved, onCreatePr
   const [error, setError] = useState('');
   const [showErrors, setShowErrors] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  // Reading a supplier invoice from a photo, when the commerce has it turned on.
+  const [scanEnabled, setScanEnabled] = useState(false);
+  const [scanFrom, setScanFrom] = useState<HTMLElement | null>(null);
+  const [scanNotice, setScanNotice] = useState('');
+  useEffect(() => {
+    let current = true;
+    void api.invoiceScanStatus().then((status) => { if (current) setScanEnabled(status.enabled); }).catch(() => undefined);
+    return () => { current = false; };
+  }, []);
+
+  function applyScan(order: ScannedOrder) {
+    setScanFrom(null);
+    if (order.supplier && !supplier) setSupplier(order.supplier);
+    if (order.reference && !reference.trim()) setReference(order.reference);
+    setLines((current) => {
+      const next = [...current];
+      for (const line of order.lines) {
+        const index = next.findIndex((item) => item.variant.id === line.picked.variant.id);
+        if (index >= 0) next[index] = { ...next[index], quantity: String((quantityOf(next[index].quantity) ?? 0) + (Number(line.quantity) || 0)), cost: next[index].cost || line.cost };
+        else if (next.length < maxLines) next.push({ ...line.picked, quantity: line.quantity || '1', cost: line.cost });
+      }
+      return next;
+    });
+    setScanNotice('✓ Se cargaron ' + order.lines.length + (order.lines.length === 1 ? ' producto' : ' productos') + ' de la factura. Revisalos y registrá el pedido.');
+  }
   const attempt = useRef<Attempt | null>(null);
   const running = useRef(false);
   const locked = phase !== 'edit';
@@ -145,7 +171,11 @@ export function NewPurchaseOrder({ store, currency, onClose, onSaved, onCreatePr
     <header className="pu-head">
       <div><h2 id={uid + 'title'} tabIndex={-1} ref={heading}>Nuevo pedido</h2>
         <p>{store.name} · Registrá lo que le pediste al proveedor. El stock no cambia hasta que recibas la mercadería.</p></div>
+      {scanEnabled && <button type="button" className="pu-btn primary" disabled={locked} onClick={(event) => setScanFrom(event.currentTarget)}>
+        📷 Cargar desde factura</button>}
     </header>
+    {scanNotice && <p className="pu-note" role="status">{scanNotice}</p>}
+    {scanFrom && <InvoiceScanDialog storeId={store.id} returnTo={scanFrom} onClose={() => setScanFrom(null)} onApply={applyScan} />}
     {error && <p className={'pu-alert' + (phase === 'uncertain' ? ' warn' : '')} role="alert">{error}</p>}
     <form className="pu-layout pu-form" onSubmit={submit} noValidate>
       <div className="pu-main">
