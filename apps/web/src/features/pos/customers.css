@@ -37,3 +37,4 @@
 .customer-facts dd{margin:2px 0 0;font-weight:650;overflow-wrap:anywhere}
 .customer-facts a{color:inherit}
 .customer-doc{display:block;font-size:12px;font-weight:500;color:var(--p-muted,#6b7280);margin-top:2px}
+.receivable-origin{color:#8a5300;font-weight:700;font-size:12px}

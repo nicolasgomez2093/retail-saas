@@ -4222,16 +4222,25 @@ paths:
                           - required: [method]
                           - required: [amount]
                           - required: [cashReceived]
+                    - required: [onCredit]
+                      not:
+                        anyOf:
+                          - required: [method]
+                          - required: [amount]
+                          - required: [cashReceived]
                   properties:
                     cashSessionId: {type: string, format: uuid}
+                    onCredit:
+                      const: true
+                      description: 'Lo que no cubren los pagos (entrega opcional) queda como fiado del cliente: customerId, o el cliente de la venta original. Sin cliente responde 400 sale_customer_required.'
+                    customerId: {type: string, format: uuid, description: Solo con onCredit.}
                     method: {$ref: '#/components/schemas/SalePaymentMethod'}
                     amount: {$ref: '#/components/schemas/CashAmount'}
                     cashReceived: {$ref: '#/components/schemas/CashAmount'}
                     payments:
                       type: array
-                      minItems: 1
                       maxItems: 5
-                      description: Un importe por medio. Los importes deben sumar la diferencia.
+                      description: Un importe por medio. Los importes deben sumar la diferencia; con onCredit, menos que la diferencia (puede ser una lista vacía).
                       items: {$ref: '#/components/schemas/ExchangeChargePaymentInput'}
                   if:
                     required: [method]
@@ -5041,6 +5050,7 @@ components:
             currency: {type: string, examples: [ARS]}
             outstandingAmount: {$ref: '#/components/schemas/CashAmount'}
             createdAt: {type: string, format: date-time}
+            fromExchange: {type: boolean, description: 'Fiado de la diferencia de un cambio de esa venta; createdAt es la fecha del cambio.'}
     ReceivablePayment:
       type: object
       required: [id, receivableId, cashSessionId, method, amount, balanceAfter, createdBy, createdAt]
@@ -5178,6 +5188,15 @@ components:
         locationId: {type: string, format: uuid}
         locationName: {type: string}
         total: {$ref: '#/components/schemas/CashAmount'}
+        credit:
+          type: object
+          description: Parte de la diferencia que quedó como fiado.
+          required: [receivableId, customerId, customerName, amount]
+          properties:
+            receivableId: {type: string, format: uuid}
+            customerId: {type: string, format: uuid}
+            customerName: {type: string}
+            amount: {$ref: '#/components/schemas/CashAmount'}
         returnedQuantities:
           description: Unidades devueltas por ID de variante, visibles en el historial cuando hubo recepciones de reemplazos.
           type: object

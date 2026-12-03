@@ -32,6 +32,8 @@ type Receivable struct {
 	Currency          string    `json:"currency"`
 	OutstandingAmount string    `json:"outstandingAmount"`
 	CreatedAt         time.Time `json:"createdAt"`
+	// FromExchange marks the fiado of an exchange difference (CreatedAt is then the exchange's).
+	FromExchange bool `json:"fromExchange"`
 }
 
 type ReceivablePage struct {
@@ -133,7 +135,9 @@ func (s Service) readReceivables(ctx context.Context, actor auth.Identity, store
 			}
 		}
 		rows, err := tx.Query(ctx, `SELECT r.id,r.customer_id,r.customer_name_snapshot,r.original_amount::text,
-			s.id,s.sale_number::text,s.currency,r.outstanding_amount::text,s.created_at`+receivableScope+`
+			s.id,s.sale_number::text,s.currency,r.outstanding_amount::text,
+			coalesce((SELECT x.created_at FROM sale_return_exchanges x WHERE (x.tenant_id,x.id)=(r.tenant_id,r.exchange_id)),s.created_at),
+			r.exchange_id IS NOT NULL`+receivableScope+`
 			AND CASE $7::text WHEN 'settled' THEN r.outstanding_amount=0
 				-- partial: still owed, with payments or returns already credited.
 				WHEN 'partial' THEN r.outstanding_amount>0 AND r.outstanding_amount<r.original_amount
@@ -150,7 +154,7 @@ func (s Service) readReceivables(ctx context.Context, actor auth.Identity, store
 func scanReceivable(row pgx.CollectableRow) (Receivable, error) {
 	var item Receivable
 	err := row.Scan(&item.ID, &item.CustomerID, &item.CustomerName, &item.OriginalAmount,
-		&item.SaleID, &item.SaleNumber, &item.Currency, &item.OutstandingAmount, &item.CreatedAt)
+		&item.SaleID, &item.SaleNumber, &item.Currency, &item.OutstandingAmount, &item.CreatedAt, &item.FromExchange)
 	item.CreatedAt = item.CreatedAt.UTC()
 	return item, err
 }

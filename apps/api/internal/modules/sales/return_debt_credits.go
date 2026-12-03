@@ -65,7 +65,7 @@ func postReturnDebtCredit(ctx context.Context, tx pgx.Tx, actor auth.Identity, s
 func lockReceivableForReturn(ctx context.Context, tx pgx.Tx, tenantID, storeID, saleID string) (int64, error) {
 	var balanceText string
 	err := tx.QueryRow(ctx, `SELECT outstanding_amount::text FROM receivables
-		WHERE tenant_id=$1 AND store_id=$2 AND sale_id=$3 FOR UPDATE`, tenantID, storeID, saleID).Scan(&balanceText)
+		WHERE tenant_id=$1 AND store_id=$2 AND sale_id=$3 AND exchange_id IS NULL FOR UPDATE`, tenantID, storeID, saleID).Scan(&balanceText)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrReceivableNotFound
 	}

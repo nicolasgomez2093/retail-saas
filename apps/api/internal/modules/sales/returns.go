@@ -102,7 +102,7 @@ const returnSelect = `SELECT r.id,r.sale_id,r.reason,r.reference_amount::text,r.
 		'balanceAfter',c.balance_after::text,'createdBy',c.created_by,'createdAt',c.created_at) ORDER BY c.created_at,c.id)
 	 FROM sale_return_debt_credits c WHERE (c.tenant_id,c.store_id,c.sale_id,c.return_id)=(r.tenant_id,r.store_id,r.sale_id,r.id)),
 	CASE WHEN e.id IS NOT NULL THEN jsonb_build_object('id',e.id,'returnId',e.return_id,'locationId',e.location_id,
-		'locationName',e.location_name,'total',e.total::text,'createdBy',e.created_by,'createdAt',e.created_at,'items',` + exchangeItems + `,'charge',` + exchangeCharge + `,
+		'locationName',e.location_name,'total',e.total::text,'createdBy',e.created_by,'createdAt',e.created_at,'items',` + exchangeItems + `,'charge',` + exchangeCharge + `,'credit',` + exchangeCredit + `,
 		'returnedQuantities',` + exchangeReturnedQuantities + `) END
 	FROM sale_returns r LEFT JOIN sale_return_refunds f
 	    ON (f.tenant_id,f.store_id,f.sale_id,f.return_id)=(r.tenant_id,r.store_id,r.sale_id,r.id)
@@ -276,7 +276,7 @@ func readReturnSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID
 		CASE WHEN d.id IS NOT NULL THEN jsonb_build_object('method',d.method,'amount',d.amount::text) END,r.outstanding_amount::text
 		FROM sales s JOIN cash_sessions cs ON (cs.tenant_id,cs.id)=(s.tenant_id,s.cash_session_id)
 		` + saleDepositJoin + `
-		LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id)
+		LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id) AND r.exchange_id IS NULL
 		WHERE s.tenant_id=$1 AND s.store_id=$2 AND s.id=$3 AND ($4 OR cs.opened_by=$5)`
 	if lock {
 		query += " FOR NO KEY UPDATE OF s"

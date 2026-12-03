@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { api, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type StockLocation } from '../../shared/api/client';
+import { api, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type StockLocation } from '../../shared/api/client';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import { formatAmount } from '../catalog/quickProduct';
-import { Modal } from '../purchases/PurchaseParts';
 import '../purchases/purchases.css';
 import { methodLabels, ReturnOperation } from './ReturnOperation';
+import { beforeAdjustment } from './cartMath';
+import './sales-history.css';
 
 const pageSize = 25;
 const show = (currency: string, amount: string | bigint) => currency + ' ' + formatAmount(typeof amount === 'string' ? amount : decimalText(amount));
@@ -15,7 +16,7 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
 }) {
   const uid = useId();
   const [operation, setOperation] = useState<SaleSummary | null>(null);
-  const [historyOf, setHistoryOf] = useState<{ sale: SaleSummary; opener: HTMLElement } | null>(null);
+  const [expanded, setExpanded] = useState('');
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ query: '', fromDate: '', toDate: '' });
@@ -65,17 +66,19 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
         <button type="button" className="pu-btn" onClick={() => setRetry((value) => value + 1)}>Reintentar</button></div>}
       {page && (page.items.length === 0 ? <div className="pu-empty"><h3>{filtered ? 'No hay ventas con esos datos' : 'Todavía no hay ventas'}</h3>
         <p>{filtered ? 'Probá con el número del ticket, el nombre del cliente o escaneá la etiqueta del producto.' : 'Las ventas confirmadas aparecen acá.'}</p></div>
-        : <ul className="pu-rows">{page.items.map((sale) => <li key={sale.id} className="pu-row">
+        : <ul className="pu-rows">{page.items.map((sale) => <li key={sale.id} className={'pu-row sale-row' + (expanded === sale.id ? ' open' : '')}>
           <div><b>V-{sale.number} · {show(sale.currency, sale.total)}</b>
             <small>{dates.format(new Date(sale.createdAt))}{sale.units ? ' · ' + sale.units + ' u.' : ''}{sale.products ? ' · ' + sale.products : ''}</small></div>
           <span>{sale.customer ? <span className="pu-pill warning">{sale.onCredit ? 'Fiado · ' : ''}{sale.customer}</span> : <span className="pu-pill muted">Consumidor final</span>}</span>
-          <span>{sale.returns ? <button type="button" className="pu-link" onClick={(event) => setHistoryOf({ sale, opener: event.currentTarget })}
-            aria-label={'Ver cambios y devoluciones de la venta ' + sale.number}>{sale.returns} {sale.returns === 1 ? 'operación' : 'operaciones'}</button>
+          <span>{sale.returns ? <span className="pu-pill sale-returns-pill">⇄ {sale.returns === 1 ? '1 cambio o devolución' : sale.returns + ' cambios o devoluciones'}</span>
             : <small>Sin cambios</small>}</span>
           <div className="pu-row-actions">
+            <button type="button" className="pu-btn" aria-expanded={expanded === sale.id} aria-controls={'detalle-' + sale.id}
+              onClick={() => setExpanded((value) => value === sale.id ? '' : sale.id)}>{expanded === sale.id ? 'Cerrar detalle' : 'Ver detalle'}</button>
             <button type="button" className="pu-btn" disabled={ticketBusy} aria-label={'Reimprimir ticket ' + sale.number} onClick={(event) => onTicket(sale.id, event.currentTarget)}>🖨 Ticket</button>
             <button type="button" className="pu-btn" disabled={disabled} aria-label={'Cambio o devolución de la venta ' + sale.number} onClick={() => setOperation(sale)}>⇄ Cambio o devolución</button>
           </div>
+          {expanded === sale.id && <SaleDetail id={'detalle-' + sale.id} sale={sale} storeId={storeId} timezone={timezone} />}
         </li>)}</ul>)}
       {page && (offset > 0 || page.hasMore) && <nav className="pu-pager" aria-label="Páginas del historial de ventas">
         <button type="button" className="pu-btn" disabled={offset === 0} onClick={() => setOffset(offset - pageSize)}>← Anterior</button>
@@ -83,41 +86,72 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
         <button type="button" className="pu-btn" disabled={!page.hasMore} onClick={() => setOffset(offset + pageSize)}>Siguiente →</button>
       </nav>}
     </div>
-    {historyOf && <SaleOperations sale={historyOf.sale} storeId={storeId} timezone={timezone} returnTo={historyOf.opener} onClose={() => setHistoryOf(null)} />}
   </section>;
 }
 
-/** Every exchange and return of a sale, read from the server (immutable records). */
-function SaleOperations({ sale, storeId, timezone, returnTo, onClose }: { sale: SaleSummary; storeId: string; timezone: string; returnTo: HTMLElement; onClose: () => void }) {
-  const [data, setData] = useState<ReturnHistory | { error: string } | null>(null);
+/** A sale as it was charged, with every exchange and return made on it (immutable records). */
+function SaleDetail({ id, sale, storeId, timezone }: { id: string; sale: SaleSummary; storeId: string; timezone: string }) {
+  const [data, setData] = useState<{ ticket: SaleTicket; returns: ReturnHistory | null } | { error: string } | null>(null);
   useEffect(() => {
     let active = true;
-    void api.saleReturns(storeId, sale.id, 0).then((value) => { if (active) setData(value); })
-      .catch((cause: unknown) => { if (active) setData({ error: cause instanceof Error ? cause.message : 'No pudimos cargar el historial.' }); });
+    void Promise.all([api.saleTicket(storeId, sale.id), sale.returns ? api.saleReturns(storeId, sale.id, 0) : Promise.resolve(null)])
+      .then(([ticket, returns]) => { if (active) setData({ ticket, returns }); })
+      .catch((cause: unknown) => { if (active) setData({ error: cause instanceof Error ? cause.message : 'No pudimos cargar el detalle.' }); });
     return () => { active = false; };
-  }, [storeId, sale.id]);
+  }, [storeId, sale.id, sale.returns]);
   const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone });
-  return <Modal wide title={'Venta V-' + sale.number + ' · cambios y devoluciones'} returnTo={returnTo} onClose={onClose}
-    footer={<button type="button" className="pu-btn primary" onClick={onClose}>Cerrar</button>}>
-    {!data && <p className="pu-hint" role="status">Consultando…</p>}
-    {data && 'error' in data && <p className="pu-alert" role="alert">{data.error}</p>}
-    {data && 'items' in data && <>
-      <p>Original: {data.items.map((item) => item.sold + ' × ' + item.product + (item.returned ? ' (' + item.returned + ' devueltas)' : '')).join(' · ')}</p>
-      {data.outstandingDebt != null && <p className="pu-hint">Saldo del fiado: {show(data.currency, data.outstandingDebt)}</p>}
-      {data.returns.map((item) => <article key={item.id} className="pu-receipt">
-        <header><div><b>{item.exchange ? 'Cambio' : 'Devolución'} D-{item.id.slice(0, 8).toUpperCase()}</b>
-          <small>{dates.format(new Date(item.createdAt))} · {item.reason}</small></div>
-          <b>{show(data.currency, item.referenceAmount)}</b></header>
-        <ul>
-          {item.items.map((line) => <li key={line.variantId + line.locationId}><div>Vuelve {line.quantity} × {line.product}<br /><span>{line.sku} · {line.disposition === 'sellable' ? 'apto' : 'a revisión'} · {line.locationName}</span></div>
-            <b>{show(data.currency, minorUnits(line.unitPrice) * BigInt(line.quantity))}</b></li>)}
-          {item.exchange?.items.map((line) => <li key={line.variantId}><div>Se lleva {line.quantity} × {line.product}<br /><span>{[line.size, line.color].filter(Boolean).join(' · ')}</span></div>
-            <b>{show(data.currency, line.subtotal)}</b></li>)}
-          {item.exchange?.charge?.payments.map((payment) => <li key={'c' + payment.method}><div>Cobro · {methodLabels[payment.method]}</div><b>{show(data.currency, payment.amount)}</b></li>)}
-          {item.debtCredits?.map((credit) => <li key={credit.id}><div>Descuento del fiado<br /><span>saldo {show(data.currency, credit.balanceAfter)}</span></div><b>{show(data.currency, credit.amount)}</b></li>)}
-          {item.refund?.payments.map((payment) => <li key={'r' + payment.method}><div>Reintegro · {methodLabels[payment.method]}</div><b>{show(data.currency, payment.amount)}</b></li>)}
-        </ul>
-      </article>)}
-    </>}
-  </Modal>;
+  if (!data) return <div id={id} className="sale-detail"><p className="pu-hint" role="status">Consultando el detalle…</p></div>;
+  if ('error' in data) return <div id={id} className="sale-detail"><p className="pu-alert" role="alert">{data.error}</p></div>;
+  const detail = data.ticket.sale;
+  const currency = detail.currency;
+  const percent = detail.adjustmentPercent ?? 0;
+  const before = percent ? beforeAdjustment(detail) : null;
+  const adjustment = before ? minorUnits(detail.total) - before.subtotal : 0n;
+  const returns = data.returns;
+  return <div id={id} className="sale-detail" role="region" aria-label={'Detalle de la venta ' + sale.number}>
+    <div className="sale-detail-grid">
+      <section aria-label="Venta">
+        <h4>Venta V-{detail.number} <small>{dates.format(new Date(detail.createdAt))}</small></h4>
+        {(detail.customer || detail.credit) && <p className="sale-detail-customer">👤 {detail.customer?.name ?? detail.credit?.customerName}
+          {detail.customer?.document && <small> · DNI {detail.customer.document}</small>}</p>}
+        <ul className="sale-detail-lines">{detail.items.map((line, index) => <li key={line.variantId}>
+          <div><b>{line.quantity} × {line.product}</b><small>{[line.size, line.color, line.sku].filter(Boolean).join(' · ')}
+            {!!line.discountPercent && ' · −' + line.discountPercent + ' %'}</small></div>
+          <span>{show(currency, before ? before.units[index] * BigInt(line.quantity) : line.subtotal)}</span>
+        </li>)}</ul>
+        <dl className="sale-detail-totals">
+          {before && <><dt>Subtotal</dt><dd>{show(currency, before.subtotal)}</dd>
+            <dt>{percent < 0 ? 'Descuento' : 'Recargo'} general {Math.abs(percent)} %</dt><dd>{adjustment < 0n ? '− ' : '+ '}{show(currency, adjustment < 0n ? -adjustment : adjustment)}</dd></>}
+          <dt>Total</dt><dd><b>{show(currency, detail.total)}</b></dd>
+          {detail.deposit && <><dt>Seña ({methodLabels[detail.deposit.method]})</dt><dd>{show(currency, detail.deposit.amount)}</dd></>}
+          {detail.payments.map((payment) => <span key={payment.method} className="contents"><dt>{methodLabels[payment.method]}</dt><dd>{show(currency, payment.amount)}</dd></span>)}
+          {detail.credit && <><dt>Fiado</dt><dd>{show(currency, detail.credit.originalAmount)}</dd></>}
+        </dl>
+      </section>
+      <section aria-label="Cambios y devoluciones">
+        <h4>Cambios y devoluciones</h4>
+        {!returns || returns.returns.length === 0 ? <p className="pu-hint">Esta venta no tuvo cambios ni devoluciones.</p> : <>
+          {returns.outstandingDebt != null && <p className="pu-hint">Saldo del fiado de la venta: {show(currency, returns.outstandingDebt)}</p>}
+          {returns.returns.map((item) => <article key={item.id} className="sale-operation">
+            <header><b>{item.exchange ? 'Cambio' : 'Devolución'} D-{item.id.slice(0, 8).toUpperCase()}</b>
+              <small>{dates.format(new Date(item.createdAt))} · {item.reason}</small></header>
+            <ul>
+              {item.items.map((line) => <li key={line.variantId + line.locationId} className="back"><div>↩ Vuelve {line.quantity} × {line.product}
+                <small>{line.sku} · {line.disposition === 'sellable' ? 'apto para la venta' : 'a revisión'} · {line.locationName}</small></div>
+                <span>{show(currency, minorUnits(line.unitPrice) * BigInt(line.quantity))}</span></li>)}
+              {item.exchange?.items.map((line) => <li key={line.variantId} className="out"><div>↪ Se lleva {line.quantity} × {line.product}
+                <small>{[line.size, line.color].filter(Boolean).join(' · ')}</small></div><span>{show(currency, line.subtotal)}</span></li>)}
+              {item.exchange?.charge?.payments.map((payment) => <li key={'c' + payment.method}><div>Pagó la diferencia · {methodLabels[payment.method]}</div>
+                <span>{show(currency, payment.amount)}</span></li>)}
+              {item.exchange?.credit && <li><div>Quedó a cuenta · {item.exchange.credit.customerName}</div><span>{show(currency, item.exchange.credit.amount)}</span></li>}
+              {item.debtCredits?.map((credit) => <li key={credit.id}><div>Se descontó del fiado<small>saldo {show(currency, credit.balanceAfter)}</small></div>
+                <span>{show(currency, credit.amount)}</span></li>)}
+              {item.refund?.payments.map((payment) => <li key={'r' + payment.method}><div>Se le devolvió · {methodLabels[payment.method]}</div>
+                <span>{show(currency, payment.amount)}</span></li>)}
+            </ul>
+          </article>)}
+        </>}
+      </section>
+    </div>
+  </div>;
 }

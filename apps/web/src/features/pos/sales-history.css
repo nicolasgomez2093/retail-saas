@@ -1,0 +1,24 @@
+/* Sales history: each sale opens in place with what was charged and every exchange or return. */
+.sales-history .sale-row { flex-wrap: wrap; }
+.sales-history .sale-row.open { background: #fbfcfa; }
+.sale-returns-pill { background: #fdf1dd; color: #8a5300; }
+.sale-detail { flex-basis: 100%; width: 100%; margin-top: 10px; padding: 14px; border: 1px solid var(--line, #d9e2dc); border-radius: 12px; background: #fff; }
+.sale-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; }
+.sale-detail h4 { margin: 0 0 8px; font-size: 15px; }
+.sale-detail h4 small { margin-left: 6px; color: var(--muted, #64756e); font-weight: 500; }
+.sale-detail-customer { margin: 0 0 8px; font-weight: 700; }
+.sale-detail-customer small { color: var(--muted, #64756e); font-weight: 500; }
+.sale-detail-lines, .sale-operation ul { list-style: none; margin: 0; padding: 0; }
+.sale-detail-lines li, .sale-operation li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line, #d9e2dc); }
+.sale-detail-lines li div, .sale-operation li div { display: grid; min-width: 0; }
+.sale-detail-lines small, .sale-operation small { color: var(--muted, #64756e); font-size: 12px; }
+.sale-detail-lines span, .sale-operation li > span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sale-detail-totals { display: grid; grid-template-columns: 1fr auto; gap: 3px 14px; margin: 10px 0 0; }
+.sale-detail-totals dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.sale-detail-totals .contents { display: contents; }
+.sale-operation { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--line, #d9e2dc); border-radius: 10px; background: #fafbf9; }
+.sale-operation header { display: grid; margin-bottom: 4px; }
+.sale-operation header small { color: var(--muted, #64756e); }
+.sale-operation li.back div { color: #8a5300; }
+.sale-operation li.out div { color: #1f6b45; }
+.sales-history .sale-row > .sale-detail { grid-column: 1 / -1; }

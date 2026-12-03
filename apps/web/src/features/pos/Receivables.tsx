@@ -216,7 +216,7 @@ export function Receivables({ active, showAccounts, storeId, revision, ticketBus
         const open = selected?.id === item.id;
         return <Fragment key={item.id}><tr aria-current={open || undefined}>
           <th scope="row">{item.customerName}</th>
-          <td>V-{item.saleNumber}<small><time dateTime={item.createdAt}>{dates.format(new Date(item.createdAt))}</time></small></td>
+          <td>V-{item.saleNumber}{item.fromExchange && <span className="receivable-origin"> · por cambio</span>}<small><time dateTime={item.createdAt}>{dates.format(new Date(item.createdAt))}</time></small></td>
           <td className="num" data-label="Fiado">{money(item.currency, item.originalAmount)}</td>
           <td className="num" data-label="Saldo"><b>{money(item.currency, item.outstandingAmount)}</b></td>
           <td data-label="Estado">{settled ? <span className="pu-pill">Saldado</span>

@@ -64,7 +64,7 @@ func (s Service) Summary(ctx context.Context, actor auth.Identity, storeID, id s
 		result.Currency = scope.currency
 		if err := tx.QueryRow(ctx, `SELECT count(*),coalesce(sum(s.total),0.00)::text,
 			coalesce(sum(r.original_amount),0.00)::text,count(r.id)
-			FROM sales s LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id)
+			FROM sales s LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id) AND r.exchange_id IS NULL
 			WHERE s.tenant_id=$1 AND s.cash_session_id=$2`, actor.TenantID, id).
 			Scan(&result.SalesCount, &result.SalesTotal, &result.OnCredit, &result.OnCreditCnt); err != nil {
 			return err

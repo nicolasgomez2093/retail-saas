@@ -36,7 +36,7 @@ func validSaleMethod(method string) bool {
 // salePaidWith filters the sale aliased s by the method in param, reservation deposit included.
 func salePaidWith(param string) string {
 	return `(` + param + `::text='' OR (` + param + `='on_credit' AND EXISTS (SELECT 1 FROM receivables pr
-		WHERE (pr.tenant_id,pr.store_id,pr.sale_id)=(s.tenant_id,s.store_id,s.id)))
+		WHERE (pr.tenant_id,pr.store_id,pr.sale_id)=(s.tenant_id,s.store_id,s.id) AND pr.exchange_id IS NULL))
 	OR EXISTS (SELECT 1 FROM sale_payments pp WHERE (pp.tenant_id,pp.sale_id)=(s.tenant_id,s.id) AND pp.method=` + param + ` AND pp.amount>0)
 	OR EXISTS (SELECT 1 FROM reservations pb JOIN reservation_deposits pd ON (pd.tenant_id,pd.store_id,pd.reservation_id)=(pb.tenant_id,pb.store_id,pb.id)
 		WHERE (pb.tenant_id,pb.store_id,pb.sale_id)=(s.tenant_id,s.store_id,s.id) AND pd.method=` + param + `))`
@@ -285,7 +285,7 @@ func summarizeSalesPayments(ctx context.Context, tx pgx.Tx, args []any) ([]Sales
 	)
 	SELECT s.currency,payment.method,sum(payment.amount)::text,count(DISTINCT s.id)
 	FROM matching_sales s `+saleDepositJoin+`
-	LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id)
+	LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id) AND r.exchange_id IS NULL
 	CROSS JOIN LATERAL (
 		SELECT sp.method,sp.amount FROM sale_payments sp WHERE (sp.tenant_id,sp.sale_id)=(s.tenant_id,s.id)
 		UNION ALL SELECT d.method,d.amount WHERE d.amount IS NOT NULL

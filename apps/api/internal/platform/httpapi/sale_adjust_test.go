@@ -236,4 +236,52 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 			sale(manager, "invalido-"+strconv.Itoa(len(bad)), bad, `[{"method":"debit","amount":"1"}]`, 400)
 		}
 	})
+
+	t.Run("Cambio con diferencia a fiado", func(t *testing.T) {
+		// A sale of the cheap size with a customer; the customer swaps it for the expensive one and pays part.
+		body := `{"storeId":"` + one.StoreID + `","cashSessionId":"` + session + `","locationId":"` + location + `","customerId":"` + customerID + `",` +
+			`"items":[{"variantId":"` + large + `","quantity":1,"expectedUnitPrice":"333.33"}],"payments":[{"method":"debit","amount":"333.33"}]}`
+		saleID := readID(request("POST", "/api/v1/sales", body, cashier, 201, map[string]string{"Idempotency-Key": "para-cambiar"}))
+		operation := func(charge string, key string, want int) *httptest.ResponseRecorder {
+			return request("POST", "/api/v1/sales/"+saleID+"/return-operations", `{"storeId":"`+one.StoreID+`","reason":"Cambio de talle",
+				"items":[{"variantId":"`+large+`","quantity":1,"locationId":"`+location+`","disposition":"sellable"}],
+				"exchange":{"locationId":"`+location+`","items":[{"variantId":"`+medium+`","quantity":1,"expectedUnitPrice":"10000.55"}]},
+				"charge":`+charge+`}`, cashier, want, map[string]string{"Idempotency-Key": key})
+		}
+		// The customer id only makes sense on credit; an unknown customer is refused.
+		operation(`{"cashSessionId":"`+session+`","method":"debit","amount":"9667.22","customerId":"`+customerID+`"}`, "cambio-cliente-sin-fiado", 400)
+		// Difference 10000.55 − 333.33 = 9667.22: 1000 by debit now, 8667.22 on credit for the customer of the sale.
+		res := operation(`{"cashSessionId":"`+session+`","onCredit":true,"payments":[{"method":"debit","amount":"1000"}]}`, "cambio-fiado", 201).Body.String()
+		if !strings.Contains(res, `"customerName":"Ana Pérez"`) || !strings.Contains(res, `"amount":"8667.22"`) {
+			t.Fatalf("cambio con fiado: %s", res)
+		}
+		list := request("GET", "/api/v1/receivables?store_id="+one.StoreID+"&status=pending", "", cashier, 200).Body.String()
+		if !strings.Contains(list, `"fromExchange":true`) || !strings.Contains(list, `"outstandingAmount":"8667.22"`) {
+			t.Fatalf("el fiado del cambio no aparece en los fiados: %s", list)
+		}
+		// The original sale is still a paid sale: no fiado of its own.
+		if sale := request("GET", "/api/v1/sales/"+saleID+"?store_id="+one.StoreID, "", cashier, 200).Body.String(); strings.Contains(sale, `"credit"`) {
+			t.Fatalf("la venta original quedó como fiada: %s", sale)
+		}
+		// The return history shows the exchange with its fiado.
+		if history := request("GET", "/api/v1/sales/"+saleID+"/returns?store_id="+one.StoreID, "", cashier, 200).Body.String(); !strings.Contains(history, `"credit":{`) {
+			t.Fatalf("el historial del cambio no muestra el fiado: %s", history)
+		}
+	})
+
+	t.Run("Cambio a fiado sin cliente", func(t *testing.T) {
+		body := `{"storeId":"` + one.StoreID + `","cashSessionId":"` + session + `","locationId":"` + location + `",` +
+			`"items":[{"variantId":"` + large + `","quantity":1,"expectedUnitPrice":"333.33"}],"payments":[{"method":"debit","amount":"333.33"}]}`
+		saleID := readID(request("POST", "/api/v1/sales", body, cashier, 201, map[string]string{"Idempotency-Key": "sin-cliente"}))
+		exchange := func(charge, key string, want int) {
+			request("POST", "/api/v1/sales/"+saleID+"/return-operations", `{"storeId":"`+one.StoreID+`","reason":"Cambio",
+				"items":[{"variantId":"`+large+`","quantity":1,"locationId":"`+location+`","disposition":"sellable"}],
+				"exchange":{"locationId":"`+location+`","items":[{"variantId":"`+medium+`","quantity":1,"expectedUnitPrice":"10000.55"}]},
+				"charge":`+charge+`}`, cashier, want, map[string]string{"Idempotency-Key": key})
+		}
+		// No customer on the sale and none chosen: the fiado has nobody to belong to.
+		exchange(`{"cashSessionId":"`+session+`","onCredit":true}`, "sin-cliente-1", 400)
+		// Choosing one works; a cash down payment smaller than the difference is fine.
+		exchange(`{"cashSessionId":"`+session+`","onCredit":true,"customerId":"`+customerID+`","payments":[{"method":"cash","amount":"500","cashReceived":"1000"}]}`, "sin-cliente-2", 201)
+	})
 }

@@ -411,7 +411,7 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 		FROM sales s
 		JOIN cash_sessions cs ON (cs.tenant_id,cs.id)=(s.tenant_id,s.cash_session_id)
 		LEFT JOIN sale_payments p ON (p.tenant_id,p.sale_id)=(s.tenant_id,s.id) AND p.method='cash'
-		LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id)
+		LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id) AND r.exchange_id IS NULL
 		`+saleDepositJoin+`
 		WHERE s.tenant_id=$1 AND s.store_id=$2 AND s.id=$3 AND ($5 OR cs.opened_by=$4)`,
 		actor.TenantID, storeID, id, actor.UserID, supervise).Scan(&sale.ID, &sale.StoreID, &sale.SessionID, &sale.LocationID,

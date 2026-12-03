@@ -55,9 +55,10 @@ export function installScannerSupport(doc: Document = document) {
       setValue(input, code);
       input.dataset.scanned = '1';
       // Let the screen take the cleaned value, then send it as if Enter had been pressed.
+      // Like a real Enter: the field's own handler goes first; if nobody takes it, the form is submitted.
       setTimeout(() => {
-        if (input.form) input.form.requestSubmit();
-        else input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        const handled = !input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        if (!handled && input.form) input.form.requestSubmit();
       }, 0);
     }, 120);
   }, true);

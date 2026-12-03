@@ -21,3 +21,12 @@ Los comercios cobran distinto según el medio de pago (por ejemplo, efectivo −
 
 - El carrito calcula el total con la misma regla que el servidor (`cartMath.ts`, con pruebas que comparan contra los mismos casos de la API).
 - Con pago mixto o fiado no hay porcentaje automático; se puede poner a mano.
+
+## Agregado: fiado en cambios y detalle en el historial
+
+- Si el cliente debe la diferencia de un cambio, el cobro puede ser `onCredit`: una entrega opcional y el resto como fiado.
+  - El fiado es del cliente elegido o, si no se elige, del cliente de la venta original.
+  - Ese fiado queda atado al cambio (`receivables.exchange_id`), así una venta puede tener su fiado propio y los de sus cambios.
+  - Las consultas que buscan «el fiado de la venta» miran solo el fiado propio (`exchange_id IS NULL`). Los créditos de devolución pasan a apuntar a la venta.
+  - En la lista de fiados se marca «por cambio».
+- En el historial de ventas, cada venta tiene «Ver detalle», que se abre en la misma fila: cliente, productos, descuento general, medios de pago y cada cambio o devolución (qué volvió, qué se llevó y cómo se saldó la diferencia).

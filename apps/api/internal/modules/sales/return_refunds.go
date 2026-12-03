@@ -181,7 +181,7 @@ func refundOptions(ctx context.Context, tx pgx.Tx, tenantID, storeID, saleID str
 		SELECT s.tenant_id,s.id,s.total,d.method AS deposit_method,d.amount AS deposit_amount,
 		    r.id AS receivable_id,COALESCE(r.outstanding_amount,0) AS outstanding
 		FROM sales s `+saleDepositJoin+`
-		LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id)
+		LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id) AND r.exchange_id IS NULL
 		WHERE s.tenant_id=$1 AND s.store_id=$2 AND s.id=$3
 	), paid AS (
 		SELECT p.method,p.amount FROM refundable_sale s

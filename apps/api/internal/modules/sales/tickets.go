@@ -86,7 +86,7 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 	}
 	var result History
 	err := s.cash.ReadStoreSales(ctx, actor, storeID, func(tx pgx.Tx, supervise bool) error {
-		rows, err := tx.Query(ctx, `SELECT s.id,s.sale_number::text,s.total::text,s.currency,s.created_at,COALESCE(rc.name,vc.name),
+		rows, err := tx.Query(ctx, `SELECT s.id,s.sale_number::text,s.total::text,s.currency,s.created_at,COALESCE(rc.name,vc.name,NULLIF(s.customer_name_snapshot,'')),
 			(SELECT COALESCE(sum(i.quantity),0) FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id)),
 			(SELECT COALESCE(string_agg(DISTINCT i.product_name,', '),'') FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id)),
 			(SELECT count(*) FROM sale_returns sr WHERE (sr.tenant_id,sr.store_id,sr.sale_id)=(s.tenant_id,s.store_id,s.id)),
@@ -97,13 +97,14 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 				WHERE (bk.tenant_id,bk.store_id,bk.sale_id)=(s.tenant_id,s.store_id,s.id)) m)
 			FROM sales s JOIN cash_sessions cs ON (cs.tenant_id,cs.id)=(s.tenant_id,s.cash_session_id)
 			JOIN tenants t ON t.id=s.tenant_id
-			LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id)
+			LEFT JOIN receivables r ON (r.tenant_id,r.store_id,r.sale_id)=(s.tenant_id,s.store_id,s.id) AND r.exchange_id IS NULL
 			LEFT JOIN customers rc ON (rc.tenant_id,rc.id)=(r.tenant_id,r.customer_id)
 			LEFT JOIN reservations v ON (v.tenant_id,v.store_id,v.sale_id)=(s.tenant_id,s.store_id,s.id)
 			LEFT JOIN customers vc ON (vc.tenant_id,vc.id)=(v.tenant_id,v.customer_id)
 			WHERE s.tenant_id=$1 AND s.store_id=$2 AND ($3 OR cs.opened_by=$4)
 			AND ($5::bigint IS NULL OR s.sale_number=$5)
-			AND ($8='' OR strpos(lower(COALESCE(rc.name,vc.name,'')),lower($8))>0 OR EXISTS (
+			AND ($8='' OR strpos(lower(COALESCE(rc.name,vc.name,s.customer_name_snapshot,'')),lower($8))>0
+				OR s.customer_document_snapshot<>'' AND strpos(regexp_replace(s.customer_document_snapshot,'[^0-9]','','g'),NULLIF(regexp_replace($8,'[^0-9]','','g'),''))>0 OR EXISTS (
 				SELECT 1 FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id) AND (strpos(lower(i.product_name),lower($8))>0
 				OR lower(i.sku)=lower($8) OR EXISTS (SELECT 1 FROM barcodes b WHERE (b.tenant_id,b.variant_id)=(i.tenant_id,i.variant_id) AND b.code=$8))))
 			AND ($9='' OR (s.created_at AT TIME ZONE t.timezone)::date >= NULLIF($9,'')::date)

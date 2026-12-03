@@ -253,6 +253,8 @@ export type CustomerPage = { items: Customer[]; hasMore: boolean; summaries?: Cu
 export type SaleCredit = { id: string; customerId: string; customerName: string; originalAmount: string };
 export type Receivable = SaleCredit & {
   saleId: string; saleNumber: string; currency: string; outstandingAmount: string; createdAt: string;
+  /** The fiado of an exchange difference (createdAt is the exchange date). */
+  fromExchange?: boolean;
 };
 /** partial: still owed, with payments or returns already credited. */
 export type ReceivableStatus = 'pending' | 'partial' | 'settled';
@@ -321,12 +323,15 @@ export type ExchangeCharge = {
 };
 export type ReturnExchangeInput = Pick<SaleInput, 'storeId' | 'locationId' | 'items'> & {
   debtCreditAmount?: string;
-  charge?: { cashSessionId: string } & (ExchangeChargePayment | { payments: ExchangeChargePayment[] });
+  charge?: { cashSessionId: string } & (ExchangeChargePayment | { payments: ExchangeChargePayment[] }
+    /** The unpaid part becomes a fiado of customerId, or of the customer of the original sale. */
+    | { onCredit: true; customerId?: string; payments: ExchangeChargePayment[] });
   refund?: { cashSessionId: string; payments: SalePayment[] };
 };
 export type ReturnExchange = {
   id: string; returnId: string; locationId: string; locationName: string; total: string;
   createdBy: string; createdAt: string; items: Sale['items']; charge?: ExchangeCharge; returnedQuantities?: Record<string, number>;
+  credit?: { receivableId: string; customerId: string; customerName: string; amount: string };
 };
 export type SaleReturn = {
   id: string; saleId: string; reason: string; referenceAmount: string; createdBy: string; createdAt: string; sourceExchangeId?: string; exchangeRefundOptions?: SalePayment[]; refund?: ReturnRefund; debtCredits?: ReturnDebtCredit[]; exchange?: ReturnExchange;
