@@ -5,6 +5,6 @@ RUN npm ci --no-audit --no-fund
 COPY apps/web/ ./
 RUN npm run build
 
-FROM caddy:2.10-alpine
+FROM caddy:2.11-alpine
 COPY infra/production/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /srv
