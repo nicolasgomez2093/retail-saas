@@ -5,7 +5,6 @@
 .qa-create{--q-green:var(--accent,#22664f);--q-line:var(--line,#d9e2dc);--q-muted:var(--muted,#64756e);--q-ink:var(--ink,#20342d);
   animation:qa-enter .22s ease;color:var(--q-ink)}
 @keyframes qa-enter{from{opacity:.5;transform:translateY(5px)}}
-.qa-breadcrumb{font-size:12px;color:var(--q-muted);margin-bottom:16px}
 .qa-create button.qa-link{border:0;background:none;color:var(--q-green);font-weight:800;cursor:pointer;padding:0;min-height:0;width:auto;font-size:inherit}
 .qa-create button.qa-link:hover{text-decoration:underline}
 .qa-create button.qa-link.danger{color:var(--danger,#b4232c)}
@@ -98,14 +97,13 @@
 .qa-create .qa-money input:focus-visible{outline:none}
 .qa-money:has(input[aria-invalid=true]){border-color:var(--danger,#b4232c)}
 
-.qa-bulk{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:20px 0 12px}
 .qa-create input.qa-qty{width:84px;flex:none;text-align:right}
 
 /* Matrix: table layout from the HTML (th/td), cards on narrow containers. */
 .qa-matrix{container-type:inline-size;border:1px solid var(--q-line);border-radius:12px;overflow:hidden}
-.qa-matrix-head,.qa-matrix-row{display:grid;grid-template-columns:28px minmax(110px,1.2fr) 84px minmax(118px,1fr) minmax(170px,1.3fr) 36px;gap:10px;align-items:center;padding:0 14px}
+.qa-matrix-head,.qa-matrix-row{display:grid;grid-template-columns:minmax(110px,1.2fr) 84px minmax(118px,1fr) minmax(170px,1.3fr) 36px;gap:10px;align-items:center;padding:0 14px}
 .qa-matrix-head{background:#f8faf7;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:#65776f;font-weight:700;min-height:44px}
-.qa-matrix.with-sku :is(.qa-matrix-head,.qa-matrix-row){grid-template-columns:28px minmax(110px,1.2fr) 84px minmax(118px,1fr) 110px minmax(170px,1.3fr) 36px}
+.qa-matrix.with-sku :is(.qa-matrix-head,.qa-matrix-row){grid-template-columns:minmax(110px,1.2fr) 84px minmax(118px,1fr) 110px minmax(170px,1.3fr) 36px}
 .qa-matrix-row{border-top:1px solid var(--q-line);padding-block:10px;transition:background .16s}
 .qa-matrix-row:hover{background:#fafcf9}
 .qa-matrix-row.invalid{background:#fffafa;box-shadow:inset 3px 0 var(--danger,#b4232c)}
@@ -114,16 +112,18 @@
 .qa-variant b{display:block;overflow-wrap:anywhere}
 .qa-variant small{display:block;margin-top:3px}
 .qa-price{display:flex;gap:6px;align-items:center}
-.qa-price input.custom{background:#fffdf4;border-color:#e0c98f}
+.qa-price input.custom,.qa-matrix-row input.qa-qty.custom{background:#fffdf4;border-color:#e0c98f}
+.qa-sidebox button.qa-link.wide{display:block;margin:14px auto 0}
+.qa-matrix{margin-top:18px}
 .qa-code-cell{display:grid;gap:6px;min-width:0}
 .qa-scan{display:grid;gap:4px}
 .qa-scan input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .qa-remove{justify-self:end}
 @container (max-width:600px){
   .qa-matrix-head{display:none}
-  .qa-matrix .qa-matrix-row{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr) 38px;grid-template-areas:'s v v r' 'q q p p' 'c c c c';row-gap:10px;padding:14px}
-  .qa-matrix.with-sku .qa-matrix-row{grid-template-areas:'s v v r' 'q q p p' 'k k k k' 'c c c c'}
-  .qa-matrix-row>.qa-select{grid-area:s}.qa-matrix-row>.qa-variant{grid-area:v}.qa-matrix-row>[data-label=Cantidad]{grid-area:q}
+  .qa-matrix .qa-matrix-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 38px;grid-template-areas:'v v r' 'q p p' 'c c c';row-gap:10px;padding:14px}
+  .qa-matrix.with-sku .qa-matrix-row{grid-template-areas:'v v r' 'q p p' 'k k k' 'c c c'}
+  .qa-matrix-row>.qa-variant{grid-area:v}.qa-matrix-row>[data-label=Cantidad]{grid-area:q}
   .qa-matrix-row>[data-label=Precio]{grid-area:p}.qa-matrix-row>[data-label=SKU]{grid-area:k}.qa-matrix-row>[data-label=Código]{grid-area:c}.qa-matrix-row>.qa-remove{grid-area:r}
   .qa-matrix-row [data-label]::before{content:attr(data-label);display:block;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:#65776f;font-weight:700;margin-bottom:5px}
   .qa-create .qa-matrix-row input.qa-qty{width:100%;text-align:left}
@@ -142,22 +142,10 @@
 .qa-sidebox .qa-note{margin-bottom:0}
 
 /* .modal of the HTML (header / body / footer). */
-.qa-dialog{padding:0;border:0;border-radius:15px;width:min(560px,calc(100% - 28px));box-shadow:0 14px 45px #173d3215;color:var(--q-ink);animation:qa-enter .22s ease}
-.qa-dialog::backdrop{background:#122a23a8;backdrop-filter:blur(3px)}
-.qa-dialog header{padding:20px 23px;border-bottom:1px solid var(--q-line);display:flex;justify-content:space-between;align-items:center;gap:12px}
-.qa-dialog header h2{margin:0;font-size:20px}
-.qa-dialog-body{padding:23px;line-height:1.6}
-.qa-dialog-body>p:first-child{margin:0 0 10px;font-size:16px;overflow-wrap:anywhere}
-.qa-dialog footer{padding:15px 23px;border-top:1px solid var(--q-line);display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-.qa-review-list{list-style:none;margin:0;padding:0}
-.qa-review-list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--q-line);margin:0}
-.qa-review-list li:last-child{border:0}
-.qa-review-list span{color:var(--q-muted)}
-.qa-review-list b{text-align:right}
 .qa-saving{display:flex;gap:10px;align-items:center;font-weight:700;color:var(--q-green);margin:14px 0 0}
 .qa-spinner{width:18px;height:18px;border-radius:50%;border:3px solid #cfe2d6;border-top-color:var(--q-green);animation:qa-spin .8s linear infinite;flex:none}
 @keyframes qa-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.qa-create,.qa-dialog,.qa-spinner{animation:none}.qa-create button{transition:none}}
+@media (prefers-reduced-motion:reduce){.qa-create,.qa-spinner{animation:none}.qa-create button{transition:none}}
 
 /* Result. */
 .qa-success{display:flex;gap:14px;align-items:center}
@@ -184,7 +172,5 @@
   .qa-templates{grid-template-columns:repeat(2,minmax(0,1fr))}
   .qa-inline{flex-wrap:wrap}.qa-inline input{flex-basis:100%}
   .qa-attribute-tools{justify-content:flex-start;margin-top:4px}
-  .qa-bulk>*{flex:1 1 auto}
-  .qa-dialog footer button.qa-btn{flex:1 1 100%}
   .qa-actions button.qa-btn{flex:1 1 100%}
 }

@@ -15,7 +15,7 @@ import './quick-create.css';
 import { productHandoff } from '../purchases/productHandoff';
 
 type Mode = 'simple' | 'variants';
-type RowDraft = { quantity: string; price: string; priceCustom: boolean; barcodeMode: 'internal' | 'existing'; code: string; sku: string };
+type RowDraft = { quantity: string; quantityCustom: boolean; price: string; priceCustom: boolean; barcodeMode: 'internal' | 'existing'; code: string; sku: string };
 type CodeCheck = { state: 'checking' | 'free' | 'taken' | 'unknown'; owner?: string };
 type Attempt = { key: string; input: QuickProductInput; rowKeys: string[]; then: 'finish' | 'labels' };
 type Phase = 'edit' | 'saving' | 'uncertain' | 'done';
@@ -23,8 +23,7 @@ type DraftPhoto = { id: string; file: File; url: string };
 type Read<T> = { status: 'loading' | 'ready' | 'error' | 'denied'; data?: T };
 type Masters = Partial<Record<'sizes' | 'colors' | 'size-groups', CatalogAttribute[]>>;
 
-const blankDraft: RowDraft = { quantity: '', price: '', priceCustom: false, barcodeMode: 'internal', code: '', sku: '' };
-const roleLabel: Record<AttributeRole, string> = { size: 'Talle o medida principal', color: 'Color', option: 'Atributo adicional' };
+const blankDraft: RowDraft = { quantity: '', quantityCustom: false, price: '', priceCustom: false, barcodeMode: 'internal', code: '', sku: '' };
 const SIMPLE = 'simple';
 
 function newKey() {
@@ -41,7 +40,7 @@ function readError(cause: unknown) {
   return cause instanceof ApiError && (cause.status === 401 || cause.status === 403) ? 'denied' as const : 'error' as const;
 }
 
-export function QuickProductCreate({ branch, stores, classifications, classificationStates, onRetryClassification, masters, protect, onCancel, onOpenProduct, onCreated }: {
+export function QuickProductCreate({ branch, classifications, classificationStates, onRetryClassification, masters, protect, onCancel, onOpenProduct, onCreated }: {
   branch?: Store; stores: Store[]; classifications: Classifications; classificationStates?: ClassificationReadStates;
   onRetryClassification?: (kind: ClassificationKind, button: HTMLButtonElement) => void; masters?: Masters;
   protect: RefObject<(() => boolean) | null>; onCancel: () => void; onOpenProduct: (id: string) => void; onCreated: () => void;
@@ -52,7 +51,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   const forPurchase = productHandoff.active();
   const heading = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  const reviewDialog = useRef<HTMLDialogElement>(null);
   const running = useRef(false);
   const [name, setName] = useState('');
   const [mode, setMode] = useState<Mode>('variants');
@@ -64,7 +62,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   const [attributes, setAttributes] = useState<DraftAttribute[]>(() => fromTemplate(TEMPLATES[0], DEFAULT_COLORS));
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [removed, setRemoved] = useState<string[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
   const [generalPrice, setGeneralPrice] = useState('');
   const [generalQuantity, setGeneralQuantity] = useState('');
   const [advanced, setAdvanced] = useState(false);
@@ -111,7 +108,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   const [locations, setLocations] = useState<Read<{ items: StockLocation[]; canAdjust: boolean }>>({ status: 'loading' });
   const [locationId, setLocationId] = useState('');
   const [pricing, setPricing] = useState<Read<PriceConfiguration>>({ status: 'loading' });
-  const [reviewing, setReviewing] = useState(false);
   // Moves focus to the first invalid control once React has rendered the errors.
   const [focusInvalid, setFocusInvalid] = useState(0);
   useEffect(() => {
@@ -160,14 +156,17 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
     : tooMany ? [] : combinations(attributes).filter(row => !removed.includes(row.key)), [mode, attributes, removed, tooMany]);
   const draft = (key: string): RowDraft => drafts[key] ?? blankDraft;
   const effectivePrice = (key: string) => draft(key).priceCustom ? draft(key).price : generalPrice;
+  // Variants take the quantity for all unless one was typed in its row; a simple product has only its own field.
+  const effectiveQuantity = (key: string) => mode === 'variants' && !draft(key).quantityCustom ? generalQuantity : draft(key).quantity;
 
   const rowState = rows.map(row => {
     const d = draft(row.key);
     const priceText = effectivePrice(row.key);
     const price = canPrice ? parsePrice(priceText) : null;
-    const quantity = canStock ? parseQuantity(d.quantity) : 0;
+    const quantityText = effectiveQuantity(row.key);
+    const quantity = canStock ? parseQuantity(quantityText) : 0;
     const code = d.code.trim();
-    return { row, draft: d, priceText, price, quantity, code, check: d.barcodeMode === 'existing' ? checks[code] : undefined };
+    return { row, draft: d, priceText, price, quantityText, quantity, code, check: d.barcodeMode === 'existing' ? checks[code] : undefined };
   });
   const codeOwners = new Map<string, string>();
   const problems: Record<string, string[]> = {};
@@ -187,7 +186,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   }
   const units = rowState.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
   const priced = rowState.filter(item => typeof item.price === 'string').length;
-  const existingCodes = rowState.filter(item => item.draft.barcodeMode === 'existing').length;
   const missingValues = mode === 'variants' && attributes.some(item => !orderedValues(item).length);
   const dirty = phase !== 'done' && (Boolean(name.trim()) || Object.keys(drafts).length > 0 || Boolean(generalPrice) || phase === 'uncertain');
 
@@ -209,7 +207,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
     setTemplate(id);
     setAttributes(fromTemplate(chosen, colorSuggestions));
     setRemoved([]);
-    setSelected([]);
     setConfirmLarge(false);
   }
 
@@ -246,23 +243,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
 
   // Rows follow the general price unless a person typed their own; applying
   // returns the chosen rows (or all of them) to the general price.
-  function applyPrice() {
-    const keys = selected.length ? selected : rows.map(row => row.key);
-    setDrafts(current => {
-      const next = { ...current };
-      for (const key of keys) next[key] = { ...(next[key] ?? blankDraft), price: '', priceCustom: false };
-      return next;
-    });
-  }
-
-  function applyQuantity() {
-    const keys = selected.length ? selected : rows.map(row => row.key);
-    setDrafts(current => {
-      const next = { ...current };
-      for (const key of keys) next[key] = { ...(next[key] ?? blankDraft), quantity: generalQuantity };
-      return next;
-    });
-  }
 
   function checkCode(raw: string) {
     const code = raw.trim();
@@ -317,16 +297,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
 
   function review(event?: FormEvent) {
     event?.preventDefault();
-    setError('');
-    const input = buildInput();
-    if (!input) return;
-    setReviewing(true);
-    requestAnimationFrame(() => reviewDialog.current?.showModal());
-  }
-
-  function closeReview() {
-    reviewDialog.current?.close();
-    setReviewing(false);
+    save('finish');
   }
 
   async function send(next: Attempt) {
@@ -338,7 +309,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
     try {
       const saved = await api.quickCreateProduct(next.input, next.key);
       await uploadPhotos(saved.product.id);
-      closeReview();
       setResult(saved);
       setPhase('done');
       setAttempt(undefined);
@@ -348,7 +318,6 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
     } catch (cause) {
       const unknown = !(cause instanceof ApiError) || cause.status === 0 || cause.status === 408 ||
         (cause.status >= 500 && cause.code !== 'quick_product_invalid') || cause.code === 'idempotency_in_progress';
-      closeReview();
       if (unknown) {
         setPhase('uncertain');
         setError('No pudimos confirmar si el producto se guardó.');
@@ -376,7 +345,8 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
 
   function save(then: Attempt['then']) {
     const input = buildInput();
-    if (!input) { closeReview(); return; }
+    setError('');
+    if (!input) return;
     void send({ key: newKey(), input, rowKeys: rows.map(row => row.key), then });
   }
 
@@ -391,27 +361,17 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   const savingLabel = uploadingPhotos ? 'Subiendo las fotos…' : 'Guardando producto, variantes, precios y mercadería…';
 
   if (phase === 'done' && result) {
-    const internal = result.variants.filter(item => item.variant.internalBarcode && item.variant.barcodes[0] === item.variant.internalBarcode).length;
-    const store = stores.find(item => item.id === result.storeId);
     const resultLocation = locations.data?.items.find(item => item.id === result.locationId);
-    const pricedCount = result.variants.filter(item => item.price !== null).length;
+    const unpriced = result.variants.filter(item => item.price === null).length;
     return <section className="qa-create" aria-labelledby={uid + 'done'}>
       <nav className="qa-breadcrumb" aria-label="Ruta"><button type="button" className="qa-link" onClick={onCancel}>Productos</button> / {result.product.name}</nav>
       <div className="qa-card qa-result">
         <div className="qa-panelhead qa-success">
           <span aria-hidden="true">✓</span>
           <div><h2 id={uid + 'done'} tabIndex={-1} ref={heading}>Producto creado correctamente</h2>
-            <p>{result.product.name} · Todo se guardó en una sola operación.</p></div>
+            <p>{result.product.name}{result.variants.length > 1 ? ' · ' + result.variants.length + ' variantes' : ''} · {result.units} {result.units === 1 ? 'unidad' : 'unidades'}{result.units && resultLocation ? ' en ' + resultLocation.name : ''}</p></div>
         </div>
         <div className="qa-panelbody">
-          <dl className="qa-facts">
-            <div><dt>Variantes</dt><dd>{result.variants.length}</dd></div>
-            <div><dt>Stock registrado</dt><dd>{result.units} {result.units === 1 ? 'unidad' : 'unidades'}</dd></div>
-            <div><dt>Precios configurados</dt><dd>{pricedCount} de {result.variants.length}</dd></div>
-            <div><dt>Códigos asignados</dt><dd>{result.variants.length}{internal ? ' · ' + internal + ' internos Code 128' : ''}</dd></div>
-            {photoUpload && <div><dt>Fotos</dt><dd>{photoUpload.done}{photoUpload.failed ? ' · ' + photoUpload.failed + ' sin subir' : ''}</dd></div>}
-            <div><dt>Sucursal</dt><dd>{store?.name ?? 'Sucursal'}{resultLocation ? ' · ' + resultLocation.name : ''}</dd></div>
-          </dl>
           <div className="qa-table-wrap">
             <table className="qa-result-table">
               <thead><tr><th scope="col">Variante</th><th scope="col">SKU</th><th scope="col">Código de barras</th><th scope="col">Precio</th><th scope="col">Cantidad</th></tr></thead>
@@ -425,7 +385,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
             </table>
           </div>
           {photoUpload?.failed ? <div className="qa-note warn" role="status">{photoUpload.failed === 1 ? 'Una foto no se pudo subir.' : photoUpload.failed + ' fotos no se pudieron subir.'} El producto quedó guardado: agregalas desde «Ver ficha del producto».</div> : null}
-          <div className="qa-note">La impresión de etiquetas es opcional y no modifica el stock. Los códigos quedan fijos: podés reimprimirlos cuando quieras desde la ficha, en Etiquetas.</div>
+          {unpriced > 0 && <div className="qa-note warn">{unpriced === 1 ? 'Una variante quedó' : unpriced + ' variantes quedaron'} sin precio: cargalo desde «Ver ficha del producto» para poder venderlas.</div>}
           {forPurchase && <div className="qa-note"><p>El pedido de compra en curso está esperando este producto. Al volver, sus variantes se agregan como renglones del pedido.</p></div>}
           <div className="qa-actions">
             {forPurchase && <button type="button" className="qa-btn primary" onClick={() => {
@@ -436,7 +396,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
             <button type="button" className={'qa-btn' + (forPurchase ? '' : ' primary')} onClick={event => { labelOrigin.current = event.currentTarget; setLabelsOpen(true); }}>🖨 Preparar etiquetas</button>
             <button type="button" className="qa-btn" onClick={() => onOpenProduct(result.product.id)}>Ver ficha del producto</button>
             <button type="button" className="qa-btn" onClick={restart}>＋ Crear otro producto</button>
-            <button type="button" className="qa-btn" onClick={onCancel}>Terminar</button>
+            <button type="button" className="qa-btn" onClick={onCancel}>Volver a Productos</button>
           </div>
         </div>
       </div>
@@ -451,14 +411,12 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
   }
 
   const rowIssue = (key: string) => problems[key];
-  const selectionLabel = selected.length ? 'a ' + selected.length + (selected.length === 1 ? ' seleccionada' : ' seleccionadas') : 'a todas';
   const priceHelp = generalPrice && parsePrice(generalPrice) ? currency + ' ' + formatAmount(parsePrice(generalPrice)!) : '';
 
   return <section className="qa-create" aria-labelledby={uid + 'title'}>
-    <nav className="qa-breadcrumb" aria-label="Ruta"><button type="button" className="qa-link" disabled={locked} onClick={onCancel}>Productos</button> / Nuevo producto</nav>
     <header className="qa-head">
       <div><h2 id={uid + 'title'} tabIndex={-1} ref={heading}>Crear producto</h2>
-        <p>Carga rápida · {branch?.name ?? 'Elegí una sucursal'}</p></div>
+        <p>{branch ? 'Sucursal ' + branch.name : 'Elegí una sucursal en el encabezado'}</p></div>
     </header>
     {forPurchase && <div className="qa-note" role="status">
       <p>Estás creando un producto para el pedido de compra en curso. Podés dejar las cantidades vacías: el stock ingresa cuando recibas la mercadería.</p>
@@ -533,7 +491,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
             {attributes.map(attribute => {
               const values = [...attribute.suggestions, ...attribute.selected.filter(value => !attribute.suggestions.some(item => sameText(item, value)))];
               return <fieldset key={attribute.id} className="qa-attribute">
-                <legend><b>{attribute.name}</b><small>{roleLabel[attribute.role]} · {attribute.selected.length} {attribute.selected.length === 1 ? 'valor' : 'valores'}</small></legend>
+                <legend><b>{attribute.name}</b><small>{attribute.selected.length} {attribute.selected.length === 1 ? 'elegido' : 'elegidos'}</small></legend>
                 <div className="qa-attribute-tools">
                   <button type="button" className="qa-link" onClick={() => updateAttribute(attribute.id, item => ({ ...item, selected: [...values] }))}>Todos</button>
                   <button type="button" className="qa-link" onClick={() => updateAttribute(attribute.id, item => ({ ...item, selected: [] }))}>Ninguno</button>
@@ -560,7 +518,8 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
             <p className={'qa-count' + (tooMany ? ' danger' : total > QUICK_CONFIRM_THRESHOLD ? ' warn' : '')} role="status" aria-invalid={Boolean(fieldErrors.attributes)}>
               {missingValues || !attributes.length ? 'Marcá al menos un valor en cada atributo para generar las combinaciones.'
                 : tooMany ? 'Seleccionaste ' + total + ' combinaciones. Cada alta admite hasta ' + QUICK_VARIANT_LIMIT + ' variantes porque se guarda todo en una sola operación. Reducí la selección o agregá el resto después desde la ficha.'
-                : 'Se crearán ' + rows.length + (rows.length === 1 ? ' variante' : ' variantes') + (removed.length ? ' (' + removed.length + ' quitadas)' : '') + '.'}
+                : 'Se crearán ' + rows.length + (rows.length === 1 ? ' variante' : ' variantes') + '.'}
+              {!tooMany && removed.length > 0 && <> <button type="button" className="qa-link" onClick={() => setRemoved([])}>Restaurar {removed.length} {removed.length === 1 ? 'quitada' : 'quitadas'}</button></>}
             </p>
             {!tooMany && rows.length > QUICK_CONFIRM_THRESHOLD && <label className="qa-check">
               <input type="checkbox" checked={confirmLarge} onChange={event => setConfirmLarge(event.target.checked)} />
@@ -571,7 +530,7 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
 
         <div className="qa-card">
           <div className="qa-panelhead"><h3>{mode === 'simple' ? 'Precio, cantidad y código' : 'Precios, cantidades y códigos'}</h3>
-            <p>{canPrice ? 'Lista ' + priceList!.name + ' · ' : ''}{branch?.name ?? 'Sin sucursal'}{location ? ' · ' + location.name : ''}</p></div>
+            {canPrice && <p>Lista de precios {priceList!.name}</p>}</div>
           <div className="qa-panelbody">
             {pricing.status === 'ready' && !priceList && <p className="qa-note warn">La sucursal no tiene una lista de precios asignada. Podés crear el producto sin precios y asignar la lista en Precios.</p>}
             {pricing.status === 'denied' && <p className="qa-note warn">Tu usuario no puede configurar precios. El producto se creará sin precio.</p>}
@@ -581,11 +540,18 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
             {locations.status === 'ready' && locations.data?.canAdjust && !locations.data.items.length && <p className="qa-note warn">La sucursal no tiene ubicaciones de stock. Creá una en Inventario para cargar cantidades.</p>}
             {(locations.status === 'error' || locations.status === 'denied') && <p className="qa-note warn">No pudimos consultar las ubicaciones de stock. Podés crear el producto sin cantidades.</p>}
             <div className="qa-formgrid">
-              {canPrice && <label>{mode === 'simple' ? 'Precio de venta' : 'Precio general'}
+              {canPrice && <label>{mode === 'simple' ? 'Precio de venta' : 'Precio para todas'}
                 <span className="qa-money"><span aria-hidden="true">$</span><input inputMode="decimal" value={generalPrice} placeholder="Sin precio"
                   aria-invalid={parsePrice(generalPrice) === undefined}
                   onChange={event => setGeneralPrice(event.target.value)} /></span>
-                <small className="qa-hint">{parsePrice(generalPrice) === undefined ? 'Ingresá un importe válido, por ej. 24.500 o 24.500,50.' : priceHelp ? 'Se guardará ' + priceHelp + (mode === 'variants' ? ' en las variantes sin precio propio.' : '.') : 'Vacío = sin precio. Podés cargar 0 si corresponde.'}</small>
+                <small className={parsePrice(generalPrice) === undefined ? 'qa-field-error' : 'qa-hint'}>{parsePrice(generalPrice) === undefined ? 'Ingresá un importe válido, por ej. 24.500 o 24.500,50.'
+                  : mode === 'variants' ? 'Si una variante cuesta distinto, cambiala en la tabla.' : priceHelp ? 'Se guardará ' + priceHelp + '.' : ''}</small>
+              </label>}
+              {mode === 'variants' && canStock && <label>Cantidad para todas
+                <input inputMode="numeric" placeholder="0" value={generalQuantity} aria-invalid={parseQuantity(generalQuantity) === undefined}
+                  onChange={event => setGeneralQuantity(event.target.value)} />
+                <small className={parseQuantity(generalQuantity) === undefined ? 'qa-field-error' : 'qa-hint'}>{parseQuantity(generalQuantity) === undefined
+                  ? 'Ingresá una cantidad entera.' : 'Unidades de cada variante. También se cambia en la tabla.'}</small>
               </label>}
               {canStock && locations.data!.items.length > 1 && <label>Ubicación de ingreso
                 <select value={locationId} onChange={event => setLocationId(event.target.value)}>
@@ -595,20 +561,8 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
                 advanced={advanced} onChange={change => updateDraft(SIMPLE, change)} onCheck={code => checkCode(code)} />}
             </div>
             {mode === 'variants' && rows.length > 0 && <>
-              <div className="qa-bulk" role="group" aria-label="Aplicar en bloque">
-                {canPrice && <button type="button" className="qa-btn" disabled={parsePrice(generalPrice) === undefined} onClick={applyPrice}>Usar precio general {selected.length ? 'en ' + selectionLabel.slice(2) : 'en todas'}</button>}
-                {canStock && <span className="qa-inline">
-                  <input aria-label="Cantidad para aplicar" inputMode="numeric" placeholder="Cant." value={generalQuantity} className="qa-qty"
-                    onChange={event => setGeneralQuantity(event.target.value)} />
-                  <button type="button" className="qa-btn" disabled={parseQuantity(generalQuantity) === undefined || generalQuantity === ''} onClick={applyQuantity}>Aplicar cantidad {selectionLabel}</button>
-                </span>}
-                {selected.length > 0 && <button type="button" className="qa-btn" onClick={() => { setRemoved(current => [...current, ...selected]); setSelected([]); }}>Quitar {selected.length} {selected.length === 1 ? 'combinación' : 'combinaciones'}</button>}
-                {removed.length > 0 && <button type="button" className="qa-link" onClick={() => setRemoved([])}>Restaurar quitadas ({removed.length})</button>}
-              </div>
               <div className={'qa-matrix' + (advanced ? ' with-sku' : '')} role="table" aria-label="Variantes a crear">
                 <div className="qa-matrix-head" role="row">
-                  <span role="columnheader"><input type="checkbox" aria-label="Seleccionar todas" checked={selected.length === rows.length}
-                    onChange={event => setSelected(event.target.checked ? rows.map(row => row.key) : [])} /></span>
                   <span role="columnheader">Variante</span>
                   <span role="columnheader">Cantidad</span>
                   <span role="columnheader">Precio</span>
@@ -621,11 +575,10 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
                   const issue = rowIssue(row.key);
                   return <Fragment key={row.key}>
                     <div className={'qa-matrix-row' + (issue ? ' invalid' : '')} role="row">
-                      <span role="cell" className="qa-select"><input type="checkbox" aria-label={'Seleccionar ' + row.label} checked={selected.includes(row.key)}
-                        onChange={event => setSelected(current => event.target.checked ? [...current, row.key] : current.filter(key => key !== row.key))} /></span>
                       <span role="cell" className="qa-variant"><b>{row.label}</b>{issue && <small className="qa-field-error">{issue.join(' ')}</small>}</span>
-                      <span role="cell" data-label="Cantidad">{canStock ? <input inputMode="numeric" className="qa-qty" aria-label={'Cantidad de ' + row.label} placeholder="0"
-                        value={d.quantity} aria-invalid={item.quantity === undefined} onChange={event => updateDraft(row.key, { quantity: event.target.value })} /> : <span className="qa-muted">—</span>}</span>
+                      <span role="cell" data-label="Cantidad">{canStock ? <input inputMode="numeric" aria-label={'Cantidad de ' + row.label} placeholder="0"
+                        value={item.quantityText} aria-invalid={item.quantity === undefined} className={'qa-qty' + (d.quantityCustom ? ' custom' : '')}
+                        onChange={event => updateDraft(row.key, { quantity: event.target.value, quantityCustom: event.target.value !== '' })} /> : <span className="qa-muted">—</span>}</span>
                       <span role="cell" data-label="Precio">{canPrice ? <span className="qa-price">
                         <input inputMode="decimal" aria-label={'Precio de ' + row.label} placeholder="Sin precio" value={item.priceText}
                           aria-invalid={item.price === undefined} className={d.priceCustom ? 'custom' : ''}
@@ -644,15 +597,14 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
                           onChange={code => updateDraft(row.key, { code })} onCheck={code => checkCode(code)} onNext={() => focusNextScanner(row.key)} />}
                       </span>
                       <span role="cell" className="qa-remove"><button type="button" className="qa-icon" aria-label={'Quitar ' + row.label}
-                        onClick={() => { setRemoved(current => [...current, row.key]); setSelected(current => current.filter(key => key !== row.key)); }}>✕</button></span>
+                        onClick={() => setRemoved(current => [...current, row.key])}>✕</button></span>
                     </div>
                   </Fragment>;
                 })}
               </div>
             </>}
             <label className="qa-check"><input type="checkbox" checked={advanced} onChange={event => setAdvanced(event.target.checked)} />
-              Escribir SKU manualmente (opcional; si queda vacío se asigna uno automático)</label>
-            <p className="qa-hint">El SKU se numera automáticamente y no depende del nombre ni de los atributos. El código interno usa Code 128 y no es un EAN ni un GTIN oficial.</p>
+              Cargar SKU propio <small className="qa-optional">(si no, se numera solo)</small></label>
             {fieldErrors.stock && <p className="qa-field-error" aria-invalid="true" tabIndex={-1}>{fieldErrors.stock}</p>}
           </div>
         </div>
@@ -660,44 +612,25 @@ export function QuickProductCreate({ branch, stores, classifications, classifica
 
       <aside className="qa-side" aria-label="Resumen del alta">
         <div className="qa-card qa-sidebox">
-          <h3>Resumen del alta</h3>
+          <h3>Resumen</h3>
           {[
-            ['Datos del producto', Boolean(name.trim()), name.trim() || 'Falta el nombre'],
-            ['Variantes', mode === 'simple' || rows.length > 0, mode === 'simple' ? 'Producto simple' : rows.length + (rows.length === 1 ? ' combinación' : ' combinaciones')],
-            ['Precios', canPrice && priced === rows.length && rows.length > 0, !canPrice ? 'Sin precio' : priced + ' de ' + rows.length + ' con precio'],
-            ['Mercadería', units > 0, units + (units === 1 ? ' unidad' : ' unidades') + (location ? ' · ' + location.name : '')],
-            ['Identificadores', true, 'SKU automático · ' + (rows.length - existingCodes) + ' internos' + (existingCodes ? ' · ' + existingCodes + ' existentes' : '')],
+            ['Nombre', Boolean(name.trim()), name.trim() || 'Falta el nombre'],
+            ['Variantes', mode === 'simple' || rows.length > 0, mode === 'simple' ? 'Producto simple' : rows.length + (rows.length === 1 ? ' variante' : ' variantes')],
+            ['Precio', canPrice && priced === rows.length && rows.length > 0, !canPrice ? 'Sin lista de precios' : priced + ' de ' + rows.length + ' con precio'],
+            ['Stock inicial', units > 0, units + (units === 1 ? ' unidad' : ' unidades') + (location && units ? ' · ' + location.name : '')],
           ].map(([title, done, detail]) => <div className="qa-checkrow" key={String(title)}>
             <span aria-hidden="true" className={done ? 'done' : ''}>{done ? '✓' : '○'}</span>
             <div><b>{title}</b><small>{detail}</small></div>
           </div>)}
-          <button type="submit" className="qa-btn primary wide" disabled={locked || !branch}>{phase === 'saving' ? 'Guardando…' : 'Revisar y guardar'}</button>
-          <button type="button" className="qa-btn wide" disabled={locked} onClick={onCancel}>Cancelar</button>
-          <p className="qa-note">Todo se guarda en una sola operación: si algo falla, no queda nada a medias.</p>
+          {canPrice && rows.length > 0 && priced < rows.length && <p className="qa-note warn">{rows.length - priced === 1 ? 'Una variante queda' : rows.length - priced + ' variantes quedan'} sin precio y no se {rows.length - priced === 1 ? 'podrá' : 'podrán'} vender hasta cargarlo.</p>}
+          {phase === 'saving' && <p role="status" className="qa-saving"><span className="qa-spinner" aria-hidden="true" />{savingLabel}</p>}
+          <button type="button" className="qa-btn primary wide" disabled={locked || !branch} onClick={() => save('labels')}>Guardar e imprimir etiquetas</button>
+          <button type="submit" className="qa-btn wide" disabled={locked || !branch}>{phase === 'saving' ? 'Guardando…' : 'Guardar'}</button>
+          <button type="button" className="qa-link wide" disabled={locked} onClick={onCancel}>Cancelar</button>
         </div>
       </aside>
     </form>
 
-    {reviewing && <dialog ref={reviewDialog} className="qa-dialog" aria-labelledby={uid + 'review'} onCancel={event => { event.preventDefault(); if (!running.current) closeReview(); }}>
-      <header><h2 id={uid + 'review'}>Revisá antes de guardar</h2><button type="button" className="qa-icon" aria-label="Cerrar" disabled={phase === 'saving'} onClick={closeReview}>✕</button></header>
-      <div className="qa-dialog-body">
-        <p><b>{name.trim()}</b></p>
-        <ul className="qa-review-list">
-          <li><span>Variantes</span><b>{mode === 'simple' ? '1 (producto simple)' : rows.length}</b></li>
-          <li><span>Mercadería</span><b>{units} {units === 1 ? 'unidad' : 'unidades'}{location && units ? ' en ' + (branch?.name ?? '') + ' · ' + location.name : ''}</b></li>
-          <li><span>Precios</span><b>{canPrice ? priced + ' de ' + rows.length + ' · Lista ' + priceList!.name : 'Sin precio'}</b></li>
-          <li><span>Códigos de barras</span><b>{rows.length - existingCodes} internos{existingCodes ? ' · ' + existingCodes + ' existentes' : ''}</b></li>
-          <li><span>SKU</span><b>{advanced && rowState.some(item => item.draft.sku.trim()) ? 'Automáticos y manuales' : 'Automáticos'}</b></li>
-        </ul>
-        {canPrice && priced < rows.length && <p className="qa-note warn">{rows.length - priced} {rows.length - priced === 1 ? 'variante queda' : 'variantes quedan'} sin precio y no se podrán vender hasta configurarlo.</p>}
-        {phase === 'saving' && <p role="status" className="qa-saving"><span className="qa-spinner" aria-hidden="true" />{savingLabel}</p>}
-      </div>
-      <footer>
-        <button type="button" className="qa-btn" disabled={phase === 'saving'} onClick={closeReview}>Volver a editar</button>
-        <button type="button" className="qa-btn" disabled={phase === 'saving'} onClick={() => save('finish')}>Guardar y terminar</button>
-        <button type="button" className="qa-btn primary" disabled={phase === 'saving'} onClick={() => save('labels')}>Guardar y preparar etiquetas</button>
-      </footer>
-    </dialog>}
   </section>;
 }
 
