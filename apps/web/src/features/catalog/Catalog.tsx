@@ -151,7 +151,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
   });
   useLayoutEffect(() => { setQuickProduct((current) => current?.open ? current : undefined); }, [scope, navigation, stockRevision]);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [tool, setTool] = useState<'csv' | 'categories' | 'brands' | 'attributes' | 'identifiers'>('csv');
+  const [tool, setTool] = useState<'csv' | 'categories' | 'brands' | 'attributes' | 'identifiers'>('categories');
   const toolsId = useId();
   const toolsButton = useRef<HTMLButtonElement>(null);
   const filterForm = useRef<HTMLFormElement | null>(null);
@@ -698,6 +698,11 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
   function updateClassification(kind: ClassificationKind, term: Term) {
     (kind === 'categories' ? categories : brands).update(term);
   }
+  async function createClassification(kind: ClassificationKind, name: string) {
+    const term = await api.saveClassification(kind, name);
+    if (mounted.current) updateClassification(kind, term);
+    return term;
+  }
 
   function leaveEditor(next: Form | null) {
     setUncertain(false);
@@ -772,7 +777,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
         <div className="products-toolbar" ref={listToolbar} tabIndex={-1} role="group" aria-label="Acciones del catálogo">
           {canManage && <div className="catalog-toolbar-actions">
             <button ref={toolsButton} type="button" className="button-secondary" aria-expanded={toolsOpen}
-              aria-controls={toolsId} onClick={() => setToolsOpen(!toolsOpen)}>Herramientas</button>
+              aria-controls={toolsId} onClick={() => setToolsOpen(!toolsOpen)}>Categorías, marcas y más</button>
             <button type="button" disabled={busy} onClick={(event) => {
               listOrigin.current = event.currentTarget;
               setWorkspaceTab('general');
@@ -789,12 +794,12 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
             setToolsOpen(false);
             toolsButton.current?.focus();
           }}>
-          <div className="catalog-tool-sections" role="group" aria-label="Secciones de Herramientas">
-            <button type="button" className="button-secondary" aria-pressed={tool === 'csv'} onClick={() => setTool('csv')}>CSV</button>
+          <div className="catalog-tool-sections" role="group" aria-label="Secciones de categorías, marcas y más">
             <button type="button" className="button-secondary" disabled={!categories.items || Boolean(categories.error)} aria-pressed={tool === 'categories'} onClick={() => setTool('categories')}>Categorías</button>
             <button type="button" className="button-secondary" disabled={!brands.items || Boolean(brands.error)} aria-pressed={tool === 'brands'} onClick={() => setTool('brands')}>Marcas</button>
             <button type="button" className="button-secondary" aria-pressed={tool === 'attributes'} onClick={() => setTool('attributes')}>Talles y colores</button>
             <button type="button" className="button-secondary" aria-pressed={tool === 'identifiers'} onClick={() => setTool('identifiers')}>Numeración</button>
+            <button type="button" className="button-secondary" aria-pressed={tool === 'csv'} onClick={() => setTool('csv')}>Importar CSV</button>
           </div>
           <div hidden={tool !== 'csv'}>
           <CatalogCSV onImported={async () => {
@@ -884,6 +889,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       </div>
       {form === 'quick' && canManage && <QuickProductCreate branch={authorizedBranch} stores={authorizedStores}
         classifications={filterOptions(classifications, '', '')} classificationStates={classificationStates} onRetryClassification={retryClassification}
+        onCreateClassification={createClassification}
         masters={attributes.data} protect={protectMatrix} onCancel={backToList}
         onOpenProduct={id => { listOrigin.current = null; openProduct(id); }}
         onCreated={() => { reloadList(); onInventoryChanged(); }} />}
@@ -915,7 +921,8 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
           <fieldset className="catalog-editor-fields"  disabled={!canManage || busy || uncertain}>
           <label>Nombre<input name="name" required {...fieldAttributes("name")} defaultValue={editing?.name} />{fieldError("name")}</label>
           <label>Descripción<textarea name="description" {...fieldAttributes("description")} defaultValue={editing?.description} />{fieldError("description")}</label>
-          <ClassificationFields values={filterOptions(classifications, editing?.categoryId ?? '', editing?.brandId ?? '')} current={editing} states={classificationStates} onRetry={retryClassification} />
+          <ClassificationFields values={filterOptions(classifications, editing?.categoryId ?? '', editing?.brandId ?? '')} current={editing} states={classificationStates} onRetry={retryClassification}
+            onCreate={canManage ? createClassification : undefined} />
           {editing && <label>Estado<select name="status" defaultValue={editing.status}>
             <option value="active">Activo</option>
             <option value="inactive">Inactivo</option>

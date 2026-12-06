@@ -39,7 +39,7 @@ export async function createAttribute(kind: 'sizes' | 'colors', name: string, kn
   const lower = (value: string) => value.trim().toLocaleLowerCase('es-AR');
   const same = known.find(item => lower(item.name) === lower(clean)) ?? known.find(item => folded(item.name) === folded(clean));
   if (same && same.status === 'active') return same;
-  if (same) throw new Error('«' + same.name + '» existe pero está inactivo. Activalo en Herramientas › Talles y colores.');
+  if (same) throw new Error('«' + same.name + '» existe pero está inactivo. Activalo en Productos › Categorías, marcas y más › Talles y colores.');
   const position = known.reduce((max, item) => Math.max(max, item.position), 0) + 1;
   return api.saveAttribute(kind, { name: clean, code: null, hex: null, groupId: null, position, status: 'active' });
 }

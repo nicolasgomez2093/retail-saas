@@ -3,7 +3,7 @@ import {
   api, ApiError, type CatalogAttribute, type Classifications, type ClassificationKind, type PriceConfiguration, type QuickProductInput,
   type QuickProductResult, type StockLocation, type Store, type VariantBatchIssue,
 } from '../../shared/api/client';
-import { ClassificationFields, type ClassificationReadStates } from './Classifications';
+import { ClassificationFields, type ClassificationReadStates, type CreateClassification } from './Classifications';
 import { LabelDialog } from './LabelDialog';
 import { maxPhotos, PhotoPickers, preparePhoto } from './ProductPhotos';
 import {
@@ -40,9 +40,9 @@ function readError(cause: unknown) {
   return cause instanceof ApiError && (cause.status === 401 || cause.status === 403) ? 'denied' as const : 'error' as const;
 }
 
-export function QuickProductCreate({ branch, classifications, classificationStates, onRetryClassification, masters, protect, onCancel, onOpenProduct, onCreated }: {
+export function QuickProductCreate({ branch, classifications, classificationStates, onRetryClassification, onCreateClassification, masters, protect, onCancel, onOpenProduct, onCreated }: {
   branch?: Store; stores: Store[]; classifications: Classifications; classificationStates?: ClassificationReadStates;
-  onRetryClassification?: (kind: ClassificationKind, button: HTMLButtonElement) => void; masters?: Masters;
+  onRetryClassification?: (kind: ClassificationKind, button: HTMLButtonElement) => void; onCreateClassification?: CreateClassification; masters?: Masters;
   protect: RefObject<(() => boolean) | null>; onCancel: () => void; onOpenProduct: (id: string) => void; onCreated: () => void;
 }) {
   const uid = useId();
@@ -459,7 +459,7 @@ export function QuickProductCreate({ branch, classifications, classificationStat
               <summary>Más detalles <small>Descripción, categoría y marca (opcionales)</small></summary>
               <div className="qa-formgrid">
                 <label className="wide">Descripción<textarea name="description" maxLength={2000} rows={2} /></label>
-                <ClassificationFields values={classifications} states={classificationStates} onRetry={onRetryClassification} />
+                <ClassificationFields values={classifications} states={classificationStates} onRetry={onRetryClassification} onCreate={onCreateClassification} />
               </div>
               <p className="qa-hint">El costo se registra al recepcionar compras.</p>
             </details>

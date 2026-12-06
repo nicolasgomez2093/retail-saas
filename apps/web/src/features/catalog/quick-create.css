@@ -174,3 +174,28 @@
   .qa-attribute-tools{justify-content:flex-start;margin-top:4px}
   .qa-actions button.qa-btn{flex:1 1 100%}
 }
+
+/* Create a category or brand without leaving the product: a link under the field, then a short inline input. */
+.classification-field{display:grid;gap:6px;align-content:start;min-width:0}
+.app-shell button.classification-add{justify-self:start;width:auto;min-width:0;min-height:32px;padding:2px 0;border:0;background:none;box-shadow:none;color:var(--accent,#22664f);font-size:13px;font-weight:750;text-decoration:underline}
+.classification-new{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+.app-shell .classification-new input{min-height:40px}
+.app-shell .classification-new button{width:auto;min-width:0;min-height:40px;margin:0;padding:0 12px}
+.classification-new [role=alert]{grid-column:1/-1;margin:0;color:var(--danger,#b4232c);font-size:12.5px}
+@media (max-width:420px){.classification-new{grid-template-columns:1fr 1fr}.classification-new input{grid-column:1/-1}}
+
+/* Categories and brands panel: one field to add, the list as chips to rename. */
+.classification-editor{display:grid;gap:10px;max-width:760px}
+.classification-editor form{margin:0;max-width:none}
+.classification-editor label{display:grid;gap:6px;margin:0;font-weight:700;font-size:13px}
+.classification-editor-row{display:flex;gap:8px;flex-wrap:wrap;font-weight:500}
+.app-shell .classification-editor-row input{flex:1 1 220px;min-width:0;min-height:44px}
+.app-shell .classification-editor-row button{width:auto;min-height:44px;margin:0}
+.classification-editor-hint{margin:4px 0 0;color:var(--muted,#64756e);font-size:13px}
+.classification-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.app-shell .classification-chips button{display:inline-flex;align-items:center;gap:8px;width:auto;min-width:0;min-height:40px;padding:0 14px;border:1px solid var(--line,#d9e2dc);border-radius:999px;background:#fff;color:var(--ink,#20342d);font-weight:650;box-shadow:none}
+.app-shell .classification-chips button span{color:var(--muted,#64756e);font-size:12px}
+.app-shell .classification-chips button:hover:not(:disabled),.app-shell .classification-chips button[aria-pressed=true]{border-color:var(--accent,#22664f);background:#eef6f0;color:var(--accent,#22664f)}
+.classification-editor [role=status]{margin:0;color:var(--accent,#22664f);font-size:13px}
+.classification-editor [role=alert]{margin:0;color:var(--danger,#b4232c);font-size:13px}
+.app-shell .classification-chips li{margin:0;padding:0;border:0;min-height:0}
