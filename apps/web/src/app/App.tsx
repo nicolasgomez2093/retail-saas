@@ -322,7 +322,7 @@ export function App() {
                   </select>
                 </label>
                 {destination === 'inicio' ? <SalesShortcut branchId={branch?.id} primary label="＋ Nueva venta" />
-                  : destination !== 'vender' && destination !== 'productos' && <SalesShortcut branchId={branch?.id} />}
+                  : destination === 'caja' && <SalesShortcut branchId={branch?.id} />}
               </div>
             </header>
             <div className="workspace-body">

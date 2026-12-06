@@ -68,21 +68,6 @@
 .app-shell .existences .existences-variant:is(:hover,:focus-within) button.existences-cost-action{opacity:1;border-color:var(--p-line);background:#fff}
 .app-shell .existences button.existences-cost-action:hover{color:var(--p-green);border-color:#b1ceba;background:#f3f8f3;opacity:1}
 @media (hover:none){.app-shell .existences button.existences-cost-action{opacity:1;border-color:var(--p-line);background:#fff}}
-.app-shell .existences button.existences-cost-load{display:inline-grid;align-items:center;justify-items:end;min-height:30px;padding:0 11px;margin:0 -11px 0 0;width:auto;
-  border:1px dashed transparent;border-radius:8px;background:transparent;color:#8a5b17;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;
-  transition:background .15s,border-color .15s,color .15s,box-shadow .15s}
-.app-shell .existences button.existences-cost-load>span{grid-area:1/1;transition:opacity .15s}
-.existences .existences-cost-load-idle{display:inline-flex;align-items:center;gap:6px}
-.existences .existences-cost-load-idle::before{content:'';width:6px;height:6px;border-radius:50%;background:#d99a2b}
-.existences .existences-cost-load-go{opacity:0}
-.app-shell .existences .existences-variant:is(:hover,:focus-within) button.existences-cost-load{border-color:#e0b866;background:#fffaf0}
-.app-shell .existences .existences-variant:is(:hover,:focus-within) .existences-cost-load-idle{opacity:0}
-.app-shell .existences .existences-variant:is(:hover,:focus-within) .existences-cost-load-go{opacity:1}
-.app-shell .existences button.existences-cost-load:hover{background:#fff1d6;border-color:#c98f1f;border-style:solid;color:#6f4709;box-shadow:0 3px 10px #8a5b1714}
-@media (hover:none){
-  .app-shell .existences button.existences-cost-load{border-color:#e0b866;background:#fffaf0}
-  .existences .existences-cost-load-idle{opacity:0}.existences .existences-cost-load-go{opacity:1}
-}
 /* Product row action: same height and alignment as the product name, amber when some variant has no cost. */
 .app-shell .existences .existences-table .existences-group th>button.existences-group-cost{float:right;display:inline-flex;align-items:center;gap:7px;
   min-height:28px;padding:0 11px;margin:-4px 0;border:1px solid #c9dccf;border-radius:8px;background:#fff;color:var(--p-green);
@@ -146,6 +131,5 @@
   .existences .existences-table.with-costs thead th:nth-child(6){width:19%}
   .existences .existences-table.with-costs thead th:nth-child(7){width:13%}
   .existences .existences-table.with-costs thead th:nth-child(8){width:15%}
-  .app-shell .existences button.existences-cost-load{margin-right:0}
   .existences .existences-cost-cell{gap:6px}
 }

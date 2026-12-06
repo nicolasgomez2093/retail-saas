@@ -3,10 +3,9 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import {
   api, ApiError, type BarcodeMatch, type CatalogPage, type CatalogPreview, type ClassificationIDs, type ClassificationKind, type Classifications, type Product, type ProductDetail, type Store, type Term, type Variant, type VariantCreateData,
 } from '../../shared/api/client';
-import { VariantPrice, type PriceAccess } from '../pricing/VariantPrice';
+import { type PriceAccess } from '../pricing/VariantPrice';
 import { variantLabel } from './quickProduct';
 import './variants.css';
-import { BarcodeScanner, ScannedStock } from './BarcodeScanner';
 import { LabelDialog } from './LabelDialog';
 import { posPrice } from '../pos/priceDisplay';
 import { BulkBar, BulkLabels, BulkPrices, maxSelection, type Selection } from './CatalogBulk';
@@ -53,18 +52,6 @@ function classificationsFrom(form: FormData): ClassificationIDs {
 
 function errorMessage(cause: unknown) {
   return cause instanceof Error ? cause.message : 'No pudimos completar la operación.';
-}
-
-function VariantInfo({ variant }: { variant: Variant }) {
-  return (
-    <dl className="catalog-data">
-      <dt>SKU</dt><dd>{variant.sku}</dd>
-      {variant.size && <><dt>Talle</dt><dd>{variant.size}</dd></>}
-      {variant.options?.map(option => <Fragment key={option.name}><dt>{option.name}</dt><dd>{option.value}</dd></Fragment>)}
-      {variant.color && <><dt>Color</dt><dd>{variant.color}</dd></>}
-      {variant.barcodes.length > 0 && <><dt>Códigos de barras</dt><dd>{variant.barcodes.join(', ')}</dd></>}
-    </dl>
-  );
 }
 
 function PreviewPrice({ preview }: { preview?: CatalogPreview }) {
@@ -447,10 +434,21 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
     else reloadList();
   }
 
-  function search(event: FormEvent<HTMLFormElement>) {
+  async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (errors.length) return;
     const fields = new FormData(event.currentTarget);
+    const submit = event.currentTarget.querySelector('button');
+    // A scanned barcode opens its product straight away; anything else is a name or SKU search.
+    const code = String(fields.get('q') ?? '').trim();
+    if (/^\d{8,}$/.test(code)) {
+      const match = await api.barcode(code).catch(() => null);
+      if (match) {
+        listOrigin.current = submit;
+        openProduct(match.product.id, match.variant.id);
+        return;
+      }
+    }
     const classifications = classificationsFrom(fields);
     navigate({ q: String(fields.get('q') ?? ''), categoryId: classifications.categoryId ?? '',
       brandId: classifications.brandId ?? '', page: 1 });
@@ -824,29 +822,8 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
               scope={scope} protect={protectIdentifiers} />
           </div>
         </section>}
-        {active && listVisible && (access === 'manage' || access === 'read') &&
-          <BarcodeScanner key={catalogLookupKey} access={priceAccess}>{(match) => <>
-            <div className="catalog-scan-heading">
-              <h3>{match.product.name}</h3>
-              <span className="products-status active">Producto y variante activos</span>
-            </div>
-            <ClassificationSummary values={classifications} product={match.product} />
-            <VariantInfo variant={match.variant} />
-            <div className="actions">
-              <button type="button" className="button-secondary" disabled={busy} onClick={(event) => {
-                listOrigin.current = event.currentTarget;
-                openProduct(match.product.id);
-              }}>Abrir producto</button>
-              <button type="button" className="button-secondary" aria-haspopup="dialog" onClick={(event) => {
-                labelOrigin.current = event.currentTarget;
-                setBatchLabels(false); setLabel(match);
-              }}>Etiqueta de {match.variant.sku}</button>
-            </div>
-            <VariantPrice variantId={match.variant.id} store={branch} stores={authorizedStores} revision={priceRevision} access={priceAccess} />
-            {authorizedBranch && <ScannedStock store={authorizedBranch} variantId={match.variant.id} revision={stockRevision} access={priceAccess} />}
-          </>}</BarcodeScanner>}
-        <form key={hash} ref={attachFilters} onSubmit={search} className="catalog-search" aria-label="Buscar productos">
-          <label>Nombre o SKU<input name="q" type="search" defaultValue={query} /></label>
+        <form key={hash} ref={attachFilters} onSubmit={(event) => void search(event)} className="catalog-search" aria-label="Buscar productos">
+          <label>Buscar<input name="q" type="search" defaultValue={query} data-scanner="" placeholder="Nombre, SKU o código de barras" /></label>
           <ClassificationFields values={filterOptions(classifications, categoryId, brandId)} current={{ categoryId, brandId }} filtering states={classificationStates} onRetry={retryClassification} />
           <button name="catalogSubmit" disabled={busy || errors.length > 0}>Buscar productos</button>
         </form>
@@ -862,7 +839,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
                   aria-label="Seleccionar los productos de esta página"
                   checked={page.items.length > 0 && page.items.every((product) => selection.has(product.id))}
                   onChange={(event) => { for (const product of page.items) toggleSelected(product.id, product.name, event.target.checked); }} /></label>
-                Producto</div></th><th role="columnheader" scope="col">Categoría y marca</th><th role="columnheader" scope="col">{branch ? 'Precio · ' + branch.name : 'Precio'}</th><th role="columnheader" scope="col">Stock vendible</th><th role="columnheader" scope="col">Estado</th><th role="columnheader" scope="col">Consulta</th></tr></thead>
+                Producto</div></th><th role="columnheader" scope="col">Categoría y marca</th><th role="columnheader" scope="col">{branch ? 'Precio · ' + branch.name : 'Precio'}</th><th role="columnheader" scope="col">Stock vendible</th><th role="columnheader" scope="col"><span className="pos-sr-only">Variantes</span></th></tr></thead>
               <tbody role="rowgroup">{page.items.map((product) => {
                 const category = classificationName(classifications.categories, product.categoryId);
                 const brand = classificationName(classifications.brands, product.brandId);
@@ -875,11 +852,10 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
                     <button type="button" className="catalog-link" title={product.name} disabled={busy} onClick={(event) => {
                     listOrigin.current = event.currentTarget;
                     openProduct(product.id);
-                  }}><span>{product.name}</span></button></div></th>
+                  }}><span>{product.name}</span></button>{product.status !== 'active' && <span className="products-status inactive">Inactivo</span>}</div></th>
                   <td role="cell" data-label="Clasificación">{[category, brand].filter(Boolean).join(' · ') || (terms ? 'Sin clasificación' : 'Clasificación no disponible')}</td>
                   <td role="cell" data-label="Precio" data-store={branch?.name}><PreviewPrice preview={preview} /></td>
                   <td role="cell" data-label="Stock vendible">{preview?.stockReadable ? preview.available ?? 'Sin saldo' : '—'}</td>
-                  <td role="cell" data-label="Estado del producto"><span className={'products-status ' + product.status}>{product.status === 'active' ? 'Producto activo' : 'Producto inactivo'}</span></td>
                   <td role="cell" className="product-quick-action"><button type="button" className="button-secondary"
                     aria-expanded={quickProduct?.id === product.id && quickProduct.open}
                     aria-controls={quickProduct?.id === product.id ? 'catalog-variants-' + product.id : undefined}
@@ -887,7 +863,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
                     {quickProduct?.id === product.id && quickProduct.open ? 'Contraer variantes' : 'Ver variantes'}<span className="pos-sr-only"> de {product.name}</span>
                   </button></td>
                 </tr>{quickProduct?.id === product.id && <tr id={'catalog-variants-' + product.id} hidden={!quickProduct.open} className="product-quick-row" role="row">
-                  <td colSpan={6} role="cell">{active && <ProductQuickView key={product.id + ':' + catalogLookupKey + ':' + stockRevision} productId={product.id}
+                  <td colSpan={5} role="cell">{active && <ProductQuickView key={product.id + ':' + catalogLookupKey + ':' + stockRevision} productId={product.id}
                     store={authorizedBranch} stores={authorizedStores} revision={priceRevision} access={priceAccess} />}</td>
                 </tr>}</Fragment>;
               })}</tbody>

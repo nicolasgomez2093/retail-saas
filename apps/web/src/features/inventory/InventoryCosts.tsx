@@ -66,8 +66,12 @@ export function CostCell({ row, currency, canSet, onSet }: {
   </span>;
   if (!stock) return <span className="existences-muted">—</span>;
   if (!canSet) return <span className="existences-cost-missing">Sin costo</span>;
-  return <button type="button" className="existences-cost-load" onClick={(event) => onSet(event.currentTarget)}
-    aria-label={'Cargar costo de ' + row.sku}><span className="existences-cost-load-idle">Sin costo</span><span className="existences-cost-load-go">＋ Cargar costo</span></button>;
+  // Same look as a row with cost: the product's «Cargar costo» loads every variant at once.
+  return <span className="existences-cost-cell">
+    <button type="button" className="existences-cost-action" onClick={(event) => onSet(event.currentTarget)}
+      aria-label={'Cargar costo de ' + row.sku} title="Cargar costo"><PencilIcon /></button>
+    <span className="existences-cost-missing">Sin costo</span>
+  </span>;
 }
 
 /**

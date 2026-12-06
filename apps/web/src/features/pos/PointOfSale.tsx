@@ -584,14 +584,14 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                 <select name="posSession" aria-invalid={Boolean(sessionErrorId)} aria-describedby={sessionErrorId} value={activeSession?.openSessionId ?? ''} disabled={locked || !setupReady || !sessions.length}
                   onChange={(event) => setSessionId(event.target.value)}>
                   {!activeSession && <option value="">{setup.cash.status === 'ready' ? 'Sin cajas abiertas' : 'Caja no verificada'}</option>}
-                  {sessions.map((item) => <option key={item.id} value={item.openSessionId ?? ''}>{item.name} ({item.code})</option>)}
+                  {sessions.map((item) => <option key={item.id} value={item.openSessionId ?? ''}>{item.name}</option>)}
                 </select>
               </label>
               <label>Salida de stock
                 <select name="posLocation" aria-invalid={Boolean(locationErrorId)} aria-describedby={locationErrorId} value={activeLocation?.id ?? ''} disabled={locked || !setupReady || !locations.length || Boolean(reservation)}
                   onChange={(event) => setLocationId(event.target.value)}>
                   {!activeLocation && <option value="">{setup.locations.status === 'ready' ? 'Sin ubicaciones vendibles' : 'Ubicaciones no verificadas'}</option>}
-                  {locations.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
+                  {locations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select>
               </label>
   

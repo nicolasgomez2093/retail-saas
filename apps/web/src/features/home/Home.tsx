@@ -61,7 +61,6 @@ const loadToday = (store: string) => loadSalesWindow(store, 1);
 const loadCash = (store: string) => api.cashRegisters(store);
 const loadCredit = (store: string) => api.receivables(store, { status: 'pending', query: '' }, 0);
 const loadPurchases = (store: string) => api.purchaseOrders(store, 0, { status: 'pending', query: '', fromDate: '', toDate: '' });
-const loadCreateAccess = (store: string) => api.products('', 0, undefined, store);
 const loadRecent = (store: string) => api.saleHistory(store, '', 0, 5);
 
 async function loadStock(store: string) {
@@ -82,14 +81,13 @@ async function loadStock(store: string) {
   };
 }
 
-function Dashboard({ branch, onCreate, cart }: { branch: Store; onCreate: () => void; cart?: { units: number; total: string } }) {
+function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; total: string } }) {
   const sales = useRead(branch.id, loadToday);
   const cash = useRead(branch.id, loadCash);
   const fiados = useRead(branch.id, loadCredit);
   const stock = useRead(branch.id, loadStock);
   const purchases = useRead(branch.id, loadPurchases);
   const recent = useRead(branch.id, loadRecent);
-  const createAccess = useRead(branch.id, loadCreateAccess);
   const [recentTimezone, setRecentTimezone] = useState<string>();
   useEffect(() => {
     if (cash.state.status === 'loading') return;
@@ -104,43 +102,29 @@ function Dashboard({ branch, onCreate, cart }: { branch: Store; onCreate: () => 
     || purchases.state.status === 'ready' && purchases.state.data.summary.orderCount > 0;
   return <>
     <div className="home-metrics">
-      <Section name="Ventas registradas" read={sales} className="home-metric">
+      <Section name="Ventas de hoy" read={sales} className="home-metric">
         {({ report, today }) => {
           const rows = (report.dailyTotals ?? []).filter(entry => entry.date === today);
-          return rows.length ? rows.map(entry => <Metric key={entry.currency} value={amount(entry.netSales, entry.currency)} detail={entry.saleCount + ' operaciones de hoy'} />)
-            : <Metric value="0 ventas" detail="Sin operaciones registradas hoy" />;
+          return rows.length ? rows.map(entry => <Metric key={entry.currency} value={amount(entry.netSales, entry.currency)} detail={entry.saleCount + (entry.saleCount === 1 ? ' venta' : ' ventas')} />)
+            : <Metric value="0 ventas" detail="Todavía no hubo ventas hoy" />;
         }}
       </Section>
-      <Section name="Cobros registrados" read={sales} className="home-metric">
+      <Section name="Cobrado hoy" read={sales} className="home-metric">
         {({ report }) => {
           const totals = new Map<string, bigint>();
           for (const payment of report.paymentTotals ?? []) {
             if (payment.method === 'on_credit') continue;
             totals.set(payment.currency, (totals.get(payment.currency) ?? 0n) + minorUnits(payment.amount));
           }
-          return totals.size ? [...totals].map(([currency,total]) => <Metric key={currency} value={amount(decimalText(total),currency)} detail="Pagos de ventas de hoy · sin deuda pendiente" />)
-            : <Metric value="0 cobros" detail="Sin pagos de ventas registrados hoy" />;
+          return totals.size ? [...totals].map(([currency,total]) => <Metric key={currency} value={amount(decimalText(total),currency)} detail="Sin contar lo vendido fiado" />)
+            : <Metric value="$ 0" detail="Sin cobros hoy" />;
         }}
       </Section>
-      <Section name="Stock bajo o agotado" read={stock} className="home-metric">
-        {({ count, hasLocations }) => <Metric value={hasLocations ? String(count) : 'Sin ubicaciones'} detail="Según mínimos configurados" />}
-      </Section>
-      <section className="home-panel home-metric" aria-label="Preparación de productos">
-        <h2>Productos por preparar</h2><a className="home-catalog-review" href={routeHref('productos')}>Revisar catálogo</a>
-        <small>Consultá el estado por variante</small>
-      </section>
     </div>
     {cart && cart.units > 0 && <a className="commercial-resume-cart" href={routeHref('vender')}>
       <span className="home-resume-icon" aria-hidden="true">🛒</span><span><strong>Venta en curso · {cart.units} {cart.units === 1 ? 'unidad' : 'unidades'}</strong><small>Retomá el carrito donde lo dejaste</small></span>
       <strong>{cart.total}</strong><span>Continuar →</span>
     </a>}
-    <nav className="commercial-shortcuts" aria-label="Accesos rápidos de Inicio">
-      <strong>Accesos rápidos</strong><div className="home-shortcut-strip">
-      <SalesShortcut branchId={branch.id} label="Vender" icon="＋" />
-      {createAccess.state.status === 'ready' && createAccess.state.data.canManage && <button type="button" className="button-secondary" onClick={onCreate}><span aria-hidden="true">▦</span>Crear producto</button>}
-      <a href={routeHref('stock')}><span aria-hidden="true">▤</span>Inventario</a><a href={routeHref('compras')}><span aria-hidden="true">◈</span>Compras</a><a href={routeHref('caja')}><span aria-hidden="true">◴</span>Caja</a><a href={routeHref('reportes')}><span aria-hidden="true">▥</span>Reportes</a>
-      </div>
-    </nav>
     <div className="commercial-home-columns">
       <section className="home-panel home-recent-sales" aria-label="Últimas ventas" aria-busy={recent.state.status === 'loading'}>
         <header className="home-panel-heading"><h2>Últimas ventas</h2><a href={routeHref('ventas')}>Ver historial →</a></header>
@@ -180,10 +164,10 @@ function Dashboard({ branch, onCreate, cart }: { branch: Store; onCreate: () => 
   </>;
 }
 
-export function Home({ branch, loading, onCreate, cart }: { branch: Store | undefined; loading: boolean; onCreate: () => void; cart?: { units: number; total: string } }) {
+export function Home({ branch, loading, cart }: { branch: Store | undefined; loading: boolean; onCreate: () => void; cart?: { units: number; total: string } }) {
   return <section className="home-view" aria-label="Resumen operativo">
     {loading && <p role="status">Cargando sucursales…</p>}
     {!loading && !branch && <p>No tenés sucursales asignadas.</p>}
-    {branch && <Dashboard key={branch.id} branch={branch} onCreate={onCreate} cart={cart} />}
+    {branch && <Dashboard key={branch.id} branch={branch} cart={cart} />}
   </section>;
 }

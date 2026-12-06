@@ -363,7 +363,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
           <button type="button" className="pos-card-title" title={item.name} disabled={unavailable} onClick={(event) => openProduct(item.id, false, event.currentTarget)}>
             <strong>{item.name}</strong>
           </button>
-          <span className="pos-card-sku" title={metadata || undefined}>{metadata || 'Consultá talles y colores'}
+          <span className="pos-card-sku" title={metadata || undefined}>{metadata}
             <small className="pos-card-availability">{item.status !== 'active' ? 'Inactivo' : !preview?.stockReadable ? 'Disponibilidad no verificada'
               : preview.available === null ? 'Sin saldo registrado' : preview.available + ' u. vendibles'}</small>
           </span>

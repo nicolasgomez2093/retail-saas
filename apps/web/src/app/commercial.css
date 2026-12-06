@@ -40,12 +40,12 @@ main.commercial-shell{max-width:none;margin:0;padding:0;border:0;border-radius:0
 .commercial-shell .products-table table{width:100%;table-layout:fixed}
 .commercial-shell .products-table th,.commercial-shell .products-table td{padding:16px 14px;border-color:var(--line);overflow-wrap:anywhere}
 .commercial-shell .products-table thead th{background:#f8faf7;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
-.commercial-shell .products-table thead th:first-child{width:27%}
-.commercial-shell .products-table thead th:nth-child(2){width:15%}
-.commercial-shell .products-table thead th:nth-child(3){width:15%}
-.commercial-shell .products-table thead th:nth-child(4){width:10%}
-.commercial-shell .products-table thead th:nth-child(5){width:17%}
+.commercial-shell .products-table thead th:first-child{width:36%}
+.commercial-shell .products-table thead th:nth-child(2){width:19%}
+.commercial-shell .products-table thead th:nth-child(3){width:17%}
+.commercial-shell .products-table thead th:nth-child(4){width:12%}
 .commercial-shell .products-table thead th:last-child{width:16%}
+.commercial-shell .catalog-product-name .products-status{margin-inline-start:6px;flex:none}
 .commercial-shell .catalog-link{background:none!important;color:var(--accent);border:0;box-shadow:none;font-size:13px;font-weight:650;text-decoration:none}
 .commercial-shell .catalog-product-name img{width:52px;height:52px;object-fit:contain;border-radius:9px;background:#eeeae3}
 .commercial-shell .products-status{border-radius:7px;background:#edf0ec;color:var(--muted);font-size:11px;padding:5px 9px;display:inline-flex;width:fit-content}
@@ -305,7 +305,7 @@ main.commercial-shell{display:block;padding-bottom:80px}.commercial-shell .retai
 /* Inicio aprobado: cuatro indicadores, accesos en franja y dos columnas operativas. */
 .commercial-shell[data-view="inicio"] .workspace-header{min-height:84px;padding-block:16px}
 .commercial-shell .home-view{display:flex;flex-direction:column;gap:18px;container:home / inline-size}
-.home-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.home-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .commercial-shell .home-view .home-panel{border:1px solid var(--line);border-radius:13px;background:white;min-width:0;margin:0;padding:20px 22px;gap:10px;box-shadow:none}
 .commercial-shell .home-view .home-metric{padding:18px 20px;gap:5px;min-height:112px;justify-content:flex-start}
 .commercial-shell .home-view .home-metric h2{font-size:12px;line-height:1.5;font-weight:500;color:var(--muted)}

@@ -4,7 +4,6 @@ import { LabelDialog } from '../catalog/LabelDialog';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { routeHref } from '../../app/routes';
 import { api, ApiError, type ExistenceAccess, type ExistenceDetail, type ExistencePage, type ExistenceRow, type LocationPage, type StockLocation, type Store, type Term } from '../../shared/api/client';
-import { BarcodeScanner } from '../catalog/BarcodeScanner';
 import { CostCell, CostDialog, DownloadIcon, moneyOf, ValueSummary } from './InventoryCosts';
 import { existenceDefaults, existenceSearch, existencesHref, isExistencesHash, lastExistencesPage, readExistencesHash, type ExistenceQuery } from './existencesQuery';
 
@@ -85,8 +84,8 @@ function FilterForm({ filters, categories, brands, locations, categoryError, bra
     </select></label>;
   }
   return <form aria-label="Filtros de existencias" className="existences-filters" onSubmit={submit}>
-    <label className="existences-search">Producto o SKU
-      <input name="q" type="search" value={draft.q} onChange={event => update('q', event.target.value)} placeholder="Nombre o SKU" />
+    <label className="existences-search">Buscar
+      <input name="q" type="search" data-scanner="" value={draft.q} onChange={event => update('q', event.target.value)} placeholder="Nombre, SKU o código de barras" />
     </label>
     <label>Ubicación
       <select name="ubicacion" value={draft.ubicacion} onChange={event => update('ubicacion', event.target.value)}>
@@ -120,9 +119,7 @@ function FilterForm({ filters, categories, brands, locations, categoryError, bra
 
 function Summary({ summary }: Pick<ExistencePage, 'summary'>) {
   const items: [string, number][] = [
-    ['Productos con stock físico', summary.productsWithStock], ['Variantes con vendible', summary.variantsSellable],
-    ['Vendible en cero', summary.variantsZero], ['Variantes sin saldo', summary.variantsUnrecorded],
-    ['Alertas de mínimo', summary.variantsLow],
+    ['Productos con stock', summary.productsWithStock], ['Variantes agotadas', summary.variantsZero], ['Bajo el mínimo', summary.variantsLow],
   ];
   return <dl className="existences-summary" aria-label="Resumen de los resultados filtrados">
     {items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.toLocaleString('es-AR')}</dd></div>)}
@@ -139,7 +136,7 @@ function StockState({ row }: { row: ExistenceRow }) {
   if (row.sellable === null || row.sellable === undefined) return <span className="pu-pill muted">Sin dato</span>;
   if (row.sellable <= 0) return <span className="pu-pill danger">Agotado</span>;
   if (row.lowStock) return <span className="pu-pill warning">Stock bajo<span className="pos-sr-only">: alerta de mínimo</span></span>;
-  return <span className="pu-pill">Disponible</span>;
+  return <span className="pos-sr-only">Disponible</span>;
 }
 
 type CostTarget = { title: string; rows: ExistenceRow[]; opener: HTMLElement | null };
@@ -329,7 +326,6 @@ export function Existences({ branch, hash, stockRevision, locationRevision, cont
   const locations = useExistenceRead<LocationPage>(branch.id + ':' + locationRevision, valid && !values.detalle, context, scope, loadLocations, onlyExistences);
   const categories = useExistenceRead('categories', valid && !values.detalle, context, scope, readCategories, onlyExistences);
   const brands = useExistenceRead('brands', valid && !values.detalle, context, scope, readBrands, onlyExistences);
-  const [scanExpired, setScanExpired] = useState<number>();
   const [costTarget, setCostTarget] = useState<CostTarget | null>(null);
   const [notice, setNotice] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -352,17 +348,13 @@ export function Existences({ branch, hash, stockRevision, locationRevision, cont
       setExporting(false);
     }
   }
-  const scanAccess = useMemo(() => ({
-    isCurrent: () => context.scope === scope && listIntent() && !readExistencesHash(window.location.hash).values.detalle,
-    onSessionExpired: () => setScanExpired(scope),
-  }), [context, scope, listIntent]);
   const data = list.result?.data;
   const backLink = useRef<HTMLAnchorElement>(null);
   const returnTo = useRef('');
   const page = Number(values.page);
   const filterActive = Boolean(query && query !== 'page=' + page);
   const viewDetail = valid && Boolean(values.detalle);
-  const expired = scanExpired === scope || [list, detail, locations, categories, brands].some(request => request.result?.status === 401);
+  const expired = [list, detail, locations, categories, brands].some(request => request.result?.status === 401);
   const filterValues = useMemo(() => ({ ...values, detalle: '' }), [values]);
   useLayoutEffect(() => {
     if (values.detalle && !expired) {
@@ -377,6 +369,15 @@ export function Existences({ branch, hash, stockRevision, locationRevision, cont
     }
   }, [data, values.detalle]);
   function navigate(next: ExistenceQuery) { window.location.hash = existencesHref(next); }
+  // A scanned barcode goes straight to that variant's stock; anything else filters the list.
+  async function applyFilters(next: ExistenceQuery) {
+    const code = next.q.trim();
+    if (/^\d{8,}$/.test(code)) {
+      const match = await api.barcode(code).catch(() => null);
+      if (match) { navigate({ ...next, q: '', detalle: match.variant.id }); return; }
+    }
+    navigate(next);
+  }
   // A location filter belongs to one branch. When the branch changes or the
   // location is removed, drop the filter instead of showing a lasting 404.
   const branchLocations = locations.result?.data?.items;
@@ -393,10 +394,6 @@ export function Existences({ branch, hash, stockRevision, locationRevision, cont
   return <section className="existences" aria-label="Consulta de existencias">
     {valid && !expired && <div className="existences-toolbar">
       {viewDetail && <a ref={backLink} className="existences-detail-link existences-back" href={existencesHref({ ...values, detalle: '' })}>← Volver al listado</a>}
-      {!viewDetail && data?.access.canCatalog && <BarcodeScanner key={scope} access={scanAccess}>{match => <>
-        <strong>{match.product.name} · {match.variant.sku}</strong>{' '}
-        <a className="existences-detail-link" href={existencesHref({ ...values, detalle: match.variant.id })}>Ver stock del código en {branch.name}</a>
-      </>}</BarcodeScanner>}
       {viewDetail && detailData && <VariantActions access={detailData.access} hasLocations={detailData.locations.some(location => location.active)}
         variantId={detailData.item.variantId ?? undefined} />}
       {!viewDetail && data && <button type="button" className="button-secondary existences-csv" aria-disabled={exporting}
@@ -423,7 +420,7 @@ export function Existences({ branch, hash, stockRevision, locationRevision, cont
           <a className="primary-link" href={routeHref('stock/ajustes')}>Crear ubicación</a>
         </div> : <>
         <FilterForm filters={filterValues} locations={locations.result?.data?.items}
-          categories={categories.result?.data?.items} brands={brands.result?.data?.items} categoryError={Boolean(categories.result?.error)} brandError={Boolean(brands.result?.error)} onApply={navigate} />
+          categories={categories.result?.data?.items} brands={brands.result?.data?.items} categoryError={Boolean(categories.result?.error)} brandError={Boolean(brands.result?.error)} onApply={next => void applyFilters(next)} />
         {auxiliaryFailures.length > 0 && <p className="auxiliary-status" role="status">Algunos filtros no están disponibles por ahora; podés consultar igual.
           <button type="button" onClick={() => auxiliaryFailures.forEach(resource => resource.retry())}>Reintentar</button></p>}
         {valid && !list.result && <p className="existences-notice" role="status">Consultando existencias…</p>}
@@ -434,7 +431,7 @@ export function Existences({ branch, hash, stockRevision, locationRevision, cont
           <ValueSummary summary={data.summary} access={data.access} />
           <Summary summary={data.summary} />
           {notice && <p className="existences-notice existences-done" role="status">{notice}</p>}
-          <p className="existences-scope">Resumen de los resultados filtrados. El vendible excluye reservas y stock en ubicaciones o artículos no habilitados.</p>
+          <p className="existences-scope">Vendible = lo que se puede vender ahora (sin reservas ni ubicaciones no vendibles).</p>
           {data.items.length ? <StockTable rows={data.items} filters={values} access={data.access} currency={data.summary.currency ?? 'ARS'}
             onSetCost={target => { setNotice(''); setCostTarget(target); }} /> :
             <p className="existences-notice" role="status">{page > 1 ? 'No hay resultados en esta página.' :
