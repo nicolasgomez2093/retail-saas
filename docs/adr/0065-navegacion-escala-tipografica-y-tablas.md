@@ -33,3 +33,14 @@ La misma revisión encontró tamaños de título dispares entre pantallas y tabl
   - todos los pares de secciones, a velocidad normal, con clics rápidos y con 300 ms de latencia;
   - desbordes, superposiciones y scroll en 22 pantallas a 390, 768, 1024 y 1440 px.
 - Los títulos nuevos deben usar h2 para la sección y h3 para paneles, sin fijar otro tamaño.
+
+## Agregado: verificación contra la versión anterior y carrito
+
+- **Verificación**: con los builds de producción de 7a3ed8e (antes) y 9367093 (después), sobre una copia de la base, se recorrieron los 506 pares de secciones con clics rápidos.
+  - Antes: 500 pares mostraban además los paneles de Existencias y Movimientos.
+  - Después: ninguno.
+- **Carrito**:
+  - Las filas cambian a dos renglones según el ancho del **carrito**, con `container: pos-cart`, y no según el de la pantalla. Antes se usaba `@media (max-width: 560px)`, y a 1024 px el carrito mide unos 400 px y dejaba una letra del nombre.
+  - El nombre ocupa hasta dos líneas.
+  - El campo de descuento por línea recupera su separación de 8 px, porque las reglas generales de `.app-shell` le ganaban, y no muestra flechas.
+- **Dependencias de desarrollo**: `cross-spawn` 7.1.2 (alerta crítica de Dependabot, solo Windows) y `minimatch` 11.0.10. `npm audit` queda en cero.

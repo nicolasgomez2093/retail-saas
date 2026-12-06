@@ -16,7 +16,7 @@
 .pos-row[data-invalid] { background: #fff8ec; }
 .pos-row-image { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: #eef1ec; display: block; }
 .pos-row-main { min-width: 0; display: grid; gap: 1px; }
-.pos-row-name { font-size: 14px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pos-row-name { font-size: 14px; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .pos-row-meta { font-size: 12px; color: var(--muted, #64756e); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pos-row-warning { color: #b4232c; }
 .pos-row-discount { color: #1f6b45; }
@@ -31,7 +31,11 @@
 .app-shell button.pos-row-tool:hover:not(:disabled), .app-shell button.pos-row-tool[aria-expanded="true"] { background: #eef3ef; color: var(--accent, #22664f); }
 .app-shell button.pos-row-remove:hover:not(:disabled) { background: #fdecec; color: #b4232c; }
 .pos-row-discount-field { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted, #64756e); }
-.app-shell .pos-row-discount-field input { width: 64px; min-height: 32px; padding: 0 8px; }
+/* The general label and input rules of .app-shell were winning: 4px between text, field and «%», and spin arrows inside 64px. */
+.app-shell .pos-row .pos-row-discount-field { gap: 8px; flex-wrap: wrap; }
+.app-shell .pos-row .pos-row-discount-field input { width: 72px; min-height: 32px; padding: 0 8px; text-align: right; -moz-appearance: textfield; appearance: textfield; }
+.pos-row-discount-field input::-webkit-outer-spin-button, .pos-row-discount-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pos-row-discount-field > span { margin-inline-start: 2px; }
 .pos-row .pos-line-validation { grid-column: 2 / -1; }
 
 /* Customer of the sale: optional, one line once chosen. */
@@ -84,12 +88,19 @@
 .pos-discount-summary .surcharge dd { color: #9a5b00; }
 
 @media (max-width: 560px) {
+  .pos-method-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* The row follows the width of the cart, not of the screen: next to the catalog on a 1024px screen the cart is
+   only about 400px wide, and five columns left one letter of the product name. */
+.pos-cart { container: pos-cart / inline-size; }
+@container pos-cart (max-width: 540px) {
   .pos-row { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .pos-row-image { width: 36px; height: 36px; }
+  .pos-row-main { grid-column: 2; grid-row: 1; }
   .pos-row-qty { grid-column: 2; grid-row: 2; justify-self: start; }
-  .pos-row-total { grid-column: 3; grid-row: 1; }
+  .pos-row-total { grid-column: 3; grid-row: 1; align-self: start; }
   .pos-row-tools { grid-column: 3; grid-row: 2; justify-self: end; }
-  .pos-method-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pos-row-meta { white-space: normal; }
 }
 /* The breakdown sits above «Total a cobrar» on every screen size. */
 .pos-layout-checkout .pos-payment > .pos-discount-summary { display: grid; gap: 2px; margin: 4px 0 8px; font-size: 14px; }
