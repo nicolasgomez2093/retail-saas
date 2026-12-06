@@ -58,20 +58,20 @@
 .pos-customer-picker > fieldset > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Payment methods: big tiles with an icon, and the discount or surcharge set for each. */
-.pos-method-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin: 4px 0 12px; }
-.app-shell button.pos-method { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; width: auto; min-width: 0; min-height: 74px;
-  padding: 10px 6px; border: 1.5px solid var(--line, #d9e2dc); border-radius: 12px; background: #fff; color: var(--ink, #20342d); box-shadow: none;
+.pos-method-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.app-shell button.pos-method { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; width: auto; min-width: 0; min-height: 56px;
+  padding: 6px; border: 1.5px solid var(--line, #d9e2dc); border-radius: 12px; background: #fff; color: var(--ink, #20342d); box-shadow: none;
   font-weight: 700; transition: border-color .15s, background .15s, box-shadow .15s; }
 .app-shell button.pos-method:hover:not(:disabled) { border-color: #9dbbad; background: #f8fbf8; }
 .app-shell button.pos-method[aria-pressed="true"] { border-color: var(--accent, #22664f); background: #eef6f0; box-shadow: inset 0 0 0 1px var(--accent, #22664f); color: var(--accent, #22664f); }
-.pos-method-icon { font-size: 22px; line-height: 1; }
+.pos-method-icon { font-size: 18px; line-height: 1; }
 .pos-method-name { font-size: 13px; line-height: 1.2; text-align: center; }
 .pos-method-badge { position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
 .pos-method-badge.discount { background: #e3f3e8; color: #1f6b45; }
 .pos-method-badge.surcharge { background: #fdeedd; color: #9a5b00; }
 
 /* Discount or surcharge for the whole sale. */
-.pos-adjust { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line, #d9e2dc); border-radius: 12px; background: #fafbf9; }
+.pos-adjust { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--line, #d9e2dc); border-radius: 12px; background: #fafbf9; }
 .pos-adjust-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .pos-adjust-head strong { font-size: 13.5px; }
 .app-shell button.pos-link { width: auto; min-width: 0; min-height: 0; padding: 2px 0; border: 0; background: none; color: var(--accent, #22664f); font-weight: 750; text-decoration: underline; box-shadow: none; }
@@ -107,5 +107,12 @@
 .pos-layout-checkout .pos-payment > .pos-discount-summary { display: grid; gap: 2px; margin: 4px 0 8px; font-size: 14px; }
 @media (max-width: 560px) {
   .pos-method-name { font-size: 12px; white-space: nowrap; }
-  .app-shell button.pos-method { min-height: 64px; padding: 8px 4px; }
+  .app-shell button.pos-method { min-height: 56px; padding: 6px 4px; }
 }
+
+/* Customer search inside the cart: no box within a box, and the search button next to the field. */
+.pos-customer .pos-customer-picker > fieldset.inventory-form { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pos-customer form[aria-label="Buscar clientes"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin: 0; }
+.pos-customer form[aria-label="Buscar clientes"] label { min-width: 0; margin: 0; }
+.app-shell .pos-customer form[aria-label="Buscar clientes"] button { width: auto; min-height: 44px; margin: 0; }
+.app-shell button.pos-advance-toggle { justify-self: start; width: auto; margin: 0 0 8px; }

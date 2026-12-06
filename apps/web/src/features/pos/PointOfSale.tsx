@@ -202,6 +202,9 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const prepaid = deposited > 0n && due === 0n;
   const onCredit = method === 'creditSale';
   const splitPayments = method === 'mixed' || onCredit;
+  // A credit sale rarely takes an advance: its five amount fields stay folded until asked for.
+  const [advanceOpen, setAdvanceOpen] = useState(false);
+  const advanceFolded = onCredit && !advanceOpen && !Object.values(allocations).some((value) => value?.trim()) && paymentIssue?.field !== 'allocations';
   const showTender = !prepaid && (method === 'cash' || (splitPayments && Boolean(allocations.cash?.trim())));
   const cartValid = cart.length > 0 && !adjustmentInvalid && cart.every((line) => line.price !== null && validQuantity(line.quantity) &&
     validDiscount(line.discountPercent) && (registers?.canDiscount || !Number(line.discountPercent)));
@@ -439,6 +442,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
 
   function selectPayment(next: CheckoutMethod) {
     setMethod(next);
+    setAdvanceOpen(false);
     setPaymentIssue(null);
     setRejection('');
     setTender('');
@@ -738,11 +742,12 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                       </ul>
                     </details>
                     {discountSummary}
-                    <div className="pos-payment-total">
+                    {/* The cart footer already shows «Total a cobrar»; repeat it here only to explain a deposit. */}
+                    {reservation?.deposit && <div className="pos-payment-total">
                       <strong>Total a cobrar</strong>
                       <strong>{canCheckout ? display(decimalText(due)) : 'Pendiente'}</strong>
-                      {reservation?.deposit && <small>Seña aplicada {display(reservation.deposit.amount)} sobre {display(decimalText(total))}</small>}
-                    </div>
+                      <small>Seña aplicada {display(reservation.deposit.amount)} sobre {display(decimalText(total))}</small>
+                    </div>}
                     {!prepaid && <>
                       <div className="pos-method-grid" role="group" aria-label="Medio de pago" tabIndex={-1}
                         data-payment-focus="method" aria-describedby={paymentIssue?.field === 'method' ? paymentErrorId : undefined}>
@@ -764,9 +769,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                             : <button type="button" className="pos-link" disabled={locked} onClick={() => setManualAdjustment(null)}>
                               {methodPercent ? 'Usar el del medio de pago' : 'Quitar'}</button>}
                         </div>
-                        {!manualAdjustment && <p className="pos-adjust-note">{methodPercent
-                          ? (methodPercent < 0 ? 'Descuento' : 'Recargo') + ' por pagar con ' + methodName(method).toLowerCase() + ': ' + percentText(methodPercent) + '.'
-                          : 'Sin descuento ni recargo. Podés ponerlo a mano para toda la venta.'}</p>}
+                        {!manualAdjustment && methodPercent !== 0 && <p className="pos-adjust-note">
+                          {(methodPercent < 0 ? 'Descuento' : 'Recargo') + ' por pagar con ' + methodName(method).toLowerCase() + ': ' + percentText(methodPercent) + '.'}</p>}
                         {manualAdjustment && <div className="pos-adjust-manual">
                           <div className="pos-adjust-mode" role="group" aria-label="Tipo de ajuste">
                             <button type="button" aria-pressed={manualAdjustment.mode === 'discount'} disabled={locked || !registers?.canDiscount}
@@ -786,10 +790,12 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                       {paymentIssue?.field === 'method' && <p id={paymentErrorId} role="alert" className="pos-operation-error">{paymentIssue.message}</p>}
                     </>}
                     {prepaid && <p className="pos-payment-note">La seña cubre el total de la reserva.</p>}
-                    {!prepaid && splitPayments && <fieldset className="pos-payment-allocations" tabIndex={-1} data-payment-focus="allocations"
+                    {!prepaid && advanceFolded && <button type="button" className="pos-link pos-advance-toggle" disabled={locked}
+                      onClick={() => setAdvanceOpen(true)}>+ Registrar un anticipo (opcional)</button>}
+                    {!prepaid && splitPayments && !advanceFolded && <fieldset className="pos-payment-allocations" tabIndex={-1} data-payment-focus="allocations"
                       aria-describedby={paymentIssue?.field === 'allocations' ? paymentErrorId : undefined}>
                       <legend>{onCredit ? 'Anticipo (opcional)' : 'Importes por medio de pago'}</legend>
-                      {paymentMethods.map((entry) => <label key={entry}>Importe en {paymentLabels[entry].toLowerCase()}
+                      {paymentMethods.map((entry) => <label key={entry}>{paymentLabels[entry]}
                         <input inputMode="decimal" maxLength={19} disabled={locked} value={allocations[entry] ?? ''}
                           data-payment-focus={entry === 'cash' ? 'allocation-cash' : entry}
                           aria-invalid={paymentIssue?.allocationMethod === entry}

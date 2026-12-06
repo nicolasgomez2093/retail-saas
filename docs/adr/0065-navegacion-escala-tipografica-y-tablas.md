@@ -52,3 +52,26 @@ La misma revisión encontró tamaños de título dispares entre pantallas y tabl
   - La cabecera del carrito baja de 20 a 12 px de relleno vertical.
   - Resultado a 1366 × 640: 4 de 5 productos visibles sin scroll, antes 3.
 - **Sin botón «Escanear»**: la búsqueda de Vender ya reconoce la lectora sola, porque detecta la escritura rápida terminada en Enter. Si no encuentra productos y el texto es un código, también lo busca como código de barras. El modo manual sobraba y confundía, así que se quita. La barra queda con el campo y «Buscar», también en celular.
+
+## Agregado: cobro más compacto
+
+En una notebook de 1366 × 640 px, el paso de cobro con efectivo medía 590 px de contenido para 488 px visibles. Con cliente, fiado o pago mixto pasaba de 640 a 880 px.
+
+- «Total a cobrar» ya está fijo en el pie del carrito. Dentro del panel solo se repite si hay una seña aplicada, para explicarla.
+- Los medios de pago pasan de 74 a 56 px de alto, con el ícono más chico.
+- «Descuento o recargo a toda la venta» queda en un renglón cuando no hay ajuste. El texto que solo repetía la opción ya no se muestra.
+- Fiado: los cinco campos del anticipo quedan plegados detrás de «+ Registrar un anticipo (opcional)». Se abren solos si hay importes cargados o un error en ellos.
+- Buscador de clientes dentro del carrito: sin caja dentro de otra caja, con «Buscar clientes» al lado del campo.
+- Pago mixto: cada campo se rotula con el medio («Efectivo», «QR»), porque el grupo ya se llama «Importes por medio de pago».
+
+Resultado a 1366 × 640:
+
+| Caso | Antes (px) | Después (px) |
+|---|---|---|
+| Efectivo | 590 | 457, sin scroll |
+| Transferencia | — | 380 |
+| Cliente | 688 | 592 |
+| Pago mixto | 644 | 625 |
+| Fiado | 881 | 574 |
+
+La auditoría de superposiciones del cobro da cero a 390, 768, 1024 y 1440 px.
