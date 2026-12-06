@@ -15,7 +15,7 @@
 .pu-breadcrumb{font-size:12px;color:var(--p-muted);margin-bottom:16px}
 
 .pu-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:26px}
-.pu-head h2{font-size:30px;letter-spacing:-1.1px;margin:0 0 5px;line-height:1.15}
+.pu-head h2{font-size:21px;letter-spacing:-.3px;margin:0 0 5px;line-height:1.15}
 .pu-head p{margin:0;color:var(--p-muted);font-size:15px}
 .pu-head-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 
@@ -235,7 +235,7 @@
   .pu-row{grid-template-columns:1fr .8fr .8fr auto}
 }
 @media (max-width:760px){
-  .pu-head{display:block}.pu-head h2{font-size:26px}
+  .pu-head{display:block}
   .pu-head-actions{margin-top:17px;justify-content:stretch}
   .pu-head-actions .pu-btn{flex:1}
   .pu-metric{padding:13px}.pu-metric strong{font-size:23px}.pu-metric span{display:none}

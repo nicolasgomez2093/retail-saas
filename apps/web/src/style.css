@@ -384,7 +384,7 @@ main.app-shell {
 }
 
 .customers-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.customers-heading h2 { margin: 0; font-size: 1.2rem; }
+.customers-heading h2 { margin: 0; font-size: 21px; }
 .customers-directory, .customers-report { margin-block: .55rem; }
 .customers-directory summary, .customers-report summary { width: fit-content; max-width: 100%; padding-block: .45rem; cursor: pointer; font-size: .875rem; font-weight: 650; color: var(--accent); }
 .customers-report[open] { padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
@@ -1430,9 +1430,6 @@ main.app-shell {
   .existences-table td[data-label="Ubicaciones con saldo"]::before { content: "Ubicaciones"; }
 }
 @media (max-width: 520px) {
-  .workspace:has(.existences) .workspace-header { gap: .35rem; padding-block: .4rem; }
-  .workspace:has(.existences) .workspace-header h1 { font-size: 1.35rem; }
-  .workspace:has(.existences) .workspace-header .workspace-breadcrumb { font-size: .75rem; margin-block-start: 0; }
   .workspace:has(.existences) .workspace-controls select { min-height: 44px; }
   .workspace:has(.existences) .workspace-body { padding-block-start: .5rem; }
 }
@@ -1517,9 +1514,6 @@ main.app-shell {
   .movement-fact-wide, .movement-references .movement-facts > div { grid-column: 1 / -1; }
 }
 @media (max-width: 520px) {
-  .workspace:has(.movements) .workspace-header { gap: .35rem; padding-block: .4rem; }
-  .workspace:has(.movements) .workspace-header h1 { font-size: 1.35rem; }
-  .workspace:has(.movements) .workspace-header .workspace-breadcrumb { font-size: .75rem; margin-block-start: 0; }
   .workspace:has(.movements) .workspace-controls select { min-height: 44px; }
   .workspace:has(.movements) .workspace-body { padding-block-start: .5rem; }
 }
@@ -1542,7 +1536,7 @@ main.app-shell {
 }
 .adjustment-panel { display: grid; gap: .55rem; }
 .adjustment-panel[hidden] { display: none; }
-.adjustment-panel h2 { font-size: 1.05rem; }
+.adjustment-panel h2 { font-size: 18px; }
 .adjustment-notice { display: grid; gap: .3rem; align-content: start; justify-items: start; }
 .adjustment-notice[role="alert"] { border-inline-start: 3px solid #b24646; }
 .adjustment-panel a { display: inline-flex; align-items: center; color: var(--accent); font-weight: 650; }
@@ -1585,8 +1579,6 @@ main.app-shell {
   .adjustment-min-list li > button { grid-column: 2; justify-self: end; }
 }
 @media (max-width: 520px) {
-  .workspace:has(.adjustment-workspace:not([hidden])) .workspace-header { gap: .35rem; padding-block: .4rem; }
-  .workspace:has(.adjustment-workspace:not([hidden])) .workspace-header h1 { font-size: 1.35rem; }
   .workspace:has(.adjustment-workspace:not([hidden])) .workspace-controls select { min-height: 44px; }
   .workspace:has(.adjustment-workspace:not([hidden])) .workspace-body { padding-block-start: .5rem; }
   .adjustment-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -1683,8 +1675,6 @@ main.app-shell {
   .counts-review-line .counts-summary { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (max-width: 520px) {
-  .workspace:has(.counts-workspace) .workspace-header { gap: .35rem; padding-block: .4rem; }
-  .workspace:has(.counts-workspace) .workspace-header h1 { font-size: 1.35rem; }
   .workspace:has(.counts-workspace) .workspace-controls { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .35rem; width: 100%; }
   .workspace:has(.counts-workspace) .workspace-controls label { max-width: none; }
   .workspace:has(.counts-workspace) .workspace-controls select { min-height: 44px; }

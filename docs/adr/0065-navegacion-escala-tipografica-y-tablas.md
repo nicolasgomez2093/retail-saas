@@ -1,0 +1,35 @@
+# ADR 0065 — Paneles con identidad propia, escala tipográfica y tablas en 1024 px
+
+## Contexto
+
+Al pasar de una sección a otra, a veces quedaba a la vista la pantalla anterior. Un recorrido automático de todos los pares de secciones mostró que React avisaba «Encountered two children with the same key»: Existencias, Movimientos y Configuración se montaban como hermanos con la misma clave (`tenantId:userId`). Con claves repetidas, React puede conservar o descartar el hijo equivocado.
+
+La misma revisión encontró tamaños de título dispares entre pantallas y tablas que no entraban a 1024 px:
+
+- En Compras, Proveedores, Historial de ventas y Reportes el título de la sección (`.pu-head h2`) medía 30 px, igual que el título de la página.
+- Varios h3 usaban el tamaño por defecto del navegador (16,4 px).
+- En Productos, el estado tapaba el botón «Ver variantes».
+- En Existencias se pisaban costo, estado y detalle.
+- En Fiados, la columna Venta quedaba de una letra de ancho, porque `overflow-wrap: anywhere` en una tabla de ancho automático deja que el navegador la achique a un carácter.
+
+## Decisión
+
+- **Claves distintas por componente** en `App.tsx`: `existences:`, `movements:` y `configuration:` delante de `tenantId:userId`. Siguen reiniciándose al cambiar de usuario o de comercio.
+- **Escala tipográfica del área de trabajo**:
+  - título de página (h1): 30 px, 26 px en celular;
+  - título de sección (h2): 21 px;
+  - título de panel o tarjeta (h3): 18 px.
+  - Existencias, Movimientos, Ajustes y Conteos ya no achican el encabezado en celular (antes 21,6 px): usan el mismo que las demás pantallas.
+  - El h3 base se fija con `:where(.commercial-shell .workspace) h3`, de especificidad cero, así que no pisa los títulos que ya tienen estilo propio.
+- **Tablas entre 650 y 1000 px de contenedor**:
+  - Productos reparte de nuevo los anchos de columna.
+  - Existencias reduce el relleno, da más ancho a costo, estado y detalle, y deja que los encabezados ocupen dos renglones.
+  - Fiados corta palabras solo en los espacios y usa 8 px de relleno entre 641 y 900 px.
+- **Etiquetas**: se agrega el formato 55 × 40 mm, el rollo que usa el primer cliente con la X-Printer XP-470B.
+
+## Consecuencias
+
+- No hay pruebas automáticas de layout en el repo. La verificación se hizo con Chrome por CDP:
+  - todos los pares de secciones, a velocidad normal, con clics rápidos y con 300 ms de latencia;
+  - desbordes, superposiciones y scroll en 22 pantallas a 390, 768, 1024 y 1440 px.
+- Los títulos nuevos deben usar h2 para la sección y h3 para paneles, sin fijar otro tamaño.

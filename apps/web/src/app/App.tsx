@@ -362,11 +362,11 @@ export function App() {
                 }} />}
                 {branchScoped && !branch && stores && destination !== 'stock' && !movementView && <p>No tenés sucursales asignadas.</p>}
                 {destination === 'stock' && routeAccess !== 'denied' && branch &&
-                  <Existences key={identity.tenantId + ':' + identity.userId} branch={branch} hash={existencesHash}
+                  <Existences key={'existences:' + identity.tenantId + ':' + identity.userId} branch={branch} hash={existencesHash}
                     context={catalogContext.current} scope={catalogContext.current.scope}
                     stockRevision={salesRevision + stockRevision} locationRevision={locationRevision} />}
                 {movementView && routeAccess !== 'denied' && branch &&
-                  <Movements key={identity.tenantId + ':' + identity.userId} branch={branch} hash={movementHash}
+                  <Movements key={'movements:' + identity.tenantId + ':' + identity.userId} branch={branch} hash={movementHash}
                     context={catalogContext.current} scope={catalogContext.current.scope} navigation={catalogContext.current.movements}
                     stockRevision={salesRevision + stockRevision} />}
                 {countView && routeAccess !== 'denied' && branch &&
@@ -423,7 +423,7 @@ export function App() {
                 {visitedViews.has('tienda') && <div className="feature-panel" hidden={destination !== 'tienda'}>
                   <StorefrontAdmin key={identity.tenantId + ':' + identity.userId} storeRevision={storeRevision} onAccessChange={ignoreAccess} />
                 </div>}
-                {visitedConfiguration && <Configuration key={identity.tenantId + ':' + identity.userId} view={configurationView} branch={branch} storeRevision={storeRevision}
+                {visitedConfiguration && <Configuration key={'configuration:' + identity.tenantId + ':' + identity.userId} view={configurationView} branch={branch} storeRevision={storeRevision}
                   onPricesChanged={() => setPriceRevision((revision) => revision + 1)} onStoresChanged={() => {
                     setStoreRevision((revision) => revision + 1);
                     void readStores().catch(showError);

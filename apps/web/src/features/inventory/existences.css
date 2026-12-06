@@ -133,3 +133,19 @@
 .existences .existences-table.with-costs thead th:nth-child(6){width:14%}
 .existences .existences-table.with-costs thead th:nth-child(7){width:11%}
 .existences .existences-table.with-costs thead th:nth-child(8){width:13%}
+/* Between the card layout (650px) and wide screens the eight columns do not fit with the roomy padding:
+   give cost, status and detail the width their buttons need and let the headings wrap. */
+@container existences (min-width: 651px) and (max-width: 1000px) {
+  .existences .existences-table.with-costs :where(th,td){padding-inline:6px}
+  .existences .existences-table.with-costs thead th{white-space:normal;letter-spacing:0}
+  .existences .existences-table.with-costs thead th:first-child{width:20%}
+  .existences .existences-table.with-costs thead th:nth-child(2){width:7%}
+  .existences .existences-table.with-costs thead th:nth-child(3){width:9%}
+  .existences .existences-table.with-costs thead th:nth-child(4){width:8%}
+  .existences .existences-table.with-costs thead th:nth-child(5){width:9%}
+  .existences .existences-table.with-costs thead th:nth-child(6){width:19%}
+  .existences .existences-table.with-costs thead th:nth-child(7){width:13%}
+  .existences .existences-table.with-costs thead th:nth-child(8){width:15%}
+  .app-shell .existences button.existences-cost-load{margin-right:0}
+  .existences .existences-cost-cell{gap:6px}
+}

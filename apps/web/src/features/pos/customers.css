@@ -1,9 +1,15 @@
 /* Clientes y Fiados with the table of the approved design (.card table, .pill, .btn). */
 .app-shell .customers-view .customers-table{overflow:hidden;margin:14px 0}
-.app-shell .customers-view .customers-table .pu-table tbody th{min-width:160px;font-size:14px}
+.app-shell .customers-view .customers-table .pu-table tbody th{min-width:130px;font-size:14px}
 .app-shell .customers-view .customers-table .pu-table td.pu-cell-actions{display:table-cell}
 .app-shell .customers-view .customers-table .pu-cell-actions .pu-btn{min-height:36px;padding:7px 13px;font-size:13px;margin-left:6px}
 .app-shell .customers-view .customers-table tr[aria-current]>:is(th,td){background:#eef6f0}
+/* With automatic column widths, breaking anywhere lets the browser squeeze the sale column to one letter. */
+.app-shell .customers-view .customers-table .pu-table td{overflow-wrap:normal}
+@container (min-width: 641px) and (max-width: 900px){
+  .app-shell .customers-view .customers-table .pu-table :is(th,td){padding-inline:8px}
+  .app-shell .customers-view .customers-table .pu-cell-actions .pu-btn{padding-inline:10px;margin-left:4px}
+}
 .customers-muted{color:var(--p-muted);font-weight:500}
 .app-shell .customers-view .customers-filters.pu-card{background:#fff;padding:16px 18px;align-items:end;gap:12px 16px}
 .app-shell .customers-view .customers-filters>label{flex:0 1 12rem}

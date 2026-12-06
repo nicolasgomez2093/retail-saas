@@ -10,7 +10,7 @@
 .qa-create button.qa-link:hover{text-decoration:underline}
 .qa-create button.qa-link.danger{color:var(--danger,#b4232c)}
 .qa-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:26px}
-.qa-head h2{font-size:30px;letter-spacing:-1.1px;margin:0 0 5px;line-height:1.15}
+.qa-head h2{font-size:21px;letter-spacing:-.3px;margin:0 0 5px;line-height:1.15}
 .qa-head p{margin:0;color:var(--q-muted);font-size:15px}
 .qa-head h2:focus,.qa-result h2:focus{outline:none}
 
@@ -178,7 +178,7 @@
   .qa-side{position:static}
 }
 @media (max-width:760px){
-  .qa-head{display:block}.qa-head h2{font-size:26px}
+  .qa-head{display:block}
   .qa-formgrid,.qa-segment{grid-template-columns:1fr}
   .qa-panelhead{padding:17px 16px}.qa-panelbody{padding:16px}
   .qa-templates{grid-template-columns:repeat(2,minmax(0,1fr))}

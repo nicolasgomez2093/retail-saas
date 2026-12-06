@@ -16,6 +16,7 @@ const paperWidthMm = 60;
 // Label rolls common on thermal label printers such as the X-Printer XP-470B (up to 108 mm wide).
 export const labelFormats = [
   { id: '60x40', width: 60, height: 40, name: '60 × 40 mm' },
+  { id: '55x40', width: 55, height: 40, name: '55 × 40 mm' },
   { id: '50x30', width: 50, height: 30, name: '50 × 30 mm' },
   { id: '50x25', width: 50, height: 25, name: '50 × 25 mm' },
   { id: '40x30', width: 40, height: 30, name: '40 × 30 mm' },

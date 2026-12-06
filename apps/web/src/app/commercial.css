@@ -40,8 +40,11 @@ main.commercial-shell{max-width:none;margin:0;padding:0;border:0;border-radius:0
 .commercial-shell .products-table table{width:100%;table-layout:fixed}
 .commercial-shell .products-table th,.commercial-shell .products-table td{padding:16px 14px;border-color:var(--line);overflow-wrap:anywhere}
 .commercial-shell .products-table thead th{background:#f8faf7;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
-.commercial-shell .products-table thead th:first-child{width:25%}
-.commercial-shell .products-table thead th:nth-child(2){width:16%}
+.commercial-shell .products-table thead th:first-child{width:27%}
+.commercial-shell .products-table thead th:nth-child(2){width:15%}
+.commercial-shell .products-table thead th:nth-child(3){width:15%}
+.commercial-shell .products-table thead th:nth-child(4){width:10%}
+.commercial-shell .products-table thead th:nth-child(5){width:17%}
 .commercial-shell .products-table thead th:last-child{width:16%}
 .commercial-shell .catalog-link{background:none!important;color:var(--accent);border:0;box-shadow:none;font-size:13px;font-weight:650;text-decoration:none}
 .commercial-shell .catalog-product-name img{width:52px;height:52px;object-fit:contain;border-radius:9px;background:#eeeae3}
@@ -758,3 +761,7 @@ main.commercial-shell{display:block;padding-bottom:80px}.commercial-shell .retai
 .commercial-shell .existences-variant-actions a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 10px;
   border: 1px solid var(--line); background: var(--surface); color: var(--accent); font-weight: 700; text-decoration: none; }
 .commercial-shell .existences-variant-actions a:hover { border-color: #9dbbad; background: #f7faf8; }
+
+/* Type scale: page title (h1) 30px, section title (h2) 21px, panel or card title (h3) 18px.
+   Zero specificity, so it only replaces the browser default on headings without a style of their own. */
+:where(.commercial-shell .workspace) h3 { font-size: 18px; }
