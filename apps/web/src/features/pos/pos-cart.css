@@ -91,9 +91,10 @@
   .pos-method-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* The row follows the width of the cart, not of the screen: next to the catalog on a 1024px screen the cart is
-   only about 400px wide, and five columns left one letter of the product name. */
+   only about 400px wide, and five columns left one letter of the product name. A 14" notebook (480-560px of cart)
+   keeps one line per item, so the list shows twice as many. */
 .pos-cart { container: pos-cart / inline-size; }
-@container pos-cart (max-width: 540px) {
+@container pos-cart (max-width: 440px) {
   .pos-row { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .pos-row-image { width: 36px; height: 36px; }
   .pos-row-main { grid-column: 2; grid-row: 1; }

@@ -21,7 +21,6 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
 }) {
   const unifiedInput = useRef<HTMLInputElement>(null);
   const [knownVariants, setKnownVariants] = useState<Record<string, Variant[]>>({});
-  const [scanMode, setScanMode] = useState(false);
   const detailOpener = useRef<HTMLButtonElement>(null);
   const detailHeading = useRef<HTMLElement>(null);
   const initialRequest = useRef(true);
@@ -161,7 +160,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
     const input = unifiedInput.current;
     if (!input) return;
     const query = input.value.trim();
-    if (scanMode || takeScanned(input)) {
+    if (takeScanned(input)) {
       scanCode(input);
     } else {
       loadProducts(query, 0, listing?.categoryId, true);
@@ -169,7 +168,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
   }
 
   function filterCategory(id: string | null) {
-    loadProducts(scanMode ? listing?.query ?? '' : unifiedInput.current?.value.trim() ?? '', 0, id);
+    loadProducts(unifiedInput.current?.value.trim() ?? '', 0, id);
   }
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -279,17 +278,11 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
       {forSale && <div className="pos-catalog-tools">
         <form className="pos-unified-search" aria-label="Buscar por nombre, SKU o código de barras" onSubmit={searchUnified}>
           <label>
-            <span className="pos-sr-only">{scanMode ? 'Código de barras' : 'Nombre, SKU o código de barras'}</span>
-            <input ref={unifiedInput} name="posQuery" type="search" data-scanner="" maxLength={scanMode ? 80 : 160} readOnly={unavailable}
-              placeholder={scanMode ? 'Escaneá o ingresá el código' : 'Nombre, SKU o código'} />
+            <span className="pos-sr-only">Nombre, SKU o código de barras</span>
+            <input ref={unifiedInput} name="posQuery" type="search" data-scanner="" maxLength={160} readOnly={unavailable}
+              placeholder="Escaneá o buscá por nombre, SKU o código" />
           </label>
-          <button className="pos-secondary pos-search-submit" disabled={unavailable}>{scanMode ? 'Agregar' : 'Buscar'}</button>
-          <button type="button" className="pos-secondary pos-scan-toggle" aria-pressed={scanMode} disabled={unavailable}
-            onClick={() => {
-              setScanMode(!scanMode);
-              unifiedInput.current?.focus();
-              unifiedInput.current?.select();
-            }}><span aria-hidden="true">▥</span> Escanear</button>
+          <button className="pos-secondary pos-search-submit" disabled={unavailable}>Buscar</button>
         </form>
         {categories.length > 0 && <div className="pos-category-filters" role="group" aria-label="Categorías">
           <button type="button" disabled={unavailable} aria-pressed={!listing?.categoryId} onClick={() => filterCategory(null)}>Todos</button>

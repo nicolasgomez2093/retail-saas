@@ -788,10 +788,9 @@ main.app-shell {
   .pos-catalog-surface, .pos-cart { background: var(--surface); }
   .pos-catalog-heading { display: flex; justify-content: space-between; gap: .5rem; align-items: center; }
   .pos-catalog-tools { display: grid; gap: .55rem; margin-top: .6rem; }
-  .pos-unified-search { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: stretch; gap: .35rem; }
+  .pos-unified-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: .35rem; }
   .pos-unified-search input { height: 100%; background: var(--canvas); border-color: var(--line); }
-  .pos-scan-toggle { white-space: nowrap; }
-  .pos-scan-toggle[aria-pressed="true"], .pos-category-filters button[aria-pressed="true"] { background: var(--accent); color: white; }
+  .pos-category-filters button[aria-pressed="true"] { background: var(--accent); color: white; }
   .pos-category-filters { display: flex; flex-wrap: wrap; gap: .35rem; }
   .pos-category-filters :is(button, select) { min-height: 2rem; padding: .2rem .55rem; border-radius: 1rem; font-size: .8rem; border-color: var(--line); background: var(--canvas); color: var(--text); }
   .pos-category-filters label { max-width: 100%; min-width: 0; }

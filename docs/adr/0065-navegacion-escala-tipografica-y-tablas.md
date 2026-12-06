@@ -44,3 +44,11 @@ La misma revisión encontró tamaños de título dispares entre pantallas y tabl
   - El nombre ocupa hasta dos líneas.
   - El campo de descuento por línea recupera su separación de 8 px, porque las reglas generales de `.app-shell` le ganaban, y no muestra flechas.
 - **Dependencias de desarrollo**: `cross-spawn` 7.1.2 (alerta crítica de Dependabot, solo Windows) y `minimatch` 11.0.10. `npm audit` queda en cero.
+
+## Agregado: carrito en notebooks y búsqueda única en Vender
+
+- **Carrito en notebooks de 14"** (1280–1366 × 600–640 px): el carrito tiene altura máxima, que sigue siendo necesaria para que Total e «Ir a cobrar» queden siempre a la vista. Pero las filas en dos renglones se activaban hasta 540 px de carrito: medían 97 px y entraban 3 productos.
+  - Las dos líneas quedan solo para carritos de hasta 440 px (1024 px de pantalla o menos). A 480–560 px cada producto ocupa un renglón de 57–70 px.
+  - La cabecera del carrito baja de 20 a 12 px de relleno vertical.
+  - Resultado a 1366 × 640: 4 de 5 productos visibles sin scroll, antes 3.
+- **Sin botón «Escanear»**: la búsqueda de Vender ya reconoce la lectora sola, porque detecta la escritura rápida terminada en Enter. Si no encuentra productos y el texto es un código, también lo busca como código de barras. El modo manual sobraba y confundía, así que se quita. La barra queda con el campo y «Buscar», también en celular.
