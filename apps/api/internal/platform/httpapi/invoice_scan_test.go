@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"retail-platform/api/internal/modules/aikeys"
 	"retail-platform/api/internal/modules/auth"
 	"retail-platform/api/internal/modules/purchases"
 	"retail-platform/api/internal/modules/tenancy"
@@ -61,7 +63,7 @@ func TestInvoiceScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = tenancy.Provision(ctx, db, tenancy.Input{Slug: "tienda-dos", Name: "Tienda Dos", Timezone: "America/Argentina/Buenos_Aires",
+	two, err := tenancy.Provision(ctx, db, tenancy.Input{Slug: "tienda-dos", Name: "Tienda Dos", Timezone: "America/Argentina/Buenos_Aires",
 		Currency: "ARS", StoreCode: "centro", StoreName: "Centro", OwnerEmail: "dos@example.test", OwnerName: "Dos", Password: password})
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +148,7 @@ func TestInvoiceScan(t *testing.T) {
 	// A scanner with a fake reader: what the photo "says".
 	engine := gin.New()
 	group := engine.Group("/api/v1")
-	registerInvoiceScan(group, service, purchases.NewInvoiceScanner(purchases.New(db), fakeInvoiceReader{}))
+	registerInvoiceScan(group, service, purchases.NewInvoiceScanner(purchases.New(db), purchases.StaticReader(fakeInvoiceReader{})))
 	scan := func(cookie *http.Cookie, body []byte, mediaType string, want int) string {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/api/v1/purchase-orders/invoice-scan?store_id="+one.StoreID, bytes.NewReader(body))
@@ -160,7 +162,10 @@ func TestInvoiceScan(t *testing.T) {
 		}
 		return res.Body.String()
 	}
-	scan(owner, []byte("foto"), "application/pdf", 415)
+	scan(owner, []byte("texto"), "text/plain", 415)
+	if body := scan(owner, []byte("%PDF-1.7"), "application/pdf", 200); !strings.Contains(body, "0001-00004521") {
+		t.Fatalf("factura en PDF: %s", body)
+	}
 	scan(owner, nil, "image/jpeg", 415)
 	scan(cashier, []byte("foto"), "image/jpeg", 403)
 	result := scan(owner, []byte("foto"), "image/jpeg", 200)
@@ -168,7 +173,7 @@ func TestInvoiceScan(t *testing.T) {
 	if err := json.Unmarshal([]byte(result), &read); err != nil {
 		t.Fatal(err)
 	}
-	if read.SupplierID != supplier || read.InvoiceNumber != "0001-00004521" || read.Currency != "ARS" || len(read.Lines) != 3 {
+	if read.SupplierID != supplier || read.InvoiceNumber != "0001-00004521" || read.Currency != "ARS" || len(read.Lines) != 5 {
 		t.Fatalf("factura leída: %+v", read)
 	}
 	if read.Lines[0].Match == nil || read.Lines[0].Match.By != "barcode" || read.Lines[0].UnitCost != "12500.50" {
@@ -180,9 +185,16 @@ func TestInvoiceScan(t *testing.T) {
 	if read.Lines[2].Match != nil || read.Lines[2].UnitCost != "" || read.Lines[2].Quantity != 0 {
 		t.Fatalf("línea sin coincidencia: %+v", read.Lines[2])
 	}
+	// Without a printed code, an article already in the catalog matches by name, size and color.
+	if read.Lines[3].Match == nil || read.Lines[3].Match.By != "name" || read.Lines[3].Match.SKU != "LIN-M" {
+		t.Fatalf("línea por nombre: %+v", read.Lines[3])
+	}
+	if read.Lines[4].Match != nil {
+		t.Fatalf("un talle que el producto no tiene no coincide: %+v", read.Lines[4])
+	}
 	// A photo that is not an invoice.
 	empty := gin.New()
-	registerInvoiceScan(empty.Group("/api/v1"), service, purchases.NewInvoiceScanner(purchases.New(db), emptyInvoiceReader{}))
+	registerInvoiceScan(empty.Group("/api/v1"), service, purchases.NewInvoiceScanner(purchases.New(db), purchases.StaticReader(emptyInvoiceReader{})))
 	req := httptest.NewRequest("POST", "/api/v1/purchase-orders/invoice-scan?store_id="+one.StoreID, bytes.NewReader([]byte("foto")))
 	req.Header.Set("Content-Type", "image/png")
 	req.AddCookie(owner)
@@ -191,6 +203,103 @@ func TestInvoiceScan(t *testing.T) {
 	if res.Code != 422 {
 		t.Fatalf("foto que no es factura: %d %s", res.Code, res.Body)
 	}
+
+	// The server of this router has no SECRETS_KEY: keys cannot be stored, and says so.
+	if body := request("GET", "/api/v1/settings/ai-key", "", owner, 200).Body.String(); !strings.Contains(body, `"canStore":false`) || !strings.Contains(body, `"configured":false`) {
+		t.Fatalf("ajuste de IA sin cifrado: %s", body)
+	}
+	request("PUT", "/api/v1/settings/ai-key", `{"provider":"gemini","key":"AIzaSyFAKEFAKEFAKEFAKEFAKE1234"}`, owner, 503)
+
+	// With SECRETS_KEY: each commerce loads its own key, checked with the provider before saving.
+	secret := bytes.Repeat([]byte{7}, 32)
+	checked := []string{}
+	keys, err := aikeys.New(db, secret, false, func(_ context.Context, provider, key string) error {
+		checked = append(checked, provider+":"+key)
+		if strings.Contains(key, "WRONG") {
+			return aikeys.ErrKeyRejected
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := gin.New()
+	registerAIKey(settings.Group("/api/v1"), service, keys)
+	setKey := func(cookie *http.Cookie, method, body string, want int) string {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/settings/ai-key", bytes.NewBufferString(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if method != "GET" {
+			req.Header.Set("Origin", origin)
+		}
+		req.AddCookie(cookie)
+		res := httptest.NewRecorder()
+		settings.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("%s ai-key: esperado %d, recibido %d %s", method, want, res.Code, res.Body)
+		}
+		return res.Body.String()
+	}
+	const geminiKey = "AIzaSyFAKEFAKEFAKEFAKEFAKE9876"
+	setKey(owner, "PUT", `{"provider":"openai","key":"`+geminiKey+`"}`, 400)
+	setKey(owner, "PUT", `{"provider":"gemini","key":"corta"}`, 400)
+	setKey(owner, "PUT", `{"provider":"gemini","key":"AIzaSy WRONG con espacios"}`, 400)
+	setKey(owner, "PUT", `{"provider":"gemini","key":"AIzaSyWRONGWRONGWRONGWRONG0000"}`, 422)
+	setKey(manager, "PUT", `{"provider":"gemini","key":"`+geminiKey+`"}`, 403)
+	setKey(manager, "GET", "", 403)
+	if len(checked) != 1 {
+		t.Fatalf("solo la clave bien formada del dueño se comprueba con el proveedor: %v", checked)
+	}
+	saved := setKey(owner, "PUT", `{"provider":"gemini","key":"`+geminiKey+`"}`, 200)
+	if !strings.Contains(saved, `"provider":"gemini"`) || !strings.Contains(saved, `"hint":"9876"`) || !strings.Contains(saved, `"configured":true`) || strings.Contains(saved, "AIzaSy") {
+		t.Fatalf("clave guardada: %s", saved)
+	}
+	var stored []byte
+	if err := db.QueryRow(ctx, `SELECT key_ciphertext FROM tenant_ai_keys WHERE tenant_id=$1`, one.TenantID).Scan(&stored); err != nil || bytes.Contains(stored, []byte(geminiKey)) {
+		t.Fatalf("la clave debe quedar cifrada: %v", err)
+	}
+	if body := setKey(otherOwner, "GET", "", 200); !strings.Contains(body, `"configured":false`) {
+		t.Fatalf("la clave de un comercio no se ve en otro: %s", body)
+	}
+	readers := invoiceReaders(keys, "")
+	if reader, err := readers(ctx, one.TenantID); err != nil {
+		t.Fatal(err)
+	} else if _, ok := reader.(*purchases.GeminiInvoiceReader); !ok {
+		t.Fatalf("el comercio con clave de Gemini lee con Gemini: %T", reader)
+	}
+	if reader, err := readers(ctx, two.TenantID); err != nil || reader != nil {
+		t.Fatalf("sin clave propia ni del servidor, no hay lectura: %T %v", reader, err)
+	}
+	if reader, _ := invoiceReaders(keys, "sk-ant-servidor")(ctx, two.TenantID); reader == nil {
+		t.Fatal("sin clave propia se usa la del servidor")
+	}
+	// A row moved to another commerce does not decrypt.
+	execSQL(t, ctx, db, `INSERT INTO tenant_ai_keys(tenant_id,provider,key_nonce,key_ciphertext,key_hint,updated_by)
+		SELECT '`+two.TenantID+`',provider,key_nonce,key_ciphertext,key_hint,'`+two.OwnerID+`' FROM tenant_ai_keys WHERE tenant_id='`+one.TenantID+`'`)
+	if _, err := readers(ctx, two.TenantID); !errors.Is(err, aikeys.ErrKeyLost) {
+		t.Fatalf("clave copiada a otro comercio: %v", err)
+	}
+	// Another SECRETS_KEY cannot read the stored key either.
+	if _, _, _, err := mustKeys(t, db, bytes.Repeat([]byte{8}, 32)).Resolve(ctx, one.TenantID); !errors.Is(err, aikeys.ErrKeyLost) {
+		t.Fatalf("clave con otro SECRETS_KEY: %v", err)
+	}
+	if body := setKey(owner, "DELETE", "", 200); !strings.Contains(body, `"configured":false`) {
+		t.Fatalf("clave quitada: %s", body)
+	}
+	if reader, err := readers(ctx, one.TenantID); err != nil || reader != nil {
+		t.Fatalf("sin clave, la lectura queda apagada: %T %v", reader, err)
+	}
+}
+
+func mustKeys(t *testing.T, db *pgxpool.Pool, secret []byte) aikeys.Service {
+	t.Helper()
+	keys, err := aikeys.New(db, secret, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
 }
 
 type fakeInvoiceReader struct{}
@@ -201,6 +310,8 @@ func (fakeInvoiceReader) Read(context.Context, string, []byte) (purchases.Invoic
 			{Description: "Remera lino M", Code: "7790001112223", Quantity: 6, UnitCost: "$ 12.500,50"},
 			{Description: "Remera lino M (otra)", Code: "lin-m", Quantity: 2, UnitCost: "1.250"},
 			{Description: "Pantalón cargo", Code: "", Quantity: -3, UnitCost: "sin precio"},
+			{Description: "REMERA LINO T.M", Product: "remera lino", Size: "m", Quantity: 1},
+			{Description: "REMERA LINO T.XL", Product: "Remera Lino", Size: "XL", Quantity: 1},
 			{Description: "", Code: ""},
 		}}, nil
 }

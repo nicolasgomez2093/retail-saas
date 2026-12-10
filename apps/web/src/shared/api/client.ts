@@ -18,11 +18,17 @@ export type Identity = { tenantId: string; userId: string; name: string };
 export type SupplierInput = { name: string; email: string; phone: string; taxId: string; contactName: string; allowDuplicateName?: boolean };
 export type SupplierStatus = 'active' | 'inactive';
 export type Supplier = Omit<SupplierInput, 'allowDuplicateName'> & { id: string; status: SupplierStatus };
-/** A supplier invoice read from a photo: a proposal to review, nothing is saved. */
+/** A supplier invoice read from a photo or PDF: a proposal to review, nothing is saved. */
 export type InvoiceScan = {
   supplier: string; supplierTaxId: string; supplierId: string; invoiceNumber: string; date: string; currency: string;
-  lines: { description: string; code: string; size: string; color: string; quantity: number; unitCost: string;
-    match: { variantId: string; productId: string; product: string; sku: string; size: string; color: string; by: 'barcode' | 'sku' } | null }[];
+  /** product: the article's name without size or color, shared by the lines of one article. */
+  lines: { description: string; product: string; code: string; size: string; color: string; quantity: number; unitCost: string;
+    match: { variantId: string; productId: string; product: string; sku: string; size: string; color: string; by: 'barcode' | 'sku' | 'name' } | null }[];
+};
+export type AIProvider = 'anthropic' | 'gemini';
+/** The commerce's own AI key: only its provider and last four characters ever reach the screen. */
+export type AIKeySettings = {
+  provider: AIProvider | ''; configured: boolean; hint: string; updatedAt: string | null; serverKey: boolean; canStore: boolean;
 };
 export type SupplierPage = { items: Supplier[]; hasMore: boolean; canManage: boolean };
 export type PurchaseOrderInput = {
@@ -547,6 +553,9 @@ export const api = {
     '/suppliers?' + new URLSearchParams({ q: query, offset: String(offset) })),
   createSupplier: (input: SupplierInput) => request<Supplier>('/suppliers', json('POST', input)),
   invoiceScanStatus: () => request<{ enabled: boolean }>('/purchase-orders/invoice-scan'),
+  aiKey: () => request<AIKeySettings>('/settings/ai-key'),
+  saveAIKey: (provider: AIProvider, key: string) => request<AIKeySettings>('/settings/ai-key', json('PUT', { provider, key })),
+  removeAIKey: () => request<AIKeySettings>('/settings/ai-key', { method: 'DELETE' }),
   scanInvoice: (storeId: string, image: Blob) => request<InvoiceScan>('/purchase-orders/invoice-scan?' + new URLSearchParams({ store_id: storeId }), {
     method: 'POST', headers: { 'Content-Type': image.type || 'image/jpeg' }, body: image,
   }),

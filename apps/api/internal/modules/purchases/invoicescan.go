@@ -12,15 +12,22 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// MaxInvoiceImage bounds one invoice photo sent to be read.
+// MaxInvoiceImage bounds one invoice photo or PDF sent to be read.
 const MaxInvoiceImage = 8 << 20
+
+// InvoiceMediaTypes are the files a reader accepts: photos and PDF.
+var InvoiceMediaTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "application/pdf": true}
 
 var (
 	// ErrInvoiceReadingOff means the commerce has no invoice reader configured.
 	ErrInvoiceReadingOff = errors.New("la lectura automática de facturas no está activada")
 	// ErrInvoiceUnreadable means the photo could not be turned into an order (blurry, not an invoice, refused).
 	ErrInvoiceUnreadable = errors.New("no pudimos leer la factura: probá con una foto más nítida y completa")
-	ErrInvoiceImage      = errors.New("subí una foto JPEG, PNG o WebP de hasta 8 MB")
+	// ErrReaderBusy means the AI provider is overloaded or down for a moment.
+	ErrReaderBusy = errors.New("el servicio de IA está saturado en este momento: probá de nuevo en unos segundos")
+	// ErrReaderQuota means the provider refused for usage limits or missing credit.
+	ErrReaderQuota  = errors.New("la cuenta de IA del comercio llegó a su límite de uso o no tiene crédito: probá más tarde o revisá la cuenta")
+	ErrInvoiceImage = errors.New("subí una foto (JPEG, PNG o WebP) o un PDF de hasta 8 MB")
 )
 
 // InvoiceExtraction is what a reader finds printed on a supplier invoice, as text.
@@ -34,16 +41,26 @@ type InvoiceExtraction struct {
 
 type ExtractedLine struct {
 	Description string `json:"description"`
-	Code        string `json:"code"`
-	Size        string `json:"size"`
-	Color       string `json:"color"`
-	Quantity    int32  `json:"quantity"`
-	UnitCost    string `json:"unitCost"`
+	// Product is the article's name without size or color: lines with the same one are variants of one product.
+	Product  string `json:"product"`
+	Code     string `json:"code"`
+	Size     string `json:"size"`
+	Color    string `json:"color"`
+	Quantity int32  `json:"quantity"`
+	UnitCost string `json:"unitCost"`
 }
 
-// InvoiceReader turns an invoice photo into its printed data.
+// InvoiceReader turns an invoice photo or PDF into its printed data.
 type InvoiceReader interface {
-	Read(ctx context.Context, mediaType string, image []byte) (InvoiceExtraction, error)
+	Read(ctx context.Context, mediaType string, file []byte) (InvoiceExtraction, error)
+}
+
+// ReaderSource gives the reader a commerce uses: its own key, or the server's. nil means reading is off.
+type ReaderSource func(ctx context.Context, tenantID string) (InvoiceReader, error)
+
+// StaticReader is a ReaderSource that always answers with the same reader (or none).
+func StaticReader(reader InvoiceReader) ReaderSource {
+	return func(context.Context, string) (InvoiceReader, error) { return reader, nil }
 }
 
 // ScannedLine is a line of the invoice plus the catalog variant it matched, if any. Nothing is saved:
@@ -76,14 +93,21 @@ type InvoiceScan struct {
 // InvoiceScanner reads a supplier invoice and proposes an order. It never writes.
 type InvoiceScanner struct {
 	service Service
-	reader  InvoiceReader
+	readers ReaderSource
 }
 
-func NewInvoiceScanner(service Service, reader InvoiceReader) InvoiceScanner {
-	return InvoiceScanner{service: service, reader: reader}
+func NewInvoiceScanner(service Service, readers ReaderSource) InvoiceScanner {
+	if readers == nil {
+		readers = StaticReader(nil)
+	}
+	return InvoiceScanner{service: service, readers: readers}
 }
 
-func (s InvoiceScanner) Enabled() bool { return s.reader != nil }
+// Enabled says whether the commerce has a reader (its own key or the server's).
+func (s InvoiceScanner) Enabled(ctx context.Context, actor auth.Identity) (bool, error) {
+	reader, err := s.readers(ctx, actor.TenantID)
+	return reader != nil, err
+}
 
 func clip(value string, limit int) string {
 	value = strings.Join(strings.Fields(strings.ToValidUTF8(value, "")), " ")
@@ -118,13 +142,17 @@ func normalizeCost(value string) string {
 // Scan reads the photo and matches what it can: the supplier by name or tax id, each line by
 // barcode or SKU printed on it. Requires purchases:manage on the store.
 func (s InvoiceScanner) Scan(ctx context.Context, actor auth.Identity, storeID, mediaType string, image []byte) (InvoiceScan, error) {
-	if s.reader == nil {
+	reader, err := s.readers(ctx, actor.TenantID)
+	if err != nil {
+		return InvoiceScan{}, err
+	}
+	if reader == nil {
 		return InvoiceScan{}, ErrInvoiceReadingOff
 	}
 	if !validID(storeID) {
 		return InvoiceScan{}, ErrInvalid
 	}
-	if len(image) == 0 || len(image) > MaxInvoiceImage || mediaType != "image/jpeg" && mediaType != "image/png" && mediaType != "image/webp" {
+	if len(image) == 0 || len(image) > MaxInvoiceImage || !InvoiceMediaTypes[mediaType] {
 		return InvoiceScan{}, ErrInvoiceImage
 	}
 	// Check access before paying for a reading.
@@ -138,7 +166,7 @@ func (s InvoiceScanner) Scan(ctx context.Context, actor auth.Identity, storeID, 
 	}); err != nil {
 		return InvoiceScan{}, err
 	}
-	read, err := s.reader.Read(ctx, mediaType, image)
+	read, err := reader.Read(ctx, mediaType, image)
 	if err != nil {
 		return InvoiceScan{}, err
 	}
@@ -148,7 +176,7 @@ func (s InvoiceScanner) Scan(ctx context.Context, actor auth.Identity, storeID, 
 		if len(result.Lines) == 100 {
 			break
 		}
-		line.Description, line.Code = clip(line.Description, 200), clip(line.Code, 80)
+		line.Description, line.Code, line.Product = clip(line.Description, 200), clip(line.Code, 80), clip(line.Product, 160)
 		line.Size, line.Color = clip(line.Size, 40), clip(line.Color, 40)
 		line.UnitCost = normalizeCost(line.UnitCost)
 		if line.Quantity < 0 || line.Quantity > 100000 {
@@ -178,6 +206,9 @@ func (s InvoiceScanner) Scan(ctx context.Context, actor auth.Identity, storeID, 
 		for index := range result.Lines {
 			code := result.Lines[index].Code
 			if code == "" {
+				if err := matchByName(ctx, tx, actor.TenantID, &result.Lines[index]); err != nil {
+					return err
+				}
 				continue
 			}
 			var match ScanMatch
@@ -188,6 +219,9 @@ func (s InvoiceScanner) Scan(ctx context.Context, actor auth.Identity, storeID, 
 				AND (lower(v.sku)=lower($2) OR EXISTS (SELECT 1 FROM barcodes b WHERE (b.tenant_id,b.variant_id)=(v.tenant_id,v.id) AND b.code=$2))
 				LIMIT 1`, actor.TenantID, code).Scan(&match.VariantID, &match.ProductID, &match.Product, &match.SKU, &match.Size, &match.Color, &match.By)
 			if errors.Is(err, pgx.ErrNoRows) {
+				if err := matchByName(ctx, tx, actor.TenantID, &result.Lines[index]); err != nil {
+					return err
+				}
 				continue
 			}
 			if err != nil {
@@ -198,4 +232,34 @@ func (s InvoiceScanner) Scan(ctx context.Context, actor auth.Identity, storeID, 
 		return nil
 	})
 	return result, err
+}
+
+// matchByName finds the variant of an article already in the catalog by its name, size and color, so the
+// next invoice of a product created from an earlier one (without a printed code) is not created again.
+// It only matches when exactly one active variant fits.
+func matchByName(ctx context.Context, tx pgx.Tx, tenantID string, line *ScannedLine) error {
+	name := line.Product
+	if name == "" {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT v.id::text,p.id::text,p.name,v.sku,coalesce(v.size,''),coalesce(v.color,'')
+		FROM product_variants v JOIN products p ON (p.tenant_id,p.id)=(v.tenant_id,v.product_id)
+		WHERE v.tenant_id=$1 AND v.status='active' AND p.status='active' AND lower(p.name)=lower($2)
+		AND ($3='' AND coalesce(v.size,'') IN ('','Único') OR lower(coalesce(v.size,''))=lower($3))
+		AND ($4='' AND coalesce(v.color,'') IN ('','Sin color') OR lower(coalesce(v.color,''))=lower($4))
+		LIMIT 2`, tenantID, name, line.Size, line.Color)
+	if err != nil {
+		return err
+	}
+	matches, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ScanMatch, error) {
+		match := ScanMatch{By: "name"}
+		return match, row.Scan(&match.VariantID, &match.ProductID, &match.Product, &match.SKU, &match.Size, &match.Color)
+	})
+	if err != nil {
+		return err
+	}
+	if len(matches) == 1 {
+		line.Match = &matches[0]
+	}
+	return nil
 }

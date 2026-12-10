@@ -2704,7 +2704,7 @@ paths:
   /api/v1/purchase-orders/invoice-scan:
     get:
       operationId: getInvoiceScanStatus
-      summary: Indica si la lectura de facturas desde una foto está activada (requiere ANTHROPIC_API_KEY en la API).
+      summary: Indica si la lectura de facturas está activada para el comercio (clave propia de IA o ANTHROPIC_API_KEY del servidor).
       responses:
         '200':
           description: Estado.
@@ -2718,8 +2718,8 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
     post:
       operationId: scanInvoice
-      summary: Lee la foto de una factura de proveedor y propone el pedido. No guarda nada.
-      description: Requiere purchases:manage en la sucursal. Empareja proveedor por nombre o CUIT y cada renglón por código de barras o SKU.
+      summary: Lee la foto o el PDF de una factura de proveedor y propone el pedido. No guarda nada.
+      description: Requiere purchases:manage en la sucursal. Lee con la clave de IA del comercio (Claude o Gemini) o, si no tiene, con la del servidor. Empareja proveedor por nombre o CUIT y cada renglón por código de barras o SKU; sin código, por nombre de artículo, talle y color.
       parameters:
         - $ref: '#/components/parameters/InventoryStoreQuery'
       requestBody:
@@ -2728,6 +2728,7 @@ paths:
           image/jpeg: {schema: {type: string, format: binary}}
           image/png: {schema: {type: string, format: binary}}
           image/webp: {schema: {type: string, format: binary}}
+          application/pdf: {schema: {type: string, format: binary}}
       responses:
         '200':
           description: Propuesta de pedido para revisar.
@@ -2747,9 +2748,10 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [description, code, size, color, quantity, unitCost, match]
+                      required: [description, product, code, size, color, quantity, unitCost, match]
                       properties:
                         description: {type: string}
+                        product: {type: string, description: 'Nombre del artículo sin talle ni color; agrupa variantes.'}
                         code: {type: string}
                         size: {type: string}
                         color: {type: string}
@@ -2764,12 +2766,13 @@ paths:
                             sku: {type: string}
                             size: {type: string}
                             color: {type: string}
-                            by: {type: string, enum: [barcode, sku]}
+                            by: {type: string, enum: [barcode, sku, name]}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '415': {$ref: '#/components/responses/Error'}
         '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
   /api/v1/purchase-orders:
     get:
@@ -4443,6 +4446,57 @@ paths:
         '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
+  /api/v1/settings/ai-key:
+    get:
+      operationId: getAIKeySettings
+      summary: Leer qué clave de IA usa el comercio para leer facturas (solo proveedor y últimos 4 caracteres).
+      description: Requiere users:manage_tenant.
+      responses:
+        '200':
+          description: Ajuste de IA.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AIKeySettings'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: saveAIKey
+      summary: Comprobar con el proveedor y guardar cifrada la clave de IA del comercio.
+      description: Requiere users:manage_tenant y SECRETS_KEY en la API. La clave no se devuelve nunca.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, key]
+              properties:
+                provider: {type: string, enum: [anthropic, gemini]}
+                key: {type: string, minLength: 20, maxLength: 512}
+      responses:
+        '200':
+          description: Clave guardada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AIKeySettings'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeAIKey
+      summary: Quitar la clave de IA del comercio.
+      description: Requiere users:manage_tenant.
+      responses:
+        '200':
+          description: Clave quitada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AIKeySettings'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
   /api/v1/storefront:
     get:
       operationId: getStorefront
@@ -4702,6 +4756,16 @@ components:
       required: [showPrice]
       properties:
         showPrice: {type: boolean}
+    AIKeySettings:
+      type: object
+      required: [provider, configured, hint, updatedAt, serverKey, canStore]
+      properties:
+        provider: {type: string, enum: ['', anthropic, gemini]}
+        configured: {type: boolean}
+        hint: {type: string, description: 'Últimos 4 caracteres de la clave; vacío si no hay.'}
+        updatedAt: {type: [string, 'null'], format: date-time}
+        serverKey: {type: boolean, description: 'El servidor tiene su propia clave de Claude, usada si el comercio no carga una.'}
+        canStore: {type: boolean, description: 'El servidor puede cifrar claves (SECRETS_KEY configurada).'}
     StorefrontSettings:
       type: object
       additionalProperties: false

@@ -2,9 +2,11 @@ package config
 
 import (
 	"fmt"
+
 	"net"
 	"net/url"
 	"os"
+	"retail-platform/api/internal/modules/aikeys"
 	"strconv"
 	"strings"
 )
@@ -18,6 +20,8 @@ type Config struct {
 	TrustedProxies []string
 	// AnthropicAPIKey turns on reading supplier invoices from a photo. Empty leaves that feature off.
 	AnthropicAPIKey string
+	// SecretsKey (SECRETS_KEY, 32 bytes in base64) encrypts the AI keys each commerce loads. Empty turns that off.
+	SecretsKey []byte
 }
 
 func Load() (Config, error) {
@@ -41,6 +45,9 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("WEB_ORIGIN debe ser un origen HTTPS o HTTP local con COOKIE_SECURE=false")
 	}
 	cfg.Secure = secure
+	if cfg.SecretsKey, err = aikeys.ParseSecret(os.Getenv("SECRETS_KEY")); err != nil {
+		return Config{}, err
+	}
 	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
 		if entry = strings.TrimSpace(entry); entry == "" {
 			continue

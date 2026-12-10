@@ -171,11 +171,11 @@ export function NewPurchaseOrder({ store, currency, onClose, onSaved, onCreatePr
     <header className="pu-head">
       <div><h2 id={uid + 'title'} tabIndex={-1} ref={heading}>Nuevo pedido</h2>
         <p>{store.name} · Registrá lo que le pediste al proveedor. El stock no cambia hasta que recibas la mercadería.</p></div>
-      {scanEnabled && <button type="button" className="pu-btn primary" disabled={locked} onClick={(event) => setScanFrom(event.currentTarget)}>
-        📷 Cargar desde factura</button>}
+      <button type="button" className="pu-btn primary" disabled={locked} onClick={(event) => setScanFrom(event.currentTarget)}>
+        📷 Cargar desde factura (foto o PDF)</button>
     </header>
     {scanNotice && <p className="pu-note" role="status">{scanNotice}</p>}
-    {scanFrom && <InvoiceScanDialog storeId={store.id} returnTo={scanFrom} onClose={() => setScanFrom(null)} onApply={applyScan} />}
+    {scanFrom && <InvoiceScanDialog enabled={scanEnabled} storeId={store.id} returnTo={scanFrom} onClose={() => setScanFrom(null)} onApply={applyScan} />}
     {error && <p className={'pu-alert' + (phase === 'uncertain' ? ' warn' : '')} role="alert">{error}</p>}
     <form className="pu-layout pu-form" onSubmit={submit} noValidate>
       <div className="pu-main">

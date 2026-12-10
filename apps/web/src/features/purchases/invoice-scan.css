@@ -35,3 +35,31 @@
   .invoice-table td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 700; color: var(--p-muted, #64756e); text-transform: uppercase; margin-bottom: 2px; }
   .invoice-choose { min-width: 0; }
 }
+
+/* Photo, gallery or PDF. */
+.invoice-pickers { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.invoice-pickers .photo-pickers { display: contents; }
+.invoice-file { font-weight: 700; }
+/* Lines that are not in the catalog become new products. */
+.invoice-new { display: grid; gap: 6px; min-width: 220px; }
+.invoice-tag { justify-self: start; padding: 2px 8px; border-radius: 999px; background: #e7f2ec; color: #1f5c48; font-size: 12px; font-weight: 750; }
+.invoice-new-attrs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.app-shell .invoice-new input { min-width: 0; width: 100%; }
+.invoice-new .pu-link { justify-self: start; font-size: 12.5px; }
+.invoice-new-products { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #cfe2d8; border-radius: 12px; background: #f6faf7; }
+.invoice-new-products h3 { margin: 0; font-size: 16px; }
+.invoice-new-products ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.invoice-new-products li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .8fr); gap: 8px 14px; align-items: end; padding-top: 10px; border-top: 1px solid #dbe9e1; }
+.invoice-new-products li:first-child { border-top: 0; padding-top: 0; }
+.invoice-new-products label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.app-shell .invoice-new-products :is(input, select) { width: 100%; min-width: 0; }
+.invoice-new-name { display: grid; gap: 2px; align-self: center; min-width: 0; }
+.invoice-new-name small, .invoice-new-products label small { font-size: 12px; font-weight: 500; color: var(--p-muted, #64756e); overflow-wrap: anywhere; }
+.invoice-new-products small.warn { color: #9a5b00; font-weight: 700; }
+@media (max-width: 640px) {
+  .invoice-new-products li { grid-template-columns: 1fr; }
+  .invoice-new { min-width: 0; }
+}
+/* The review needs room for the new-product fields: wider than other purchase dialogs on desktop. */
+.pu-dialog.wide:has(.invoice-review) { width: min(1080px, calc(100% - 28px)); }
+.invoice-table th[scope="row"] { min-width: 170px; max-width: 260px; }

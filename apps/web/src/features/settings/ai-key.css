@@ -1,0 +1,17 @@
+/* Configuración → Lectura de facturas con IA. Same card as Etiquetas. */
+.ai-key-card .ai-key-intro{margin:0 0 10px;color:var(--muted,#64756e);max-width:44rem}
+.ai-key-card .ai-key-state{margin:0 0 16px;padding:10px 12px;border-radius:10px;background:#f3ece4;color:#6b4a22}
+.ai-key-card .ai-key-state.on{background:#e7f2ec;color:#1f5c48}
+.ai-key-card .ai-key-warn,.ai-key-card .ai-key-note{margin:8px 0;padding:10px 12px;border-radius:10px;background:#fff6e5;color:#6b4a22;font-size:14px}
+.app-shell .ai-key-form{display:grid;gap:12px;max-width:44rem}
+.ai-key-form fieldset{display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
+.ai-key-form legend{margin-bottom:6px;font-weight:750}
+.ai-key-provider{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line,#d9e2dc);border-radius:10px;cursor:pointer}
+.ai-key-provider:has(input:checked){border-color:#1f5c48;background:#f4f8f5}
+.app-shell .ai-key-provider input{flex:none;width:20px;height:20px;min-height:0;margin:2px 0 0}
+.ai-key-provider span{display:grid;gap:2px}
+.ai-key-provider small{color:var(--muted,#64756e);font-size:14px;font-weight:400}
+.ai-key-input{display:grid;gap:6px;font-weight:750}
+.ai-key-card .ai-key-help{margin:0;font-size:14px;color:var(--muted,#64756e)}
+.ai-key-actions{display:flex;flex-wrap:wrap;gap:10px}
+.app-shell .ai-key-actions button{width:auto;min-height:44px}

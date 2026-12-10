@@ -18,6 +18,7 @@ Web y API comparten origen, así que la cookie `retail_session` sigue siendo `Se
 2. Firewall: `ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443 && ufw enable`.
 3. SSH solo por clave: `PasswordAuthentication no` en `/etc/ssh/sshd_config.d/`.
 4. Crear `/opt/retail/app/infra/production/.env` (permisos 600) a partir de `.env.example`, con una contraseña de base aleatoria generada en el servidor (`openssl rand -hex 32`). El archivo nunca sale del servidor ni se commitea.
+5. Para que cada comercio cargue su clave de IA (lectura de facturas en Configuración), agregar al mismo `.env` `SECRETS_KEY=` con `openssl rand -base64 32`, generada en el servidor. Cifra esas claves: si se cambia o se pierde, los comercios tienen que volver a cargarlas. Sin ella la pantalla avisa que no se pueden guardar claves. `ANTHROPIC_API_KEY` (opcional) es la clave de Claude del sistema, para los comercios que no cargan una propia.
 
 ## Desplegar
 

@@ -7,21 +7,24 @@ import (
 	"strconv"
 	"strings"
 
+	"retail-platform/api/internal/modules/aikeys"
 	"retail-platform/api/internal/modules/auth"
 	"retail-platform/api/internal/modules/inventory"
 	"retail-platform/api/internal/modules/purchases"
+	"retail-platform/api/internal/platform/config"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func registerPurchases(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.Service, anthropicKey string) {
+func registerPurchases(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.Service, cfg config.Config) {
 	service := purchases.New(db)
-	var reader purchases.InvoiceReader
-	if anthropicKey != "" {
-		reader = purchases.NewClaudeInvoiceReader(anthropicKey)
+	keys, err := aikeys.New(db, cfg.SecretsKey, cfg.AnthropicAPIKey != "", purchases.CheckKey)
+	if err != nil {
+		panic(err) // SECRETS_KEY was already validated as 32 bytes.
 	}
-	registerInvoiceScan(router, authService, purchases.NewInvoiceScanner(service, reader))
+	registerAIKey(router, authService, keys)
+	registerInvoiceScan(router, authService, purchases.NewInvoiceScanner(service, invoiceReaders(keys, cfg.AnthropicAPIKey)))
 	router.GET("/purchase-orders", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
 		limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "25"))
 		offset, offsetErr := strconv.Atoi(c.DefaultQuery("offset", "0"))
@@ -113,8 +116,9 @@ func purchaseOrderFilter(c *gin.Context) purchases.ListFilter {
 }
 
 func registerInvoiceScan(router *gin.RouterGroup, authService *auth.Service, scanner purchases.InvoiceScanner) {
-	router.GET("/purchase-orders/invoice-scan", authenticated(authService, func(c *gin.Context, _ auth.Identity) {
-		c.JSON(http.StatusOK, gin.H{"enabled": scanner.Enabled()})
+	router.GET("/purchase-orders/invoice-scan", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		enabled, err := scanner.Enabled(c.Request.Context(), actor)
+		respondPurchase(c, http.StatusOK, gin.H{"enabled": enabled}, err)
 	}))
 	// The photo is the raw request body; nothing is stored, the result is a proposal to review.
 	router.POST("/purchase-orders/invoice-scan", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
@@ -139,6 +143,12 @@ func respondPurchase(c *gin.Context, status int, result any, err error) {
 		fail(c, 415, "invoice_image", err.Error())
 	case errors.Is(err, purchases.ErrInvoiceUnreadable):
 		fail(c, 422, "invoice_unreadable", err.Error())
+	case errors.Is(err, purchases.ErrReaderBusy):
+		fail(c, 503, "ai_busy", purchases.ErrReaderBusy.Error())
+	case errors.Is(err, purchases.ErrReaderQuota):
+		fail(c, 429, "ai_quota", err.Error())
+	case errors.Is(err, aikeys.ErrKeyRejected), errors.Is(err, aikeys.ErrKeyLost):
+		fail(c, 503, "ai_key_rejected", err.Error())
 	case errors.Is(err, purchases.ErrInvalid), errors.Is(err, purchases.ErrReceiptInvalid):
 		fail(c, 400, "invalid_request", err.Error())
 	case errors.Is(err, purchases.ErrNotFound):

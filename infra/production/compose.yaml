@@ -27,8 +27,11 @@ services:
     environment: &api-environment
       DATABASE_URL: postgres://retail:${POSTGRES_PASSWORD}@db:5432/retail?sslmode=disable
       WEB_ORIGIN: https://${DOMAIN:?set DOMAIN in .env}${PUBLIC_PORT_SUFFIX:-}
-      # Optional: reading supplier invoices from a photo (purchases). Empty keeps it off.
+      # Optional: the server's own Claude key to read supplier invoices, used by commerces without their own key.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Encrypts the AI keys each commerce loads in Configuración (openssl rand -base64 32). Empty: they cannot load one.
+      # Do not change it once set: stored keys would have to be loaded again.
+      SECRETS_KEY: ${SECRETS_KEY:-}
       COOKIE_SECURE: "true"
       TRUSTED_PROXIES: 172.30.0.0/24,fd72:6574:6169::/64
     networks: [internal]

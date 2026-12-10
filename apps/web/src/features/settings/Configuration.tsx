@@ -6,6 +6,7 @@ import { StoreAdmin } from '../stores/StoreAdmin';
 import { UserAdmin } from '../users/UserAdmin';
 import { PricingAdmin } from '../pricing/PricingAdmin';
 import { LabelSettings } from './LabelSettings';
+import { AIKeySettings } from './AIKeySettings';
 import { PaymentAdjustmentSettings } from './PaymentAdjustmentSettings';
 
 export const configurationViews = [
@@ -44,6 +45,7 @@ export function Configuration({ view, branch, storeRevision, onStoresChanged, on
       </div>
       <PaymentAdjustmentSettings />
       <LabelSettings />
+      <AIKeySettings />
     </>}
     {view && view !== 'configuracion' && access[view] === 'denied' &&
       <p role="status">No tenés permiso para administrar {configurationViews.find(([id]) => id === view)?.[1].toLocaleLowerCase('es-AR')}.</p>}
