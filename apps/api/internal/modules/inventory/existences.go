@@ -137,7 +137,7 @@ func validExistenceFilter(filter ExistenceFilter) (ExistenceFilter, error) {
 		}
 	}
 	switch filter.Balance {
-	case "", "positive", "zero", "unrecorded":
+	case "", "positive", "few", "zero", "unrecorded":
 	default:
 		return ExistenceFilter{}, ErrInvalid
 	}
@@ -226,7 +226,7 @@ func queryExistences(ctx context.Context, tx pgx.Tx, tenantID, storeID string, f
 		LEFT JOIN store_price_list_assignments assigned ON (assigned.tenant_id,assigned.store_id)=($1,$2)
 		LEFT JOIN price_list_items price ON (price.tenant_id,price.price_list_id,price.variant_id)=($1,assigned.price_list_id,c.variant_id)
 		WHERE (NOT $9 OR b.low_stock) AND ($10='' OR
-			(c.variant_id IS NOT NULL AND ($10='positive' AND b.sellable>0 OR $10='zero' AND b.sellable=0 OR $10='unrecorded' AND b.on_hand IS NULL)))
+			(c.variant_id IS NOT NULL AND ($10='positive' AND b.sellable>0 OR $10='few' AND b.sellable BETWEEN 1 AND 3 OR $10='zero' AND b.sellable=0 OR $10='unrecorded' AND b.on_hand IS NULL)))
 	)
 	SELECT (SELECT jsonb_build_object(
 		'productsWithStock',count(DISTINCT product_id) FILTER (WHERE on_hand>0),

@@ -63,3 +63,7 @@
 /* The review needs room for the new-product fields: wider than other purchase dialogs on desktop. */
 .pu-dialog.wide:has(.invoice-review) { width: min(1080px, calc(100% - 28px)); }
 .invoice-table th[scope="row"] { min-width: 170px; max-width: 260px; }
+/* Supplier not found: pick or create it inside the review, full width. */
+.invoice-head > .invoice-supplier:has(.pu-finder-bar) { grid-column: 1 / -1; }
+.invoice-supplier .pu-finder-bar { margin-top: 6px; }
+.invoice-supplier .pu-options { max-height: 180px; overflow: auto; }

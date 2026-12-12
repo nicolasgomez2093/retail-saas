@@ -1,3 +1,4 @@
+import { FilterBar, FilterChips, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { api, ApiError, type CountClose, type CountHistory, type CountLine, type CountReview, type CountStatus, type InventoryCount, type Store } from '../../shared/api/client';
 import { InventoryVariantPicker, type Selected } from './InventoryVariantPicker';
@@ -384,20 +385,19 @@ export function StockCounts({ store, query, identityScope, context, scope, guard
           }}>Cancelar alta</button>
         </div>
       </form>}
-      <form className="counts-panel counts-filters" aria-label="Filtros de conteos" onSubmit={event => {
-        event.preventDefault(); setSearch(searchDraft.trim()); setPage(1);
-      }}>
-        <label>Buscar sesión<input type="search" placeholder="SKU, responsable o referencia" maxLength={160} value={searchDraft} onChange={event => setSearchDraft(event.target.value)} /></label>
-        <label>Estado<select value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
-          <option value="">Todos</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        <label>Ubicación<select value={location} onChange={event => { setLocation(event.target.value); setPage(1); }}>
-          <option value="">Todas</option>
-          {location && !history?.locations.some(item => item.id === location) && <option value={location}>Ubicación del enlace</option>}
-          {history?.locations.map(item => <option key={item.id} value={item.id}>{item.name}{item.active ? '' : ' · Inactiva'}</option>)}
-        </select></label>
-        <button>Buscar</button>
-      </form>
+      <FilterBar label="Filtros de conteos" className="fb-card">
+        <FilterSearch label="Buscar sesión" value={searchDraft} onChange={setSearchDraft} maxLength={160}
+          onSearch={() => { setSearch(searchDraft.trim()); setPage(1); }} placeholder="Buscá por SKU, responsable o referencia" />
+        <FilterRow>
+          <FilterChips label="Estado" value={status} onChange={(value) => { setStatus(value); setPage(1); }}
+            options={[{ value: '', label: 'Todos' }, ...Object.entries(states).map(([value, label]) => ({ value, label }))]} />
+          <FilterSelect label="Ubicación" value={location} onChange={(value) => { setLocation(value); setPage(1); }}>
+            <option value="">Todas</option>
+            {location && !history?.locations.some(item => item.id === location) && <option value={location}>Ubicación del enlace</option>}
+            {history?.locations.map(item => <option key={item.id} value={item.id}>{item.name}{item.active ? '' : ' · Inactiva'}</option>)}
+          </FilterSelect>
+        </FilterRow>
+      </FilterBar>
       {listing && <p className="counts-notice" role="status">Consultando conteos…</p>}
       {listError && <div className="counts-notice" role="alert">{listError} <button type="button" onClick={() => setListRead(value => value + 1)}>Reintentar lista</button></div>}
       {!listing && !listError && history?.items.length === 0 && <p className="counts-notice">{status || search || location ?

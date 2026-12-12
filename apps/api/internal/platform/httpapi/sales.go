@@ -28,6 +28,10 @@ func registerSales(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.
 		result, err := svc.SalesMarginReport(c.Request.Context(), actor, c.Query("store_id"), filter)
 		respondSale(c, http.StatusOK, result, err)
 	}))
+	router.GET("/reports/best-sellers", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		result, err := svc.BestSellers(c.Request.Context(), actor, c.Query("store_id"), c.Query("from_date"), c.Query("to_date"), c.Query("q"))
+		respondSale(c, http.StatusOK, result, err)
+	}))
 	router.GET("/reports/collections", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
 		limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "25"))
 		offset, offsetErr := strconv.Atoi(c.DefaultQuery("offset", "0"))
@@ -92,7 +96,7 @@ func registerSales(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.
 			return
 		}
 		result, err := svc.History(c.Request.Context(), actor, c.Query("store_id"), sales.HistoryFilter{
-			Number: c.Query("number"), Query: c.Query("q"), FromDate: c.Query("from_date"), ToDate: c.Query("to_date"), Method: c.Query("method"), CustomerID: c.Query("customer_id"), Limit: limit, Offset: offset,
+			Number: c.Query("number"), Query: c.Query("q"), FromDate: c.Query("from_date"), ToDate: c.Query("to_date"), Method: c.Query("method"), CustomerID: c.Query("customer_id"), SellerID: c.Query("seller_id"), Limit: limit, Offset: offset,
 		})
 		respondSale(c, http.StatusOK, result, err)
 	}))
@@ -187,6 +191,10 @@ func respondSale(c *gin.Context, status int, result any, err error) {
 		fail(c, 409, "receivable_amount_exceeds_balance", err.Error())
 	case errors.Is(err, sales.ErrCustomerRequired):
 		fail(c, 400, "sale_customer_required", err.Error())
+	case errors.Is(err, sales.ErrSellerRequired):
+		fail(c, 422, "sale_seller_required", err.Error())
+	case errors.Is(err, sales.ErrSellerNotFound):
+		fail(c, 409, "sale_seller_unavailable", err.Error())
 	case errors.Is(err, sales.ErrCustomerNotFound):
 		fail(c, 404, "sale_customer_not_found", err.Error())
 	case errors.Is(err, sales.ErrCreditBalance):

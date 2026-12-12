@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { FilterBar, FilterChips, FilterClear, FilterRow, FilterSearch } from '../../shared/ui/FilterBar';
+import { Fragment, useEffect, useState } from 'react';
 import { api, type CashRegisters, type Receivable, type ReceivablePage, type ReceivableStatus } from '../../shared/api/client';
 
 import '../purchases/purchases.css';
@@ -48,11 +49,6 @@ export function Receivables({ active, showAccounts, storeId, revision, ticketBus
     setOffset(0);
     setSelected(null);
     setExportError('');
-  }
-
-  function search(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!locked) applySearch(searchText);
   }
 
   function viewCustomer(id: string, name: string) {
@@ -123,33 +119,15 @@ export function Receivables({ active, showAccounts, storeId, revision, ticketBus
           if (person) viewCustomer(person.id, person.name);
         }} />
     </details>
-    <div className="customers-filters pu-card">
-      <form className="inventory-form" aria-label="Buscar fiados" onSubmit={search}
-        onReset={(event) => {
-          event.preventDefault();
-          if (locked) return;
-          setSearchText('');
-          applySearch('');
-          event.currentTarget.querySelector('input')?.focus();
-        }}>
-        <label>Cliente o número de venta<input name="q" type="search" value={searchText}
-          onChange={(event) => setSearchText(event.target.value)} maxLength={120} disabled={locked} /></label>
-        <button disabled={locked}>Buscar</button>
-        {(query || searchText) && <button className="customers-clear" type="reset" disabled={locked}>Limpiar búsqueda</button>}
-      </form>
-      <label>Estado del fiado
-        <select disabled={locked} value={status} onChange={(event) => {
-          const next = event.target.value;
-          setStatus(next === 'settled' || next === 'partial' ? next : 'pending');
-          setOffset(0);
-          setSelected(null);
-        }}>
-          <option value="pending">Pendientes</option>
-          <option value="partial">Con abonos</option>
-          <option value="settled">Saldados</option>
-        </select>
-      </label>
-    </div>
+    <FilterBar label="Filtros de fiados" className="fb-card receivables-fb">
+      <FilterSearch label="Cliente o número de venta" value={searchText} onChange={setSearchText} disabled={locked}
+        onSearch={() => applySearch(searchText)} placeholder="Buscá por cliente o número de venta" />
+      <FilterRow>
+        <FilterChips label="Estado del fiado" value={status} disabled={locked} onChange={(next) => { setStatus(next); setOffset(0); setSelected(null); }}
+          options={[{ value: 'pending', label: 'Pendientes' }, { value: 'partial', label: 'Con abonos' }, { value: 'settled', label: 'Saldados' }]} />
+        {query && <FilterClear disabled={locked} onClear={() => { setSearchText(''); applySearch(''); }} />}
+      </FilterRow>
+    </FilterBar>
     {customer && <div className="actions">
       <p role="status">Fiados de {customer.name}</p>
       <button className="button-secondary" type="button" disabled={locked} onClick={() => {

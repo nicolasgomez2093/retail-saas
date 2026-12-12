@@ -1,7 +1,8 @@
 import '../purchases/purchases.css';
 import './existences.css';
 import { LabelDialog } from '../catalog/LabelDialog';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { FilterBar, FilterChips, FilterClear, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { routeHref } from '../../app/routes';
 import { api, ApiError, type ExistenceAccess, type ExistenceDetail, type ExistencePage, type ExistenceRow, type LocationPage, type StockLocation, type Store, type Term } from '../../shared/api/client';
 import { CostCell, CostDialog, DownloadIcon, moneyOf, ValueSummary } from './InventoryCosts';
@@ -64,57 +65,56 @@ function VariantActions({ access, hasLocations, variantId }: { access: Existence
   </nav>;
 }
 
+type Availability = '' | 'positive' | 'few' | 'zero' | 'min' | 'unrecorded';
+const availabilityOptions: { value: Availability; label: string; title?: string }[] = [
+  { value: '', label: 'Todos' }, { value: 'positive', label: 'Con stock' },
+  { value: 'few', label: 'Pocas unidades', title: 'Entre 1 y 3 unidades vendibles' }, { value: 'zero', label: 'Sin stock' },
+  { value: 'min', label: 'Bajo el mínimo', title: 'Por debajo del mínimo configurado' },
+  { value: 'unrecorded', label: 'Sin registrar', title: 'Variantes que nunca tuvieron un saldo cargado' },
+];
+type ProductState = '' | 'active' | 'product-inactive' | 'variant-inactive';
+
+/** Inventory filters: the shared bar. Chips and selects apply at once; the search waits for Enter. */
 function FilterForm({ filters, categories, brands, locations, categoryError, brandError, onApply }: {
   filters: ExistenceQuery; categories?: Term[]; brands?: Term[]; locations?: StockLocation[]; categoryError?: boolean; brandError?: boolean;
   onApply: (filters: ExistenceQuery) => void;
 }) {
-  const [draft, setDraft] = useState(filters);
-  useEffect(() => setDraft(filters), [filters]);
-  const advancedCount = [draft.categoryId, draft.brandId, draft.producto, draft.variante, draft.bajo].filter(Boolean).length;
-  const update = (field: keyof ExistenceQuery, value: string) => setDraft(old => ({ ...old, [field]: value }));
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    onApply({ ...draft, page: '1', detalle: '' });
-  }
+  const [text, setText] = useState(filters.q);
+  useEffect(() => setText(filters.q), [filters.q]);
+  const apply = (changes: Partial<ExistenceQuery>) => onApply({ ...filters, q: text, ...changes, page: '1', detalle: '' });
+  const availability: Availability = filters.bajo === '1' ? 'min' : filters.saldo as Availability;
+  const state: ProductState = filters.producto === 'inactive' ? 'product-inactive' : filters.variante === 'inactive' ? 'variant-inactive'
+    : filters.producto === 'active' || filters.variante === 'active' ? 'active' : '';
+  const filtered = Boolean(filters.q || filters.categoryId || filters.brandId || filters.producto || filters.variante || filters.saldo || filters.ubicacion || filters.bajo);
   function term(field: 'categoryId' | 'brandId', label: string, items?: Term[]) {
-    return <label>{label}<select value={draft[field]} onChange={event => update(field, event.target.value)}>
-      <option value="">{(field === 'categoryId' ? categoryError : brandError) ? label + ' no disponible' : items ? items.length ? 'Todas' : field === 'categoryId' ? 'Sin categorías' : 'Sin marcas' : 'Consultando…'}</option>
-      {draft[field] && !items?.some(item => item.id === draft[field]) && <option value={draft[field]}>Filtro actual</option>}
+    return <FilterSelect label={label} value={filters[field]} onChange={(value) => apply({ [field]: value })}>
+      <option value="">{(field === 'categoryId' ? categoryError : brandError) ? 'No disponible' : items ? items.length ? 'Todas' : field === 'categoryId' ? 'Sin categorías' : 'Sin marcas' : 'Consultando…'}</option>
+      {filters[field] && !items?.some(item => item.id === filters[field]) && <option value={filters[field]}>Filtro actual</option>}
       {items?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>;
+    </FilterSelect>;
   }
-  return <form aria-label="Filtros de existencias" className="existences-filters" onSubmit={submit}>
-    <label className="existences-search">Buscar
-      <input name="q" type="search" data-scanner="" value={draft.q} onChange={event => update('q', event.target.value)} placeholder="Nombre, SKU o código de barras" />
-    </label>
-    <label>Ubicación
-      <select name="ubicacion" value={draft.ubicacion} onChange={event => update('ubicacion', event.target.value)}>
+  return <FilterBar label="Filtros de existencias" className="fb-card">
+    <FilterSearch label="Buscar en el inventario" value={text} onChange={setText} onSearch={() => apply({ q: text })}
+      placeholder="Buscá por nombre, SKU o código de barras" maxLength={160} />
+    <FilterRow>
+      <FilterChips label="Disponibilidad" value={availability} options={availabilityOptions}
+        onChange={(value) => apply(value === 'min' ? { bajo: '1', saldo: '' } : { bajo: '', saldo: value })} />
+      <FilterSelect label="Ubicación" value={filters.ubicacion} onChange={(value) => apply({ ubicacion: value })}>
         <option value="">Todas</option>
-        {draft.ubicacion && !locations?.some(item => item.id === draft.ubicacion) && <option value={draft.ubicacion}>Ubicación seleccionada</option>}
-        {locations?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.isSellable ? 'Vendible' : 'No vendible'}</option>)}
-      </select>
-    </label>
-    <label>Disponibilidad<select value={draft.saldo} onChange={event => update('saldo', event.target.value)}>
-      <option value="">Todas</option><option value="positive">Con stock vendible</option>
-      <option value="zero">Vendible cero</option><option value="unrecorded">Sin saldo registrado</option>
-    </select></label>
-    <details className="existences-extra" onKeyDown={closeDisclosureOnEscape}>
-      <summary>Más filtros{advancedCount ? ` (${advancedCount})` : ''}</summary>
-      <div className="existences-filters">
-        {term('categoryId', 'Categoría', categories)}
-        {term('brandId', 'Marca', brands)}
-        {(['producto', 'variante'] as const).map(field => <label key={field}>Estado {field === 'producto' ? 'del producto' : 'de la variante'}
-          <select value={draft[field]} onChange={event => update(field, event.target.value)}>
-            <option value="">Todos</option><option value="active">Activo</option><option value="inactive">Inactivo</option>
-          </select>
-        </label>)}
-        <label className="existences-check"><input type="checkbox" name="lowOnly" checked={draft.bajo === '1'} onChange={event => update('bajo', event.target.checked ? '1' : '')} />
-          Solo alertas de mínimo
-        </label>
-      </div>
-    </details>
-    <button className="existences-apply">Aplicar filtros</button>
-  </form>;
+        {filters.ubicacion && !locations?.some(item => item.id === filters.ubicacion) && <option value={filters.ubicacion}>Ubicación seleccionada</option>}
+        {locations?.map(item => <option key={item.id} value={item.id}>{item.name}{item.isSellable ? '' : ' (no vendible)'}</option>)}
+      </FilterSelect>
+      {term('categoryId', 'Categoría', categories)}
+      {term('brandId', 'Marca', brands)}
+      <FilterSelect label="Estado" value={state} onChange={(value) => apply(
+        value === 'active' ? { producto: 'active', variante: 'active' } : value === 'product-inactive' ? { producto: 'inactive', variante: '' }
+          : value === 'variant-inactive' ? { producto: '', variante: 'inactive' } : { producto: '', variante: '' })}>
+        <option value="">Todos</option><option value="active">Activos</option>
+        <option value="product-inactive">Producto inactivo</option><option value="variant-inactive">Variante inactiva</option>
+      </FilterSelect>
+      {filtered && <FilterClear onClear={() => { setText(''); onApply({ ...filters, q: '', categoryId: '', brandId: '', producto: '', variante: '', saldo: '', ubicacion: '', bajo: '', page: '1', detalle: '' }); }} />}
+    </FilterRow>
+  </FilterBar>;
 }
 
 function Summary({ summary }: Pick<ExistencePage, 'summary'>) {
@@ -431,7 +431,6 @@ export function Existences({ branch, hash, stockRevision, locationRevision, cont
           <ValueSummary summary={data.summary} access={data.access} />
           <Summary summary={data.summary} />
           {notice && <p className="existences-notice existences-done" role="status">{notice}</p>}
-          <p className="existences-scope">Vendible = lo que se puede vender ahora (sin reservas ni ubicaciones no vendibles).</p>
           {data.items.length ? <StockTable rows={data.items} filters={values} access={data.access} currency={data.summary.currency ?? 'ARS'}
             onSetCost={target => { setNotice(''); setCostTarget(target); }} /> :
             <p className="existences-notice" role="status">{page > 1 ? 'No hay resultados en esta página.' :

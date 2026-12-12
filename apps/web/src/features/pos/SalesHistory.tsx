@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { api, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type StockLocation } from '../../shared/api/client';
+import { api, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type Seller, type StockLocation } from '../../shared/api/client';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import { formatAmount } from '../catalog/quickProduct';
+import { FilterBar, FilterClear, FilterDates, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
 import '../purchases/purchases.css';
 import { methodLabels, ReturnOperation } from './ReturnOperation';
 import { beforeAdjustment } from './cartMath';
@@ -19,7 +20,11 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
   const [expanded, setExpanded] = useState('');
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState({ query: '', fromDate: '', toDate: '' });
+  const [filters, setFilters] = useState({ query: '', fromDate: '', toDate: '', sellerId: '' });
+  const [sellers, setSellers] = useState<Seller[]>([]);
+  useEffect(() => {
+    if (active) void api.sellers().then((list) => setSellers(list.items)).catch(() => undefined);
+  }, [active]);
   const [offset, setOffset] = useState(0);
   const [result, setResult] = useState<{ key: string; page?: SaleHistoryPage; error?: string } | null>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
@@ -36,7 +41,7 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
     let currentRequest = true;
     // A short number is a sale number; anything else (customer, product, SKU or barcode) is a text search.
     const number = /^\d{1,9}$/.test(filters.query) ? filters.query : '';
-    void api.saleHistory(storeId, number, offset, pageSize, { query: number ? '' : filters.query, fromDate: filters.fromDate, toDate: filters.toDate }).then((page) => {
+    void api.saleHistory(storeId, number, offset, pageSize, { query: number ? '' : filters.query, fromDate: filters.fromDate, toDate: filters.toDate, sellerId: filters.sellerId }).then((page) => {
       if (currentRequest) setResult({ key, page });
     }).catch((cause: unknown) => {
       if (currentRequest) setResult({ key, error: cause instanceof Error ? cause.message : 'No pudimos cargar las ventas.' });
@@ -48,19 +53,23 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
     onClose={() => { setOperation(null); setRetry((value) => value + 1); requestAnimationFrame(() => listHeading.current?.focus()); }} onDone={onReturned} />;
 
   const page = current?.page;
-  const filtered = Boolean(filters.query || filters.fromDate || filters.toDate);
+  const filtered = Boolean(filters.query || filters.fromDate || filters.toDate || filters.sellerId);
   return <section className="pu sales-history" aria-labelledby={uid}>
     <header className="pu-head">
       <div><h2 id={uid} ref={listHeading} tabIndex={-1}>Ventas, cambios y devoluciones</h2><p>Buscá una venta para reimprimir el ticket o registrar un cambio o devolución.</p></div>
     </header>
     <div className="pu-card">
-      <div className="pu-filters">
-        <label className="pu-search"><span aria-hidden="true">⌕</span>
-          <input type="search" value={search} maxLength={120} aria-label="Buscar venta" placeholder="N.º de venta, cliente, producto, SKU o código de barras…"
-            onChange={(event) => setSearch(event.target.value)} /></label>
-        <input type="date" aria-label="Desde" max={filters.toDate || '9999-12-31'} value={filters.fromDate} onChange={(event) => { setFilters({ ...filters, fromDate: event.target.value }); setOffset(0); }} />
-        <input type="date" aria-label="Hasta" min={filters.fromDate || undefined} max="9999-12-31" value={filters.toDate} onChange={(event) => { setFilters({ ...filters, toDate: event.target.value }); setOffset(0); }} />
-      </div>
+      <FilterBar label="Filtros de ventas">
+        <FilterSearch label="Buscar venta" value={search} onChange={setSearch} placeholder="Buscá por N.º de venta, cliente, producto, SKU o código de barras" />
+        <FilterRow>
+          <FilterDates fromDate={filters.fromDate} toDate={filters.toDate} onChange={(range) => { setFilters({ ...filters, ...range }); setOffset(0); }} />
+          {sellers.length > 0 && <FilterSelect label="Vendedor" value={filters.sellerId} onChange={(value) => { setFilters({ ...filters, sellerId: value }); setOffset(0); }}>
+            <option value="">Todos</option>
+            {sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name}{seller.status === 'inactive' ? ' (inactivo)' : ''}</option>)}
+          </FilterSelect>}
+          {filtered && <FilterClear onClear={() => { setSearch(''); setFilters({ ...filters, query: '', fromDate: '', toDate: '', sellerId: '' }); setOffset(0); }} />}
+        </FilterRow>
+      </FilterBar>
       {active && !current && <p className="pu-status" role="status">Consultando ventas…</p>}
       {current?.error && <div className="pu-panelbody"><p className="pu-alert" role="alert">{current.error}</p>
         <button type="button" className="pu-btn" onClick={() => setRetry((value) => value + 1)}>Reintentar</button></div>}
@@ -68,7 +77,8 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
         <p>{filtered ? 'Probá con el número del ticket, el nombre del cliente o escaneá la etiqueta del producto.' : 'Las ventas confirmadas aparecen acá.'}</p></div>
         : <ul className="pu-rows">{page.items.map((sale) => <li key={sale.id} className={'pu-row sale-row' + (expanded === sale.id ? ' open' : '')}>
           <div><b>V-{sale.number} · {show(sale.currency, sale.total)}</b>
-            <small>{dates.format(new Date(sale.createdAt))}{sale.units ? ' · ' + sale.units + ' u.' : ''}{sale.products ? ' · ' + sale.products : ''}</small></div>
+            <small>{dates.format(new Date(sale.createdAt))}{sale.units ? ' · ' + sale.units + ' u.' : ''}{sale.products ? ' · ' + sale.products : ''}</small>
+            {sale.seller && <small className="sale-seller">Vendedor: <strong>{sale.seller}</strong></small>}</div>
           <span>{sale.customer ? <span className="pu-pill warning">{sale.onCredit ? 'Fiado · ' : ''}{sale.customer}</span> : <span className="pu-pill muted">Consumidor final</span>}</span>
           <span>{sale.returns ? <span className="pu-pill sale-returns-pill">⇄ {sale.returns === 1 ? '1 cambio o devolución' : sale.returns + ' cambios o devoluciones'}</span>
             : <small>Sin cambios</small>}</span>

@@ -8,7 +8,7 @@ La lectura de facturas (ADR 0064) solo aceptaba fotos y dependía de una clave d
 
 - **Clave por comercio** en Configuración → «Lectura de facturas con IA». Solo la ve y la cambia quien tiene `users:manage_tenant` (el dueño).
   - Proveedores: **Gemini** (`gemini-3.5-flash-lite`, tiene plan gratis) o **Claude** (`claude-opus-5-5`, pago por uso).
-  - La pantalla avisa que, en el plan gratis de Gemini, Google puede usar lo enviado para mejorar sus productos.
+  - La pantalla ya no muestra el aviso sobre el uso de datos en el plan gratis de Gemini (lo pidió el comercio el 11/12/2026).
   - Antes de guardarla se comprueba con el proveedor listando modelos, lo que no tiene costo.
   - Se guarda cifrada con AES-256-GCM usando `SECRETS_KEY` del entorno de la API. El cifrado va atado al comercio y al proveedor: una fila copiada a otro comercio no se puede descifrar.
   - Solo quedan visibles el proveedor y los últimos 4 caracteres. La API nunca devuelve la clave.

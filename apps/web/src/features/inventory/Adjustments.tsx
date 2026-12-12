@@ -1,3 +1,4 @@
+import { FilterBar, FilterSearch } from '../../shared/ui/FilterBar';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api, type ExistenceDetail, type ExistencePage, type LocationPage, type StockAdjustment, type StockMovement, type Store } from '../../shared/api/client';
 import { InventoryVariantPicker, type Selected } from './InventoryVariantPicker';
@@ -334,12 +335,10 @@ export function Adjustments({ store, locations, locationId, onLocation, linkedVa
     {!adjusting && locationId && !forbidden && <div className="adjustment-panel">
       <h2>Mínimos por variante</h2>
       {!locations.canManageMinimums && <p className="adjustment-notice">Podés consultar los mínimos. Tu rol no permite modificarlos.</p>}
-      <form aria-label="Buscar mínimos" className="adjustment-min-search" onSubmit={event => {
-        event.preventDefault(); setQuery(draftQuery.trim()); setPage(1);
-      }}>
-        <label>Producto o SKU<input name="minSearch" type="search" maxLength={160} value={draftQuery}
-          onChange={event => setDraftQuery(event.target.value)} /></label><button>Buscar</button>
-      </form>
+      <FilterBar label="Buscar mínimos">
+        <FilterSearch label="Producto o SKU" value={draftQuery} onChange={setDraftQuery} maxLength={160}
+          onSearch={() => { setQuery(draftQuery.trim()); setPage(1); }} placeholder="Buscá por producto o SKU" />
+      </FilterBar>
       {!list.result && <p role="status">Consultando mínimos…</p>}
       {list.result?.data && <>
         {list.result.data.items.length === 0 && <p role="status">{query ? 'No hay coincidencias para esta búsqueda.' : 'Todavía no hay variantes activas para consultar.'}</p>}

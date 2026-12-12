@@ -1,0 +1,52 @@
+/* One filter bar for every section: compact, a search on top and chips and small selects underneath.
+   «.fb.fb» on purpose: it outweighs the generic form styles of each section (e.g. .pu inputs). */
+.app-shell .fb { display: grid; gap: .55rem; padding: .6rem .75rem; }
+.app-shell .fb.fb .fb-query { display: flex; gap: .4rem; align-items: center; }
+.app-shell .fb.fb .fb-query input[type="search"] { flex: 1; min-width: 0; width: auto; min-height: 40px; margin: 0; }
+.app-shell .fb.fb .fb-go { width: auto; min-width: 0; min-height: 40px; padding: 0 1rem; margin: 0; }
+.app-shell .fb.fb .fb-row { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; }
+
+/* Chips: a segmented control. Works with buttons (aria-pressed) and with radio inputs inside labels. */
+.app-shell .fb.fb .fb-chips { display: inline-flex; flex-wrap: wrap; margin: 0; padding: 2px; border: 1px solid var(--line, #d9e2dc); border-radius: 9px; background: var(--surface, #fff); }
+.app-shell .fb.fb .fb-chips:disabled, .app-shell .fb.fb .fb-chips[aria-disabled="true"] { opacity: .55; }
+.app-shell .fb.fb .fb-chips > button, .app-shell .fb.fb .fb-chips > label > span {
+  display: block; width: auto; min-width: 0; min-height: 0; margin: 0; padding: .28rem .6rem; border: 0; border-radius: 7px; background: none; box-shadow: none;
+  font-size: .84rem; font-weight: 700; line-height: 1.35; color: var(--muted, #64756e); white-space: nowrap; cursor: pointer; }
+.app-shell .fb.fb .fb-chips > button:hover:not(:disabled), .app-shell .fb.fb .fb-chips > label:hover > span { color: var(--ink, #20342d); background: #f1f5f2; }
+.app-shell .fb.fb .fb-chips > button[aria-pressed="true"], .app-shell .fb.fb .fb-chips > label > input:checked + span { background: var(--accent, #22664f); color: #fff; }
+.app-shell .fb.fb .fb-chips > label { position: relative; margin: 0; }
+.app-shell .fb.fb .fb-chips > label > input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.app-shell .fb.fb .fb-chips > label > input:focus-visible + span { outline: 2px solid var(--accent, #22664f); outline-offset: 1px; }
+.app-shell .fb.fb .fb-chips > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Small selects with the label inside the pill. */
+.app-shell .fb.fb .fb-select { display: inline-flex; align-items: center; gap: .3rem; width: auto; margin: 0; padding-inline-start: .55rem;
+  border: 1px solid var(--line, #d9e2dc); border-radius: 8px; background: var(--surface, #fff); font-size: .72rem; font-weight: 700; color: var(--muted, #64756e); }
+.app-shell .fb.fb .fb-select select { width: auto; min-width: 0; min-height: 32px; max-width: 11rem; margin: 0; padding: 0 1.3rem 0 .1rem; border: 0; border-radius: 8px;
+  background-color: transparent; font-size: .8rem; font-weight: 700; color: var(--ink, #20342d); box-shadow: none; }
+.app-shell .fb.fb .fb-query .fb-select select { min-height: 38px; }
+
+.app-shell .fb.fb .fb-dates { display: inline-flex; align-items: center; gap: .2rem; padding-inline-start: .55rem; border: 1px solid var(--line, #d9e2dc); border-radius: 8px;
+  background: var(--surface, #fff); font-size: .72rem; font-weight: 700; color: var(--muted, #64756e); }
+.app-shell .fb.fb .fb-dates input { width: auto; min-width: 0; min-height: 32px; margin: 0; padding: 0 .35rem; border: 0; border-radius: 8px; background: transparent;
+  font-size: .8rem; font-weight: 700; color: var(--ink, #20342d); }
+
+.app-shell .fb.fb .fb-clear { width: auto; min-width: 0; min-height: 32px; margin: 0; padding: 0 .4rem; border: 0; background: none; box-shadow: none;
+  color: var(--accent, #22664f); font-size: .84rem; font-weight: 700; text-decoration: underline; }
+.app-shell .fb.fb .fb-label { font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #64756e); }
+/* Labels that wrap a select directly (shared field components) look like the pills above. */
+.app-shell .fb.fb .fb-selects { display: contents; }
+.app-shell .fb.fb .fb-selects > label { display: inline-flex; align-items: center; gap: .3rem; width: auto; margin: 0; padding-inline-start: .55rem;
+  border: 1px solid var(--line, #d9e2dc); border-radius: 8px; background: var(--surface, #fff); font-size: .72rem; font-weight: 700; color: var(--muted, #64756e); }
+.app-shell .fb.fb .fb-selects > label select { width: auto; min-width: 0; min-height: 32px; max-width: 11rem; margin: 0; padding: 0 1.3rem 0 .1rem; border: 0;
+  background-color: transparent; font-size: .8rem; font-weight: 700; color: var(--ink, #20342d); box-shadow: none; }
+/* When the bar stands alone (not inside a card), it gets its own frame. */
+.app-shell .fb.fb-card { border: 1px solid var(--line, #d9e2dc); border-radius: .7rem; background: var(--canvas, #f6f8f5); }
+/* «Más»: rarely used text filters, tucked away. */
+.app-shell .fb.fb .fb-more { display: inline-flex; align-items: center; gap: .35rem; }
+.app-shell .fb.fb .fb-more > summary { padding: .3rem .5rem; border-radius: 7px; color: var(--accent, #22664f); font-size: .84rem; font-weight: 700; cursor: pointer; list-style: none; }
+.app-shell .fb.fb .fb-more > summary::after { content: ' ▾'; }
+.app-shell .fb.fb .fb-more[open] > summary::after { content: ' ▴'; }
+.app-shell .fb.fb .fb-more input { width: 12rem; min-height: 32px; margin: 0; padding: 0 .5rem; font-size: .8rem; }
+.app-shell .fb.fb .fb-chips > label > input { border: 0; padding: 0; }
+.app-shell .rp-fb { margin-bottom: 16px; }

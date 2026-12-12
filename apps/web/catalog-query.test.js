@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const file = await readFile(new URL('./src/features/catalog/catalogQuery.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(file, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const { readCatalogQuery: read, updateCatalogHash: update, isCatalogHash } =
+const { readCatalogQuery: read, updateCatalogHash: update, isCatalogHash, loadedRange, loadedPreset } =
   await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 const uuid = 'abcdef12-1234-1234-1234-123456789abc';
 
@@ -47,4 +47,19 @@ test('U03 · límites, offset y round trip', () => {
   const hash = update('#/productos?q=café&keep=a?b', { page: 4001 });
   assert.equal(read(hash).values.q, 'café');
   assert.equal(update(hash, { page: 4001 }), hash);
+});
+
+test('U04 · stock, fecha de carga y orden', () => {
+  const values = read('#/productos?stock=out&from=2026-12-01&to=2026-12-11&sort=newest').values;
+  assert.deepEqual([values.stock, values.from, values.to, values.sort], ['out', '2026-12-01', '2026-12-11', 'newest']);
+  assert.equal(read('#/productos?stock=algo').errors[0].field, 'stock');
+  assert.equal(read('#/productos?sort=precio').errors[0].field, 'sort');
+  assert.equal(read('#/productos?from=2026-02-30').errors[0].field, 'from');
+  assert.equal(read('#/productos?from=2026-12-10&to=2026-12-01').errors[0].field, 'to');
+  assert.equal(update('#/productos', { stock: 'in', sort: '', page: 1 }), '#/productos?stock=in');
+  assert.deepEqual(loadedRange('week', '2026-12-11'), { from: '2026-12-05', to: '2026-12-11' });
+  assert.deepEqual(loadedRange('thisMonth', '2026-12-11'), { from: '2026-12-01', to: '2026-12-11' });
+  assert.equal(loadedPreset('2026-11-12', '2026-12-11', '2026-12-11'), 'month30');
+  assert.equal(loadedPreset('', '', '2026-12-11'), '');
+  assert.equal(loadedPreset('2026-12-02', '2026-12-09', '2026-12-11'), 'custom');
 });

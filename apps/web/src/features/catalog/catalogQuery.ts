@@ -2,10 +2,10 @@ const catalogPath = '#/productos';
 export const catalogPageSize = 25;
 export const catalogLastPage = 4001;
 
-const fields = ['q', 'categoryId', 'brandId', 'page'] as const;
+const fields = ['q', 'categoryId', 'brandId', 'stock', 'from', 'to', 'sort', 'page'] as const;
 type Field = typeof fields[number];
-const defaults = { q: '', categoryId: '', brandId: '', page: 1 };
-const labels = { q: 'Nombre o SKU', categoryId: 'Categoría', brandId: 'Marca', page: 'Página', encoding: 'URL' };
+const defaults = { q: '', categoryId: '', brandId: '', stock: '', from: '', to: '', sort: '', page: 1 };
+const labels = { q: 'Nombre o SKU', categoryId: 'Categoría', brandId: 'Marca', stock: 'Stock', from: 'Cargados desde', to: 'Cargados hasta', sort: 'Orden', page: 'Página', encoding: 'URL' };
 
 export function isCatalogHash(hash: string) {
   return hash === catalogPath || hash.startsWith(catalogPath + '?');
@@ -52,6 +52,20 @@ function validated(field: Field, value: string) {
     }
     return Number(decoded);
   }
+  if (field === 'stock') {
+    if (!['', 'in', 'low', 'out'].includes(decoded)) throw new Error('Usá «in» (con stock), «low» (pocas unidades) u «out» (sin stock).');
+    return decoded;
+  }
+  if (field === 'sort') {
+    if (decoded !== '' && decoded !== 'newest') throw new Error('El único orden alternativo es «newest».');
+    return decoded;
+  }
+  if (field === 'from' || field === 'to') {
+    if (decoded && (!/^\d{4}-\d{2}-\d{2}$/.test(decoded) || new Date(decoded + 'T00:00:00Z').toISOString().slice(0, 10) !== decoded)) {
+      throw new Error('Usá una fecha con el formato AAAA-MM-DD.');
+    }
+    return decoded;
+  }
   if (decoded && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(decoded)) {
     throw new Error('El identificador debe ser un UUID canónico.');
   }
@@ -78,6 +92,9 @@ export function readCatalogQuery(hash: string) {
         ? 'La codificación porcentual o UTF-8 es inválida.' : (cause as Error).message });
     }
   }
+  if (values.from && values.to && values.from > values.to) {
+    errors.push({ field: 'to', label: labels.to, message: 'La fecha Hasta debe ser igual o posterior a la fecha Desde.' });
+  }
   return { values, errors, offset: (values.page - 1) * catalogPageSize };
 }
 
@@ -89,4 +106,36 @@ export function updateCatalogHash(hash: string, changes: Partial<typeof defaults
     if (value !== undefined && value !== defaults[field]) kept.push(field + '=' + encodeURIComponent(String(value)));
   }
   return catalogPath + (kept.length ? '?' + kept.join('&') : '');
+}
+
+export type LoadedPreset = '' | 'today' | 'week' | 'month30' | 'thisMonth' | 'custom';
+export const loadedPresets: { id: LoadedPreset; label: string }[] = [
+  { id: '', label: 'Cualquier fecha' }, { id: 'today', label: 'Hoy' }, { id: 'week', label: 'Últimos 7 días' },
+  { id: 'month30', label: 'Últimos 30 días' }, { id: 'thisMonth', label: 'Este mes' }, { id: 'custom', label: 'Elegir fechas' },
+];
+
+function minusDays(day: string, days: number) {
+  const date = new Date(day + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** The load dates of a preset, counted back from «today» (YYYY-MM-DD) and including it. */
+export function loadedRange(preset: Exclude<LoadedPreset, 'custom'>, today: string): { from: string; to: string } {
+  switch (preset) {
+    case '': return { from: '', to: '' };
+    case 'today': return { from: today, to: today };
+    case 'week': return { from: minusDays(today, 6), to: today };
+    case 'month30': return { from: minusDays(today, 29), to: today };
+    case 'thisMonth': return { from: today.slice(0, 8) + '01', to: today };
+  }
+}
+
+/** Which preset the dates in the address correspond to, or «custom». */
+export function loadedPreset(from: string, to: string, today: string): LoadedPreset {
+  const preset = loadedPresets.find(({ id }) => id !== 'custom' && (() => {
+    const range = loadedRange(id as Exclude<LoadedPreset, 'custom'>, today);
+    return range.from === from && range.to === to;
+  })());
+  return preset ? preset.id : 'custom';
 }

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FilterBar, FilterClear, FilterDates, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
 import { api, ApiError, type HistoryMovement, type MovementHistory, type MovementHistoryDetail, type MovementLocation, type Store } from '../../shared/api/client';
 import { routeHref } from '../../app/routes';
 import { existenceDefaults, existencesHref } from './existencesQuery';
@@ -19,49 +20,42 @@ function Timestamp({ value, zone, detailed }: { value: string; zone: string; det
   </time>;
 }
 
+/** Movement filters: the shared bar. Type, location and dates apply at once; the texts wait for Enter. */
 function Filters({ filters, locations, onApply }: {
   filters: MovementQuery; locations: MovementLocation[]; onApply: (filters: MovementQuery) => void;
 }) {
   const [draft, setDraft] = useState(filters);
   useEffect(() => { setDraft(filters); }, [filters]);
-  const advanced = [draft.desde, draft.hasta, draft.responsable, draft.referencia].filter(Boolean).length;
-  function set(field: keyof MovementQuery, value: string) {
-    setDraft(current => ({ ...current, [field]: value }));
-  }
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    onApply({ ...draft, siguiente: '', anterior: '', detalle: '' });
-  }
-  return <form className="movement-filters" aria-label="Filtros de movimientos" onSubmit={submit}>
-    <label className="movement-search">Producto o SKU
-      <input name="q" type="search" placeholder="Nombre o SKU" value={draft.q} onChange={event => set('q', event.target.value)} />
-    </label>
-    <label>Tipo<select name="tipo" value={draft.tipo} onChange={event => set('tipo', event.target.value)}>
-      <option value="">Todos</option>
-      {Object.entries(movementKinds).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select></label>
-    <label>Ubicación<select name="ubicacion" value={draft.ubicacion} onChange={event => set('ubicacion', event.target.value)}>
-      <option value="">Todas</option>
-      {draft.ubicacion && !locations.some(location => location.id === draft.ubicacion) &&
-        <option value={draft.ubicacion}>Ubicación filtrada</option>}
-      {locations.map(location => <option key={location.id} value={location.id}>{location.name} ({location.code}){location.active ? '' : ' · Inactiva'}</option>)}
-    </select></label>
-    <details className="movement-advanced" onKeyDown={event => {
-      if (event.key !== 'Escape' || !event.currentTarget.open) return;
-      event.preventDefault();
-      event.currentTarget.open = false;
-      event.currentTarget.querySelector('summary')?.focus();
-    }}>
-      <summary>Más filtros{advanced ? ' (' + advanced + ')' : ''}</summary>
-      <div className="movement-advanced-fields">
-        <label>Desde<input name="desde" type="date" lang="es-AR" value={draft.desde} onChange={event => set('desde', event.target.value)} /></label>
-        <label>Hasta<input name="hasta" type="date" lang="es-AR" value={draft.hasta} onChange={event => set('hasta', event.target.value)} /></label>
-        <label>Responsable<input name="responsable" type="search" placeholder="Nombre o ID" value={draft.responsable} onChange={event => set('responsable', event.target.value)} /></label>
-        <label>Referencia<input name="referencia" type="search" placeholder="UUID de la operación" value={draft.referencia} onChange={event => set('referencia', event.target.value)} /></label>
-      </div>
-    </details>
-    <button className="movement-apply">Aplicar filtros</button>
-  </form>;
+  const apply = (changes: Partial<MovementQuery>) => onApply({ ...draft, ...changes, siguiente: '', anterior: '', detalle: '' });
+  const advanced = [filters.responsable, filters.referencia].filter(Boolean).length;
+  const filtered = Boolean(filters.q || filters.tipo || filters.ubicacion || filters.desde || filters.hasta || filters.responsable || filters.referencia);
+  const text = (field: 'responsable' | 'referencia', placeholder: string) => <input type="search" aria-label={field === 'responsable' ? 'Responsable' : 'Referencia'}
+    placeholder={placeholder} value={draft[field]} onChange={event => setDraft(current => ({ ...current, [field]: event.target.value }))}
+    onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); apply({}); } }} />;
+  return <FilterBar label="Filtros de movimientos" className="fb-card">
+    <FilterSearch label="Producto o SKU" value={draft.q} onChange={value => setDraft(current => ({ ...current, q: value }))}
+      onSearch={() => apply({})} placeholder="Buscá por nombre o SKU" maxLength={160} />
+    <FilterRow>
+      <FilterSelect label="Tipo" value={filters.tipo} onChange={value => apply({ tipo: value })}>
+        <option value="">Todos</option>
+        {Object.entries(movementKinds).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </FilterSelect>
+      <FilterSelect label="Ubicación" value={filters.ubicacion} onChange={value => apply({ ubicacion: value })}>
+        <option value="">Todas</option>
+        {filters.ubicacion && !locations.some(location => location.id === filters.ubicacion) && <option value={filters.ubicacion}>Ubicación filtrada</option>}
+        {locations.map(location => <option key={location.id} value={location.id}>{location.name}{location.active ? '' : ' · Inactiva'}</option>)}
+      </FilterSelect>
+      <FilterDates fromDate={filters.desde} toDate={filters.hasta} onChange={range => {
+        if (!range.fromDate || !range.toDate || range.fromDate <= range.toDate) apply({ desde: range.fromDate, hasta: range.toDate });
+      }} />
+      <details className="fb-more" open={advanced > 0 || undefined}>
+        <summary>Más{advanced ? ' (' + advanced + ')' : ''}</summary>
+        {text('responsable', 'Responsable')}
+        {text('referencia', 'Referencia de la operación')}
+      </details>
+      {filtered && <FilterClear onClear={() => onApply({ ...filters, q: '', tipo: '', ubicacion: '', desde: '', hasta: '', responsable: '', referencia: '', siguiente: '', anterior: '', detalle: '' })} />}
+    </FilterRow>
+  </FilterBar>;
 }
 
 function Location({ data, branch }: { data: MovementLocation; branch: string }) {

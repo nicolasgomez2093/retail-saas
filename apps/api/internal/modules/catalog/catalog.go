@@ -6,6 +6,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"retail-platform/api/internal/modules/auth"
@@ -44,7 +45,7 @@ func requireRevision(expected, current int64) error {
 
 var barcodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$`)
 
-const productFields = "id,name,description,status,category_id,brand_id,revision"
+const productFields = "id,name,description,status,category_id,brand_id,revision,created_at"
 const variantFields = `v.id,v.product_id,v.sku,v.size,v.color,v.status,v.revision,v.size_id,v.color_id,
 	ARRAY(SELECT code FROM barcodes WHERE (tenant_id,variant_id)=(v.tenant_id,v.id)
 	      ORDER BY is_primary DESC,code),
@@ -58,6 +59,23 @@ type Product struct {
 	CategoryID  *string `json:"categoryId"`
 	BrandID     *string `json:"brandId"`
 	Revision    int64   `json:"revision"`
+	// CreatedAt is when it was loaded into the catalog; absent where a product is read without it.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+}
+
+// lowStockUnits is the most a variant can have to count as «pocas unidades».
+const lowStockUnits = "3"
+
+// ListFilter narrows the product list beyond the text search.
+type ListFilter struct {
+	CategoryID, BrandID, StoreID string
+	// Stock: "in" keeps products with available units in the store, "out" the ones without,
+	// "low" the ones with some size or color down to lowStockUnits; needs StoreID.
+	Stock string
+	// CreatedFrom and CreatedTo are local dates (YYYY-MM-DD) of loading, inclusive.
+	CreatedFrom, CreatedTo string
+	// Sort: "name" (default) or "newest".
+	Sort string
 }
 
 type ProductInput struct {
@@ -101,24 +119,54 @@ type Service struct {
 
 func New(db *pgxpool.Pool) Service { return Service{db: db, imageSlots: make(chan struct{}, 2)} }
 
-func (s Service) List(ctx context.Context, actor auth.Identity, query, categoryID, brandID, storeID string, limit, offset int) (Page, error) {
+func (s Service) List(ctx context.Context, actor auth.Identity, query string, filter ListFilter, limit, offset int) (Page, error) {
 	query = strings.TrimSpace(query)
+	categoryID, brandID, storeID := filter.CategoryID, filter.BrandID, filter.StoreID
 	category, categoryOK := parseID(categoryID)
 	brand, brandOK := parseID(brandID)
 	store, storeOK := parseID(storeID)
 	if (storeID != "" && !storeOK) || (categoryID != "" && !categoryOK) || (brandID != "" && !brandOK) || !validText(query, 160, false) || limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
 		return Page{}, ErrInvalid
 	}
+	if filter.Stock != "" && (filter.Stock != "in" && filter.Stock != "out" && filter.Stock != "low" || storeID == "") ||
+		filter.Sort != "" && filter.Sort != "name" && filter.Sort != "newest" {
+		return Page{}, ErrInvalid
+	}
+	for _, day := range []string{filter.CreatedFrom, filter.CreatedTo} {
+		if parsed, err := time.Parse(time.DateOnly, day); day != "" && (err != nil || parsed.Format(time.DateOnly) != day) {
+			return Page{}, ErrInvalid
+		}
+	}
+	if filter.CreatedFrom != "" && filter.CreatedTo != "" && filter.CreatedFrom > filter.CreatedTo {
+		return Page{}, ErrInvalid
+	}
+	order := "name,id"
+	if filter.Sort == "newest" {
+		order = "created_at DESC,id"
+	}
 	var page Page
 	err := s.withAccess(ctx, actor, false, func(tx pgx.Tx, manage bool) error {
 		rows, err := tx.Query(ctx, "SELECT "+productFields+` FROM products p
 			WHERE tenant_id=$1 AND ($3 OR status='active')
 			AND ($6::uuid IS NULL OR category_id=$6) AND ($7::uuid IS NULL OR brand_id=$7)
+			AND ($9='' OR (p.created_at AT TIME ZONE (SELECT timezone FROM tenants WHERE id=$1))::date >= NULLIF($9,'')::date)
+			AND ($10='' OR (p.created_at AT TIME ZONE (SELECT timezone FROM tenants WHERE id=$1))::date <= NULLIF($10,'')::date)
+			AND ($11='' OR CASE WHEN $11='low' THEN EXISTS (
+				SELECT 1 FROM product_variants v JOIN stock_balances b ON (b.tenant_id,b.variant_id)=(v.tenant_id,v.id)
+				JOIN stock_locations l ON (l.tenant_id,l.id)=(b.tenant_id,b.location_id)
+				WHERE (v.tenant_id,v.product_id)=(p.tenant_id,p.id) AND v.status='active' AND l.store_id=$8::uuid
+				GROUP BY v.id HAVING sum(b.quantity_on_hand-b.quantity_reserved) BETWEEN 1 AND `+lowStockUnits+`)
+			ELSE ($11='in') = EXISTS (
+				SELECT 1 FROM product_variants v JOIN stock_balances b ON (b.tenant_id,b.variant_id)=(v.tenant_id,v.id)
+				JOIN stock_locations l ON (l.tenant_id,l.id)=(b.tenant_id,b.location_id)
+				WHERE (v.tenant_id,v.product_id)=(p.tenant_id,p.id) AND v.status='active' AND l.store_id=$8::uuid
+				GROUP BY v.id HAVING sum(b.quantity_on_hand-b.quantity_reserved) > 0) END)
 			AND (
 				$2='' OR strpos(lower(name),lower($2))>0 OR EXISTS (
 					SELECT 1 FROM product_variants v WHERE (v.tenant_id,v.product_id)=(p.tenant_id,p.id)
 					AND ($3 OR v.status='active') AND strpos(lower(v.sku),lower($2))>0))
-			ORDER BY name,id LIMIT $4 OFFSET $5`, actor.TenantID, query, manage, limit+1, offset, category, brand)
+			ORDER BY `+order+` LIMIT $4 OFFSET $5`, actor.TenantID, query, manage, limit+1, offset, category, brand,
+			nullableStore(storeID), filter.CreatedFrom, filter.CreatedTo, filter.Stock)
 		if err != nil {
 			return err
 		}
@@ -288,7 +336,7 @@ func parseID(id string) (pgtype.UUID, bool) {
 }
 
 func readProduct(row pgx.Row, product *Product) error {
-	return writeError(row.Scan(&product.ID, &product.Name, &product.Description, &product.Status, &product.CategoryID, &product.BrandID, &product.Revision))
+	return writeError(row.Scan(&product.ID, &product.Name, &product.Description, &product.Status, &product.CategoryID, &product.BrandID, &product.Revision, &product.CreatedAt))
 }
 
 func validateProductFields(product Product) error {
@@ -327,4 +375,11 @@ func writeError(err error) error {
 		}
 	}
 	return err
+}
+
+func nullableStore(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
 }

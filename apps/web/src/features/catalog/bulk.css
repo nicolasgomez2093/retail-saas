@@ -47,3 +47,6 @@
   .bulk-bar-actions button { flex: 1 1 auto; }
 }
 .bulk-table thead th:first-child { text-align: left; }
+
+/* Products: the shared filter bar (shared/ui/filter-bar.css) in place of the old grid of fields. */
+.products-view .catalog-search.fb { grid-template-columns: minmax(0, 1fr); }

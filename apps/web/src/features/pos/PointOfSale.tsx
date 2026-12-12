@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, useId } from 'react';
-import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type StockLocation, type Store } from '../../shared/api/client';
+import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import { InventoryVariantPicker, type FavoriteProduct, type Selected } from '../inventory/InventoryVariantPicker';
 import { CustomerPicker } from './CustomerPicker';
@@ -7,6 +7,7 @@ import { Reservations } from './Reservations';
 import { Receivables } from './Receivables';
 import { paymentLabels, paymentMethods, SalePaymentBreakdown } from './SalePayments';
 import { SalesHistory } from './SalesHistory';
+import { SellerPicker } from './SellerPicker';
 import { posPrice } from './priceDisplay';
 import { cartTotals, lineTotal, validAdjustment, validDiscount, validQuantity } from './cartMath';
 import './pos-cart.css';
@@ -111,6 +112,23 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const [method, setMethod] = useState<CheckoutMethod>('cash');
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [choosingCustomer, setChoosingCustomer] = useState(false);
+  // Active sellers of the commerce; when there are any, every sale names one. Chosen again for each sale.
+  const [sellers, setSellers] = useState<Seller[]>([]);
+  const [sellerId, setSellerId] = useState('');
+  const loadSellers = useRef(() => {});
+  loadSellers.current = () => {
+    void api.sellers().then((list) => {
+      const active = list.items.filter((item) => item.status === 'active');
+      setSellers(active);
+      setSellerId((current) => active.some((item) => item.id === current) ? current : '');
+    }).catch(() => undefined);
+  };
+  useEffect(() => {
+    loadSellers.current();
+    const refresh = () => { if (document.visibilityState === 'visible') loadSellers.current(); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
   const [manualAdjustment, setManualAdjustment] = useState<ManualAdjustment | null>(null);
   const [methodAdjustments, setMethodAdjustments] = useState<Partial<PaymentAdjustments>>({});
   const [discountLine, setDiscountLine] = useState('');
@@ -272,6 +290,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
       setAllocations({});
       setMethod('cash');
       setCustomer(null);
+      setSellerId('');
       setChoosingCustomer(false);
       setManualAdjustment(null);
       setCheckoutOpen(false);
@@ -292,6 +311,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
           : cause.code === 'sale_location_unavailable' ? ' Elegí un depósito vendible para continuar.' : '';
         setRejection(message(cause) + guidance);
         if (cause.code === 'reservation_deposit_changed') onSold();
+        if (cause.code === 'sale_seller_required' || cause.code === 'sale_seller_unavailable') loadSellers.current();
         if (cause.code === 'sale_adjustment_changed') void api.paymentAdjustments().then(setMethodAdjustments).catch(() => undefined);
         if (cause.code === 'sale_price_changed' || cause.code === 'sale_price_missing') {
           try { await refreshPrices(); } catch {
@@ -314,6 +334,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
         expectedDeposit: reservation?.deposit?.amount,
         items: cart.map((line) => ({ variantId: line.id, quantity: Number(line.quantity), expectedUnitPrice: line.price ?? '', discountPercent: Number(line.discountPercent || 0) || undefined })),
         ...(customer && !reservation ? { customerId: customer.id } : {}),
+        ...(sellerId ? { sellerId } : {}),
         ...(adjustmentSource ? { adjustmentPercent, adjustmentSource } : {}),
         ...paymentInput(),
       };
@@ -438,7 +459,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   }
 
   const paymentVisible = checkoutOpen && cart.length > 0;
-  const canCheckout = canSell && cartValid && due >= 0n;
+  const sellerMissing = sellers.length > 0 && !sellerId;
+  const canCheckout = canSell && cartValid && due >= 0n && !sellerMissing;
 
   function selectPayment(next: CheckoutMethod) {
     setMethod(next);
@@ -549,7 +571,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const checkoutBlocked = !canSell ? 'Elegí una caja abierta y un depósito vendible.'
     : cart.some((line) => line.price === null) ? 'Quitá los productos sin precio o volvé a agregarlos cuando tengan precio en la lista activa.'
     : !cartValid ? 'Corregí las cantidades o descuentos marcados para continuar.'
-    : due < 0n ? 'Revisá el importe de la seña antes de cobrar.' : '';
+    : due < 0n ? 'Revisá el importe de la seña antes de cobrar.'
+    : sellerMissing ? 'Tocá el nombre de quien hizo la venta.' : '';
   const checkoutBlockId = instanceId + '-checkout-blocked';
   const sessionErrorId = sessionId && !activeSession ? instanceId + '-session-error' : undefined;
   const locationErrorId = locationId && !activeLocation ? instanceId + '-location-error' : undefined;
@@ -621,6 +644,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                   setAllocations({});
                   setMethod('cash');
                   setCustomer(null);
+                  setSellerId('');
                   setError('');
                   showCatalog(true);
                 }
@@ -834,6 +858,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
               </div>
               <div className="pos-cart-footer">
                 {!paymentVisible && discountSummary}
+                {sellers.length > 0 && <SellerPicker sellers={sellers} value={sellerId} disabled={locked} missing={sellerMissing}
+                  noteId={checkoutBlockId} onChange={(id) => { setSellerId(id); setRejection(''); }} />}
                 <p className="pos-total">{paymentVisible ? 'Total a cobrar' : 'Total'} <strong>{cartValid && (!paymentVisible || due >= 0n) ? display(decimalText(paymentVisible ? due : total)) : 'Pendiente'}</strong></p>
                 {checkoutBlocked && <p id={checkoutBlockId} className="pos-validation-note" role="status">{checkoutBlocked}</p>}
                 <div role="status" className="pos-payment-progress">{busy && confirming.current ? 'Confirmando la venta…' : ''}</div>

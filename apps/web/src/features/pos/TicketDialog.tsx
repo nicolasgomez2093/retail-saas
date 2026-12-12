@@ -28,6 +28,7 @@ function TicketBody({ ticket, paper }: { ticket: SaleTicket; paper: PaperWidth }
         <p className="receipt-notice"><strong>COMPROBANTE NO FISCAL</strong><b>NO VÁLIDO COMO FACTURA</b></p>
         <h3>Venta N.º {sale.number}</h3>
         <time dateTime={sale.createdAt}>{datetime}</time>
+        {sale.seller && <div className="receipt-seller">Vendedor: {sale.seller.name}</div>}
         {sale.customer && <p className="receipt-customer">Cliente: <strong>{sale.customer.name}</strong>
           {sale.customer.document && <><br />DNI/CUIT: {sale.customer.document}</>}</p>}
       </header>

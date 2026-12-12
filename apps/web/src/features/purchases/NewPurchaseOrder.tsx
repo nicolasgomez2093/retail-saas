@@ -43,7 +43,7 @@ export function NewPurchaseOrder({ store, currency, onClose, onSaved, onCreatePr
 
   function applyScan(order: ScannedOrder) {
     setScanFrom(null);
-    if (order.supplier && !supplier) setSupplier(order.supplier);
+    if (order.supplier) setSupplier(order.supplier);
     if (order.reference && !reference.trim()) setReference(order.reference);
     setLines((current) => {
       const next = [...current];

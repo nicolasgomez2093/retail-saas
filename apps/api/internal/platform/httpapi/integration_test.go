@@ -4581,6 +4581,11 @@ func TestIdentityAcrossTenants(t *testing.T) {
 				t.Fatalf("filtro %s: %+v", filter, page.Items)
 			}
 		}
+		// The only variant with stock has 7 units: «pocas unidades» is 1 to 3.
+		decode(base + "&q=EX1&saldo=few")
+		if len(page.Items) != 0 {
+			t.Fatalf("pocas unidades: %+v", page.Items)
+		}
 		decode(base + "&q=EX1&page=2")
 		if len(page.Items) != 0 || page.HasMore || page.Summary.VariantsSellable != 1 {
 			t.Fatalf("página agotada: %+v", page)

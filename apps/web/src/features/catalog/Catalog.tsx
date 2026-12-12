@@ -19,6 +19,7 @@ import { ProductPhotos } from './ProductPhotos';
 import { ClassificationEditor, ClassificationFields, ClassificationSummary } from './Classifications';
 
 import { catalogLastPage, isCatalogHash, readCatalogQuery, updateCatalogHash } from './catalogQuery';
+import { autoApply, CatalogMoreFilters, CatalogSort, CatalogStockChips, extraFiltersFrom } from './CatalogFilters';
 
 const emptyClassifications: Classifications = { categories: [], brands: [] };
 
@@ -136,7 +137,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
   const ready = stores !== null;
   const parsed = readCatalogQuery(hash);
   const { values, errors, offset } = parsed;
-  const { q: query, categoryId, brandId, page: pageNumber } = values;
+  const { q: query, categoryId, brandId, stock, from: loadedFrom, to: loadedTo, sort, page: pageNumber } = values;
   const [reload, setReload] = useState(0);
   const listKey = [navigation, scope, priceRevision, stockRevision, reload].join(':');
   const [list, setList] = useState<{ key: string; page?: CatalogPage; error?: string }>();
@@ -337,7 +338,8 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
     const current = () => subscribed && scopeIsCurrent() && routeIsCurrent() &&
       latestListKey.current === listKey && listGeneration.current === attempt &&
       permissionGeneration.current === permission && accessRef.current !== 'session';
-    void api.products(query, offset, { categoryId: categoryId || null, brandId: brandId || null }, branchId)
+    void api.products(query, offset, { categoryId: categoryId || null, brandId: brandId || null }, branchId,
+      { stock, from: loadedFrom, to: loadedTo, sort })
       .then((result) => {
         if (!current()) return;
         applyAccess(result.canManage ? 'manage' : 'read');
@@ -451,7 +453,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
     }
     const classifications = classificationsFrom(fields);
     navigate({ q: String(fields.get('q') ?? ''), categoryId: classifications.categoryId ?? '',
-      brandId: classifications.brandId ?? '', page: 1 });
+      brandId: classifications.brandId ?? '', ...extraFiltersFrom(fields), page: 1 });
   }
 
   function focusView() {
@@ -748,7 +750,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
   const editing = form === 'edit' ? detail?.product : undefined;
   const recordReadable = access !== 'read' || (detail?.product.status !== 'inactive' && (form !== 'variant' || editedVariant?.status !== 'inactive'));
   const listVisible = (!detail && !form) || !recordReadable;
-  const hasFilters = Boolean(query || categoryId || brandId);
+  const hasFilters = Boolean(query || categoryId || brandId || stock || loadedFrom || loadedTo);
   const classificationName = (terms: Term[], id: string | null) => terms.find((term) => term.id === id)?.name;
 
 
@@ -827,10 +829,22 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
               scope={scope} protect={protectIdentifiers} />
           </div>
         </section>}
-        <form key={hash} ref={attachFilters} onSubmit={(event) => void search(event)} className="catalog-search" aria-label="Buscar productos">
-          <label>Buscar<input name="q" type="search" defaultValue={query} data-scanner="" placeholder="Nombre, SKU o código de barras" /></label>
-          <ClassificationFields values={filterOptions(classifications, categoryId, brandId)} current={{ categoryId, brandId }} filtering states={classificationStates} onRetry={retryClassification} />
-          <button name="catalogSubmit" disabled={busy || errors.length > 0}>Buscar productos</button>
+        <form key={hash} ref={attachFilters} onSubmit={(event) => void search(event)} onChange={autoApply}
+          className="catalog-search catalog-filter-bar fb" aria-label="Buscar productos">
+          <div className="fb-query">
+            <input name="q" type="search" aria-label="Buscar" defaultValue={query} data-scanner="" placeholder="Buscá por nombre, SKU o código de barras" />
+            <CatalogSort sort={sort} />
+            <button name="catalogSubmit" className="fb-go" disabled={busy || errors.length > 0}>Buscar</button>
+          </div>
+          <div className="fb-row">
+            <CatalogStockChips stock={stock} storeName={branch?.name} />
+            <div className="fb-selects">
+              <ClassificationFields values={filterOptions(classifications, categoryId, brandId)} current={{ categoryId, brandId }} filtering states={classificationStates} onRetry={retryClassification} />
+              <CatalogMoreFilters from={loadedFrom} to={loadedTo} />
+              {(hasFilters || sort) && <button type="button" className="fb-clear" disabled={busy}
+                onClick={() => navigate({ q: '', categoryId: '', brandId: '', stock: '', from: '', to: '', sort: '', page: 1 })}>Quitar filtros</button>}
+            </div>
+          </div>
         </form>
         {page && (page.items.length === 0 ? <p className="products-empty" role="status">
           {pageNumber > 1 ? 'No hay resultados en esta página.'

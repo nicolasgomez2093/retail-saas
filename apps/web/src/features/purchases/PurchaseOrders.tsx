@@ -7,12 +7,13 @@ import { PurchaseReceiptHistory } from './PurchaseReceiptHistory';
 import { Modal, ReceiptLabels } from './PurchaseParts';
 import { paymentSummary, SupplierPayments } from './SupplierPayments';
 import { itemLabel, lineCents, money, moneyText, orderCode, orderedUnits, pendingUnits, receivedUnits, statusLabels, statusTone, sumCents } from './purchaseFormat';
+import { FilterBar, FilterChips, FilterClear, FilterDates, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
 import './purchases.css';
 
 const pageSize = 25;
 const emptyFilters: PurchaseOrderFilters = { status: '', payment: '', query: '', fromDate: '', toDate: '' };
 
-type Screen = { kind: 'list' } | { kind: 'new' } | { kind: 'receive'; order: PurchaseOrder } | { kind: 'received'; order: PurchaseOrder; receipt: PurchaseReceipt };
+type Screen = { kind: 'list' } | { kind: 'new' } | { kind: 'receive'; order: PurchaseOrder } | { kind: 'received'; order: PurchaseOrder; receipt: PurchaseReceipt; priceNotice: string };
 
 export function PurchaseOrders({ stores, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct }: {
   stores: Store[]; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
@@ -108,8 +109,8 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
     onCreateProduct={onCreateProduct}
     onSaved={(order) => { backToList('Pedido ' + orderCode(order.number) + ' registrado. El stock no cambió.'); setDetail({ order, opener: null }); }} />;
   if (screen.kind === 'receive') return <PurchaseReceiptForm order={screen.order} onClose={() => backToList()}
-    onSaved={(receipt) => { setScreen({ kind: 'received', order: screen.order, receipt }); onReceived(); refresh(); }} />;
-  if (screen.kind === 'received') return <ReceiptResult order={screen.order} receipt={screen.receipt}
+    onSaved={(receipt, priceNotice) => { setScreen({ kind: 'received', order: screen.order, receipt, priceNotice }); onReceived(); refresh(); }} />;
+  if (screen.kind === 'received') return <ReceiptResult order={screen.order} receipt={screen.receipt} priceNotice={screen.priceNotice}
     onFinish={() => backToList()} onOpenOrder={() => {
       const id = screen.order.id;
       backToList();
@@ -146,23 +147,23 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
         <div><h3>Órdenes de compra</h3><p>Proveedores y estado de recepción</p></div>
         {page && page.items.length > 0 && <button type="button" className="pu-link" disabled={exporting} onClick={() => void downloadCSV()}>{exporting ? 'Preparando CSV…' : 'Descargar CSV'}</button>}
       </div>
-      <div className="pu-filters">
-        <label className="pu-search"><span aria-hidden="true">⌕</span>
-          <input type="search" value={search} maxLength={120} aria-label="Buscar pedidos" placeholder="Buscar por proveedor, OC, comprobante, producto o SKU…"
-            onChange={(event) => setSearch(event.target.value)} /></label>
-        <select aria-label="Estado del pedido" value={filters.status} onChange={(event) => { setFilters({ ...filters, status: event.target.value as PurchaseOrderStatusFilter }); setOffset(0); }}>
-          <option value="">Todos los estados</option>
-          <option value="pending">Por recibir</option>
-          {(Object.keys(statusLabels) as (keyof typeof statusLabels)[]).map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
-        </select>
-        <select aria-label="Pagos al proveedor" value={filters.payment ?? ''} onChange={(event) => { setFilters({ ...filters, payment: event.target.value as PurchaseOrderFilters['payment'] }); setOffset(0); }}>
-          <option value="">Todos los pagos</option>
-          <option value="due">Con saldo a pagar</option>
-          <option value="paid">Pagados</option>
-        </select>
-        <input type="date" aria-label="Desde" max={filters.toDate || '9999-12-31'} value={filters.fromDate} onChange={(event) => { setFilters({ ...filters, fromDate: event.target.value }); setOffset(0); }} />
-        <input type="date" aria-label="Hasta" min={filters.fromDate || undefined} max="9999-12-31" value={filters.toDate} onChange={(event) => { setFilters({ ...filters, toDate: event.target.value }); setOffset(0); }} />
-      </div>
+      <FilterBar label="Filtros de pedidos">
+        <FilterSearch label="Buscar pedidos" value={search} onChange={setSearch} placeholder="Buscá por proveedor, OC, comprobante, producto o SKU" />
+        <FilterRow>
+          <FilterChips label="Estado del pedido" value={filters.status} onChange={(value) => { setFilters({ ...filters, status: value }); setOffset(0); }}
+            options={[{ value: '' as PurchaseOrderStatusFilter, label: 'Todos' }, { value: 'pending' as PurchaseOrderStatusFilter, label: 'Por recibir' },
+              ...(Object.keys(statusLabels) as (keyof typeof statusLabels)[]).map((status) => ({ value: status as PurchaseOrderStatusFilter, label: statusLabels[status] }))]} />
+          <FilterSelect label="Pagos" value={filters.payment ?? ''} onChange={(value) => { setFilters({ ...filters, payment: value as PurchaseOrderFilters['payment'] }); setOffset(0); }}>
+            <option value="">Todos</option>
+            <option value="due">Con saldo a pagar</option>
+            <option value="paid">Pagados</option>
+          </FilterSelect>
+          <FilterDates fromDate={filters.fromDate} toDate={filters.toDate} onChange={(range) => { setFilters({ ...filters, ...range }); setOffset(0); }} />
+          {(search || filters.status || filters.payment || filters.fromDate || filters.toDate) && <FilterClear onClear={() => {
+            setSearch(''); setFilters({ ...filters, status: '' as PurchaseOrderStatusFilter, payment: '' as PurchaseOrderFilters['payment'], fromDate: '', toDate: '' }); setOffset(0);
+          }} />}
+        </FilterRow>
+      </FilterBar>
       {supplierId && <p className="pu-status" style={{ padding: '12px 20px', borderBottom: '1px solid var(--p-line)' }}>
         Pedidos de <b>{supplierName || page?.items[0]?.supplierName || 'este proveedor'}</b> · <a href="#/compras/ordenes">Ver todos</a></p>}
       {!current && <p className="pu-status" role="status">Consultando pedidos…</p>}

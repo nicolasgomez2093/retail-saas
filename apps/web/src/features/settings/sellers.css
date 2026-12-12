@@ -1,0 +1,18 @@
+/* Configuración → Vendedores. Same card as Etiquetas and the AI key. */
+.seller-card .seller-list,.seller-card .seller-inactive ul{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px;max-width:44rem}
+.seller-card .seller-list li,.seller-card .seller-inactive li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line,#d9e2dc);border-radius:10px}
+.seller-card .seller-list strong,.seller-card .seller-inactive span{flex:1 1 10rem;font-size:1.05rem}
+.app-shell .seller-card button{width:auto;min-height:40px}
+.seller-card .seller-rename{display:flex;flex-wrap:wrap;gap:8px;flex:1}
+.seller-card .seller-rename input{flex:1 1 12rem}
+.app-shell .seller-card .seller-add{display:flex;flex-wrap:wrap;align-items:end;gap:10px;max-width:44rem}
+.seller-card .seller-add label{display:grid;gap:6px;flex:1 1 16rem;font-weight:750}
+.seller-card .seller-inactive{margin-top:14px;max-width:44rem}
+.seller-card .seller-inactive summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+.seller-card .seller-list li,.seller-card .seller-inactive li{margin:0}
+.app-shell .seller-card .seller-default{display:flex;flex-wrap:wrap;align-items:end;gap:10px;max-width:44rem;margin:0 0 16px;padding:12px;border-radius:10px;background:#f4f8f5}
+.seller-card .seller-default label,.seller-card .seller-percent{display:grid;gap:6px;font-weight:750}
+.seller-card .seller-default label span,.seller-card .seller-percent span{display:flex;align-items:center;gap:6px}
+.seller-card .seller-default input,.seller-card .seller-percent input{width:5.5rem}
+.seller-card .seller-default small,.seller-card .seller-rename small{flex-basis:100%;color:var(--muted,#64756e);font-size:13px}
+.app-shell .seller-card button.seller-commission{border:1px solid var(--line,#d9e2dc);border-radius:999px;background:#fff;color:var(--accent,#22664f);font-weight:750;padding:0 12px;min-height:34px}

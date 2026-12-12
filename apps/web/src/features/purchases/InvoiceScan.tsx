@@ -5,7 +5,7 @@ import { PhotoPickers, preparePhoto } from '../catalog/ProductPhotos';
 import { formatAmount, parsePrice } from '../catalog/quickProduct';
 import { groupId, groupNewProducts, quickVariantsFor } from './invoiceProducts';
 import { itemLabel, newKey } from './purchaseFormat';
-import { Modal, VariantFinder, type Picked } from './PurchaseParts';
+import { Modal, SupplierPicker, VariantFinder, type Picked } from './PurchaseParts';
 import './invoice-scan.css';
 
 export type ScannedOrder = { supplier: Supplier | null; reference: string; lines: { picked: Picked; quantity: string; cost: string }[] };
@@ -191,8 +191,10 @@ export function InvoiceScanDialog({ enabled: known, storeId, returnTo, onClose, 
     </div>}
     {(phase === 'review' || phase === 'creating') && scan && <div className="invoice-review">
       <div className="invoice-head">
-        <div><span className="pu-hint">Proveedor leído</span><b>{scan.supplier || 'No se lee'}</b>{scan.supplierTaxId && <small>CUIT {scan.supplierTaxId}</small>}
-          <small className={supplier ? 'ok' : 'warn'}>{supplier ? '✓ Coincide con «' + supplier.name + '»' : 'No está en tus proveedores: elegilo en el pedido.'}</small></div>
+        <div className="invoice-supplier"><span className="pu-hint">Proveedor leído</span><b>{scan.supplier || 'No se lee'}</b>{scan.supplierTaxId && <small>CUIT {scan.supplierTaxId}</small>}
+          {supplier ? <small className="ok">✓ Proveedor del pedido: «{supplier.name}» <button type="button" className="pu-link" disabled={busy} onClick={() => setSupplier(null)}>Cambiar</button></small>
+            : <><small className="warn">No está en tus proveedores: buscalo o crealo acá, sin perder la factura.</small>
+              <SupplierPicker value={null} disabled={busy} initialQuery={scan.supplier ?? ''} initialTaxId={scan.supplierTaxId ?? ''} onChange={setSupplier} /></>}</div>
         <label>Comprobante<input value={reference} maxLength={60} disabled={busy} onChange={(event) => setReference(event.target.value)} /></label>
         {scan.date && <div><span className="pu-hint">Fecha</span><b>{scan.date.split('-').reverse().join('/')}</b></div>}
       </div>

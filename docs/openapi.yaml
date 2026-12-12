@@ -861,6 +861,22 @@ paths:
         - name: brandId
           in: query
           schema: {type: string, format: uuid}
+        - name: stock
+          in: query
+          description: in = con unidades vendibles en la sucursal; low = algún talle o color con 1 a 3 unidades; out = sin unidades. Requiere store_id.
+          schema: {type: string, enum: [in, low, out]}
+        - name: created_from
+          in: query
+          description: Cargados desde este día, inclusive, en la zona horaria del comercio.
+          schema: {type: string, format: date}
+        - name: created_to
+          in: query
+          description: Cargados hasta este día, inclusive.
+          schema: {type: string, format: date}
+        - name: sort
+          in: query
+          description: name (por defecto) o newest (los últimos cargados primero).
+          schema: {type: string, enum: [name, newest]}
         - name: limit
           in: query
           schema: {type: integer, minimum: 1, maximum: 100, default: 25}
@@ -869,7 +885,7 @@ paths:
           schema: {type: integer, minimum: 0, maximum: 100000, default: 0}
       responses:
         '200':
-          description: Página ordenada por nombre e identificador.
+          description: Página ordenada por nombre e identificador, o por fecha de carga con sort=newest.
           content:
             application/json:
               schema:
@@ -1588,7 +1604,7 @@ paths:
         - {name: brandId, in: query, schema: {type: string, format: uuid}}
         - {name: producto, in: query, schema: {type: string, enum: [active, inactive]}}
         - {name: variante, in: query, schema: {type: string, enum: [active, inactive]}}
-        - {name: saldo, in: query, schema: {type: string, enum: [positive, zero, unrecorded]}}
+        - {name: saldo, in: query, schema: {type: string, enum: [positive, few, zero, unrecorded]}}
         - {name: ubicacion, in: query, schema: {type: string, format: uuid}}
         - {name: bajo, in: query, schema: {type: string, enum: ['0', '1']}}
         - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 4001, default: 1}}
@@ -1618,7 +1634,7 @@ paths:
         - {name: brandId, in: query, schema: {type: string, format: uuid}}
         - {name: producto, in: query, schema: {type: string, enum: [active, inactive]}}
         - {name: variante, in: query, schema: {type: string, enum: [active, inactive]}}
-        - {name: saldo, in: query, schema: {type: string, enum: [positive, zero, unrecorded]}}
+        - {name: saldo, in: query, schema: {type: string, enum: [positive, few, zero, unrecorded]}}
         - {name: ubicacion, in: query, schema: {type: string, format: uuid}}
         - {name: bajo, in: query, schema: {type: string, enum: ['0', '1']}}
       responses:
@@ -3650,6 +3666,10 @@ paths:
           in: query
           description: Ventas de un cliente (nombrado en la venta, en su fiado o en su reserva).
           schema: {type: string, format: uuid}
+        - name: seller_id
+          in: query
+          description: Ventas de un vendedor.
+          schema: {type: string, format: uuid}
         - name: q
           in: query
           description: Coincidencia parcial con el cliente (ventas fiadas o de reservas) o el producto, o igualdad exacta con un SKU o un código de barras vendido.
@@ -3725,6 +3745,7 @@ paths:
               properties:
                 onCredit: {type: boolean, default: false}
                 customerId: {type: string, format: uuid, description: 'Cliente de la venta. Obligatorio en ventas fiadas y opcional en las demás; el ticket muestra su nombre y DNI.'}
+                sellerId: {type: string, format: uuid, description: 'Quién hizo la venta. Obligatorio mientras el comercio tenga vendedores activos (422 sale_seller_required); un vendedor inactivo o de otro comercio devuelve 409 sale_seller_unavailable.'}
                 adjustmentPercent:
                   type: integer
                   minimum: -50
@@ -3787,6 +3808,61 @@ paths:
         '404': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '500': {$ref: '#/components/responses/Error'}
+  /api/v1/reports/best-sellers:
+    get:
+      operationId: bestSellers
+      summary: Productos más vendidos de una sucursal, abiertos por talle y color, con el stock que queda.
+      description: >-
+        Unidades que se llevaron los clientes en el período (lo vendido y lo entregado en cambios, menos las devoluciones).
+        Hasta 30 productos; cada uno con todas sus variantes activas, aunque no se hayan vendido, y lo vendible hoy en la sucursal.
+        También suma las unidades por talle y por color de todos los productos.
+      parameters:
+        - {name: store_id, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: from_date, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to_date, in: query, required: true, schema: {type: string, format: date}}
+        - {name: q, in: query, description: Producto o SKU., schema: {type: string, maxLength: 120}}
+      responses:
+        '200':
+          description: Ranking.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [timezone, products, sizes, colors]
+                properties:
+                  timezone: {type: string}
+                  products:
+                    type: array
+                    items:
+                      type: object
+                      required: [currency, productId, product, netUnits, netSales, available, variants]
+                      properties:
+                        currency: {type: string}
+                        productId: {type: string, format: uuid}
+                        product: {type: string}
+                        netUnits: {type: integer}
+                        netSales: {type: string}
+                        available: {type: integer}
+                        variants:
+                          type: array
+                          items:
+                            type: object
+                            required: [variantId, sku, size, color, unitsSold, returnedUnits, netUnits, netSales, available]
+                            properties:
+                              variantId: {type: string, format: uuid}
+                              sku: {type: string}
+                              size: {type: string}
+                              color: {type: string}
+                              unitsSold: {type: integer}
+                              returnedUnits: {type: integer}
+                              netUnits: {type: integer}
+                              netSales: {type: string}
+                              available: {type: integer}
+                  sizes: {type: array, items: {type: object, required: [value, netUnits], properties: {value: {type: string}, netUnits: {type: integer}}}}
+                  colors: {type: array, items: {type: object, required: [value, netUnits], properties: {value: {type: string}, netUnits: {type: integer}}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
   /api/v1/reports/collections:
     get:
       operationId: getCollectionsReport
@@ -4446,6 +4522,285 @@ paths:
         '400': {$ref: '#/components/responses/Error'}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
+  /api/v1/sellers:
+    get:
+      operationId: listSellers
+      summary: Listar los vendedores del comercio (activos primero).
+      description: Cualquier usuario activo puede leerlos, porque Vender los muestra. canManage indica si el usuario puede cambiarlos (users:manage_tenant).
+      responses:
+        '200':
+          description: Vendedores.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, canManage]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Seller'}}
+                  canManage: {type: boolean}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createSeller
+      summary: Agregar un vendedor (solo un nombre, sin usuario).
+      description: Requiere users:manage_tenant. Hasta 30 vendedores activos; el nombre no se repite sin importar mayúsculas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 40}
+      responses:
+        '201':
+          description: Vendedor creado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Seller'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/sellers/{id}:
+    patch:
+      operationId: updateSeller
+      summary: Cambiar el nombre de un vendedor o darlo de baja o de alta.
+      description: Requiere users:manage_tenant. Las ventas anteriores conservan el nombre con el que se hicieron.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: {type: string, minLength: 1, maxLength: 40}
+                status: {type: string, enum: [active, inactive]}
+                commissionPercent: {type: [string, 'null'], description: Porcentaje propio; null vuelve al general.}
+      responses:
+        '200':
+          description: Vendedor actualizado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Seller'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/settings/seller-commission:
+    put:
+      operationId: setSellerCommission
+      summary: Fijar el porcentaje de comisión general de los vendedores.
+      description: Requiere users:manage_tenant. Se usa para cada vendedor sin porcentaje propio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [percent]
+              properties:
+                percent: {type: string, pattern: '^\d{1,3}([.,]\d{1,2})?$', examples: ['10', '7,5']}
+      responses:
+        '200':
+          description: Porcentaje guardado.
+          content:
+            application/json:
+              schema: {type: object, required: [percent], properties: {percent: {type: string}}}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /api/v1/seller-commissions:
+    get:
+      operationId: listSellerCommissions
+      summary: Comisión de cada vendedor en un período.
+      description: >-
+        Requiere users:manage_tenant. Sobre el precio del ticket: la venta suma lo cobrado en caja, lo fiado suma cuando se cobra,
+        las devoluciones y los cambios ajustan el día que se hacen. Incluye los pagos registrados que tocan el período.
+      parameters:
+        - name: from_date
+          in: query
+          required: true
+          description: Primer día, en la zona horaria del comercio.
+          schema: {type: string, format: date}
+        - name: to_date
+          in: query
+          required: true
+          description: Último día, inclusive. Hasta un año después de from_date.
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Comisiones.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SellerCommissions'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /api/v1/sellers/{id}/commissions:
+    get:
+      operationId: getSellerCommission
+      summary: Cuenta de un vendedor con cada movimiento, para el resumen que se le envía.
+      description: Requiere users:manage_tenant.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: from_date
+          in: query
+          required: true
+          description: Primer día, en la zona horaria del comercio.
+          schema: {type: string, format: date}
+        - name: to_date
+          in: query
+          required: true
+          description: Último día, inclusive. Hasta un año después de from_date.
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Cuenta del vendedor.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/SellerCommissions'}
+                  - type: object
+                    required: [movements]
+                    properties:
+                      movements:
+                        type: array
+                        items:
+                          type: object
+                          required: [at, kind, saleId, saleNumber, storeCode, amount, onCredit, products]
+                          properties:
+                            at: {type: string, format: date-time}
+                            kind: {type: string, enum: [sale, credit_payment, return, exchange]}
+                            saleId: {type: string, format: uuid}
+                            saleNumber: {type: string}
+                            storeCode: {type: string}
+                            amount: {type: string, description: Negativo en devoluciones.}
+                            onCredit: {type: string, description: Parte que quedó fiada; suma cuando se cobra.}
+                            products: {type: string, description: 'Productos vendidos, devueltos o entregados, con «×N» si son varias unidades.'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v1/sellers/{id}/commissions/csv:
+    get:
+      operationId: downloadSellerCommissionCSV
+      summary: Descargar la cuenta de un vendedor en CSV.
+      description: Requiere users:manage_tenant. Un renglón por movimiento y, al final, el total comisionable y la comisión.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: from_date
+          in: query
+          required: true
+          description: Primer día, en la zona horaria del comercio.
+          schema: {type: string, format: date}
+        - name: to_date
+          in: query
+          required: true
+          description: Último día, inclusive. Hasta un año después de from_date.
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: CSV en UTF-8 con BOM.
+          content:
+            text/csv:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+  /api/v1/sellers/{id}/settlements:
+    get:
+      operationId: listSellerSettlements
+      summary: Todos los pagos de comisión registrados a un vendedor, del período más reciente al más viejo.
+      description: Requiere users:manage_tenant. Hasta 500.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Pagos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/SellerSettlement'}}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: settleSeller
+      summary: Registrar que se pagó la comisión de un vendedor por un período.
+      description: Requiere users:manage_tenant. Guarda la base, el porcentaje y la comisión tal como dan en ese momento. 409 seller_period_settled si se superpone con otro pago del vendedor.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fromDate, toDate]
+              properties:
+                fromDate: {type: string, format: date}
+                toDate: {type: string, format: date}
+                note: {type: string, maxLength: 200}
+      responses:
+        '201':
+          description: Pago registrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SellerSettlement'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+  /api/v1/sellers/{id}/settlements/{settlementId}:
+    delete:
+      operationId: unsettleSeller
+      summary: Anular un pago de comisión registrado por error.
+      description: Requiere users:manage_tenant.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: settlementId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '204': {description: Pago anulado.}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
   /api/v1/settings/ai-key:
     get:
       operationId: getAIKeySettings
@@ -4751,6 +5106,56 @@ components:
       required: true
       schema: {type: string, format: uuid}
   schemas:
+    Seller:
+      type: object
+      required: [id, name, status]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 40}
+        status: {type: string, enum: [active, inactive]}
+        commissionPercent: {type: [string, 'null'], description: Porcentaje propio; nulo usa el general. Solo para quien administra.}
+    SellerSettlement:
+      type: object
+      required: [id, sellerId, fromDate, toDate, base, percent, commission, note, paidBy, paidAt]
+      properties:
+        id: {type: string, format: uuid}
+        sellerId: {type: string, format: uuid}
+        fromDate: {type: string, format: date}
+        toDate: {type: string, format: date}
+        base: {type: string}
+        percent: {type: string}
+        commission: {type: string}
+        note: {type: string}
+        paidBy: {type: string, format: uuid}
+        paidAt: {type: string, format: date-time}
+    SellerCommissions:
+      type: object
+      required: [fromDate, toDate, currency, timezone, merchant, items]
+      properties:
+        fromDate: {type: string, format: date}
+        toDate: {type: string, format: date}
+        currency: {type: string}
+        timezone: {type: string}
+        merchant: {type: string}
+        items:
+          type: array
+          items:
+            type: object
+            required: [sellerId, name, status, percent, ownPercent, sales, collected, returns, exchanges, base, commission, count, settlements]
+            properties:
+              sellerId: {type: string, format: uuid}
+              name: {type: string}
+              status: {type: string, enum: [active, inactive]}
+              percent: {type: string}
+              ownPercent: {type: boolean}
+              sales: {type: string, description: Lo cobrado en caja en las ventas del período.}
+              collected: {type: string, description: Cobros de fiado del período.}
+              returns: {type: string}
+              exchanges: {type: string}
+              base: {type: string}
+              commission: {type: string}
+              count: {type: integer}
+              settlements: {type: array, items: {$ref: '#/components/schemas/SellerSettlement'}}
     LabelSettings:
       type: object
       required: [showPrice]
@@ -5426,6 +5831,7 @@ components:
         currency: {type: string, examples: [ARS]}
         createdAt: {type: string, format: date-time}
         customer: {type: [string, 'null'], description: Cliente de la venta fiada o de la reserva cumplida; nulo para consumidor final.}
+        seller: {type: [string, 'null'], description: Nombre del vendedor el día de la venta; nulo si la venta no lo tiene.}
         units: {type: integer, minimum: 0}
         products: {type: string, description: 'Nombres de los productos vendidos, separados por coma.'}
         returns: {type: integer, minimum: 0, description: Cantidad de cambios y devoluciones vinculados.}
@@ -5625,6 +6031,13 @@ components:
         total: {$ref: '#/components/schemas/CashAmount'}
         cashReceived: {$ref: '#/components/schemas/CashAmount'}
         change: {$ref: '#/components/schemas/CashAmount'}
+        seller:
+          type: object
+          description: Vendedor, con el nombre que tenía el día de la venta.
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
         payments:
           type: array
           items:
@@ -6094,6 +6507,7 @@ components:
         status: {type: string, enum: [active, inactive]}
         categoryId: {$ref: '#/components/schemas/NullableClassificationID'}
         brandId: {$ref: '#/components/schemas/NullableClassificationID'}
+        createdAt: {type: string, format: date-time, description: Cuándo se cargó al catálogo.}
     VariantBatchInput:
       type: object
       required: [rows]

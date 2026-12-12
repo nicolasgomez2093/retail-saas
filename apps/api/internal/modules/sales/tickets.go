@@ -21,6 +21,8 @@ type SaleSummary struct {
 	CreatedAt time.Time `json:"createdAt"`
 	// Customer is known for fiado sales and fulfilled reservations only.
 	Customer *string `json:"customer"`
+	// Seller is who sold it; nil for sales before sellers existed or in a commerce without them.
+	Seller   *string `json:"seller"`
 	Units    int64   `json:"units"`
 	Products string  `json:"products"`
 	Returns  int64   `json:"returns"`
@@ -44,8 +46,10 @@ type HistoryFilter struct {
 	Method string
 	// CustomerID keeps the sales of one customer: named on the sale, on its fiado or on its reservation.
 	CustomerID string
-	Limit      int
-	Offset     int
+	// SellerID keeps the sales of one seller.
+	SellerID string
+	Limit    int
+	Offset   int
 }
 
 type Ticket struct {
@@ -84,12 +88,13 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 		}
 	}
 	if (filter.FromDate != "" && filter.ToDate != "" && filter.FromDate > filter.ToDate) || !validSaleMethod(filter.Method) ||
-		filter.CustomerID != "" && !validID(filter.CustomerID) {
+		filter.CustomerID != "" && !validID(filter.CustomerID) || filter.SellerID != "" && !validID(filter.SellerID) {
 		return History{}, ErrInvalid
 	}
 	var result History
 	err := s.cash.ReadStoreSales(ctx, actor, storeID, func(tx pgx.Tx, supervise bool) error {
 		rows, err := tx.Query(ctx, `SELECT s.id,s.sale_number::text,s.total::text,s.currency,s.created_at,COALESCE(rc.name,vc.name,NULLIF(s.customer_name_snapshot,'')),
+			NULLIF(s.seller_name_snapshot,''),
 			(SELECT COALESCE(sum(i.quantity),0) FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id)),
 			(SELECT COALESCE(string_agg(DISTINCT i.product_name,', '),'') FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id)),
 			(SELECT count(*) FROM sale_returns sr WHERE (sr.tenant_id,sr.store_id,sr.sale_id)=(s.tenant_id,s.store_id,s.id)),
@@ -114,14 +119,15 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 			AND ($10='' OR (s.created_at AT TIME ZONE t.timezone)::date <= NULLIF($10,'')::date)
 			AND `+salePaidWith("$11")+`
 			AND ($12='' OR $12::uuid IN (s.customer_id,r.customer_id,v.customer_id))
+			AND ($13='' OR s.seller_id=NULLIF($13,'')::uuid)
 			ORDER BY s.sale_number DESC LIMIT $6 OFFSET $7`,
-			actor.TenantID, storeID, supervise, actor.UserID, number, filter.Limit+1, filter.Offset, filter.Query, filter.FromDate, filter.ToDate, filter.Method, filter.CustomerID)
+			actor.TenantID, storeID, supervise, actor.UserID, number, filter.Limit+1, filter.Offset, filter.Query, filter.FromDate, filter.ToDate, filter.Method, filter.CustomerID, filter.SellerID)
 		if err != nil {
 			return err
 		}
 		result.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (SaleSummary, error) {
 			var item SaleSummary
-			err := row.Scan(&item.ID, &item.Number, &item.Total, &item.Currency, &item.CreatedAt, &item.Customer, &item.Units, &item.Products, &item.Returns, &item.OnCredit, &item.Payments)
+			err := row.Scan(&item.ID, &item.Number, &item.Total, &item.Currency, &item.CreatedAt, &item.Customer, &item.Seller, &item.Units, &item.Products, &item.Returns, &item.OnCredit, &item.Payments)
 			item.CreatedAt = item.CreatedAt.UTC()
 			return item, err
 		})

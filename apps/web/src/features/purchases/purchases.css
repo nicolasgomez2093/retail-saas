@@ -346,3 +346,8 @@
   .pu-pay-side{grid-column:2;justify-content:flex-start}
   .pu-pay-actions .pu-btn{flex:1 1 100%}
 }
+/* Goods receipt with cost and sale price side by side. */
+.receipt-table .pu-link { white-space: nowrap; }
+.receipt-table td[data-label="Precio de venta"] small { display: block; }
+.receipt-table input.qty { min-width: 64px; }
+.receipt-table input.cost { min-width: 96px; }

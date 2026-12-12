@@ -29,7 +29,7 @@ export function Modal({ title, returnTo, onClose, wide = false, busy = false, fo
   const uid = useId();
   const ref = useModal(returnTo);
   return <dialog ref={ref} className={'pu-dialog' + (wide ? ' wide' : '')} aria-labelledby={uid}
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    onCancel={(event) => { event.preventDefault(); if (event.target === event.currentTarget && !busy) onClose(); }}>
     <header><h2 id={uid}>{title}</h2><button type="button" className="pu-close" aria-label="Cerrar" disabled={busy} onClick={onClose}>×</button></header>
     <div className="pu-dialog-body">{children}</div>
     {footer && <footer>{footer}</footer>}
@@ -147,9 +147,11 @@ export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label
 }
 
 /** Choose an active supplier, or create one without leaving the purchase. */
-export function SupplierPicker({ value, disabled, onChange }: { value: Supplier | null; disabled: boolean; onChange: (supplier: Supplier | null) => void }) {
+export function SupplierPicker({ value, disabled, onChange, initialQuery = '', initialTaxId = '' }: {
+  value: Supplier | null; disabled: boolean; onChange: (supplier: Supplier | null) => void; initialQuery?: string; initialTaxId?: string;
+}) {
   const uid = useId();
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [options, setOptions] = useState<{ query: string; items: Supplier[]; canManage: boolean; error?: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const creator = useRef<HTMLButtonElement>(null);
@@ -189,7 +191,7 @@ export function SupplierPicker({ value, disabled, onChange }: { value: Supplier 
     </ul> : <p className="pu-hint" style={{ marginTop: 8 }}>{query.trim() ? 'No hay proveedores activos con ese dato.' : 'Todavía no hay proveedores activos.'}
       {options.canManage && ' Registralo con «Nuevo proveedor».'}</p>)}
     {!options && <p className="pu-hint" style={{ marginTop: 8 }} role="status">Consultando proveedores…</p>}
-    {creating && <SupplierDialog supplier={null} initialName={query.trim()} returnTo={creator.current}
+    {creating && <SupplierDialog supplier={null} initialName={query.trim()} initialTaxId={initialTaxId} returnTo={creator.current}
       onClose={() => setCreating(false)} onSaved={(supplier) => { setCreating(false); onChange(supplier); }}
       onUseExisting={(existing) => {
         setCreating(false);

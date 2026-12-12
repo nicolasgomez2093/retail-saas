@@ -130,3 +130,32 @@
   .app-shell .rp-views button small{display:none}
   .app-shell .rp-views button{padding:12px 6px 13px}
 }
+
+/* Más vendidos: sizes and colors side by side, then the ranking opened by size and color. */
+.bs-attributes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.bs-list { list-style: none; margin: 0; padding: 0; }
+.bs-row { border-top: 1px solid var(--p-line, #e3e9e5); }
+.app-shell button.bs-head { display: grid; grid-template-columns: 32px minmax(0, 1fr) repeat(3, minmax(90px, auto)) 20px; align-items: center; gap: 16px;
+  width: 100%; min-height: 0; padding: 12px 20px; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; color: inherit; font-weight: 400; }
+.app-shell button.bs-head:hover { background: #f6faf7; }
+.bs-position { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #eef4f0; font-weight: 800; font-size: 13px; color: var(--p-accent, #22664f); }
+.bs-name { display: grid; gap: 2px; min-width: 0; }
+.bs-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bs-name small { color: var(--p-muted, #64756e); font-size: 12.5px; }
+.bs-name em { font-style: normal; font-weight: 750; color: #9a5b00; }
+.bs-figure { display: grid; justify-items: end; gap: 1px; }
+.bs-figure small { font-size: 11.5px; color: var(--p-muted, #64756e); }
+.bs-toggle { color: var(--p-muted, #64756e); }
+.bs-variants { width: calc(100% - 68px); margin: 0 20px 14px 68px; border-collapse: collapse; font-size: 13.5px; }
+.bs-variants th, .bs-variants td { padding: 6px 10px; border-bottom: 1px solid var(--p-line, #eef1ee); text-align: left; }
+.bs-variants thead th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--p-muted, #64756e); }
+.bs-variants .num { text-align: right; }
+.bs-variants small { display: block; font-size: 11.5px; color: var(--p-muted, #64756e); }
+.bs-variants tr.idle td { color: var(--p-muted, #64756e); }
+.bs-sku { color: var(--p-muted, #64756e); font-size: 12.5px; }
+.bs-restock { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fdf1dc; color: #8a4f00; font-weight: 750; }
+@media (max-width: 760px) {
+  .app-shell button.bs-head { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .bs-head .bs-figure:nth-of-type(n+2), .bs-toggle { display: none; }
+  .bs-variants { width: calc(100% - 24px); margin-inline: 12px; }
+}

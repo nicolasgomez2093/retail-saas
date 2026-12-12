@@ -147,7 +147,8 @@ export function BranchSetup({ branch, storesAllowed }: { branch: Store; storesAl
   ].filter(Boolean).join(' · ');
   const failed = team?.status === 'error' || errors > 0;
 
-  return <details className="branch-setup feature-panel" open>
+  // Starts closed: the summary line says how it stands, and it opens only when someone wants the detail.
+  return <details className="branch-setup feature-panel">
     <summary><strong>Preparar sucursal</strong><span>{summary}</span></summary>
     <p>Se revisan seis condiciones con los datos disponibles. El punto de venta confirma si podés operar.</p>
     <div className="setup-groups">

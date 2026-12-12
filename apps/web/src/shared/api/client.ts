@@ -25,6 +25,24 @@ export type InvoiceScan = {
   lines: { description: string; product: string; code: string; size: string; color: string; quantity: number; unitCost: string;
     match: { variantId: string; productId: string; product: string; sku: string; size: string; color: string; by: 'barcode' | 'sku' | 'name' } | null }[];
 };
+/** People who sell in the shop: names, not users. Each sale says who sold it. */
+export type Seller = { id: string; name: string; status: 'active' | 'inactive'; commissionPercent?: string | null };
+export type SellerList = { items: Seller[]; canManage: boolean; defaultCommissionPercent?: string };
+export type SellerSettlement = {
+  id: string; sellerId: string; fromDate: string; toDate: string; base: string; percent: string; commission: string; note: string; paidBy: string; paidAt: string;
+};
+/** A seller's account for a period, at ticket prices: fiado counts as it is paid, returns and exchanges adjust it. */
+export type SellerCommission = {
+  sellerId: string; name: string; status: Seller['status']; percent: string; ownPercent: boolean;
+  sales: string; collected: string; returns: string; exchanges: string; base: string; commission: string; count: number; settlements: SellerSettlement[];
+};
+export type SellerMovementKind = 'sale' | 'credit_payment' | 'return' | 'exchange';
+export type SellerMovement = { at: string; kind: SellerMovementKind; saleId: string; saleNumber: string; storeCode: string; amount: string; onCredit: string; products: string };
+export type SellerCommissions = { fromDate: string; toDate: string; currency: string; timezone: string; merchant: string; items: SellerCommission[] };
+export type BestSellerVariant = { variantId: string; sku: string; size: string; color: string; unitsSold: number; returnedUnits: number; netUnits: number; netSales: string; available: number };
+export type BestSellerProduct = { currency: string; productId: string; product: string; netUnits: number; netSales: string; available: number; variants: BestSellerVariant[] };
+export type BestSellers = { timezone: string; products: BestSellerProduct[]; sizes: { value: string; netUnits: number }[]; colors: { value: string; netUnits: number }[] };
+export type SellerCommissionDetail = SellerCommissions & { movements: SellerMovement[] };
 export type AIProvider = 'anthropic' | 'gemini';
 /** The commerce's own AI key: only its provider and last four characters ever reach the screen. */
 export type AIKeySettings = {
@@ -92,7 +110,11 @@ export type ClassificationIDs = { categoryId: string | null; brandId: string | n
 export type Product = ClassificationIDs & {
   revision: number;
   id: string; name: string; description: string; status: 'active' | 'inactive';
+  /** When it was loaded into the catalog. */
+  createdAt?: string;
 };
+/** Product list filters beyond the search: stock in the store (needs storeId), load dates (YYYY-MM-DD) and order. */
+export type ProductListExtra = { stock?: string; from?: string; to?: string; sort?: string };
 export type ProductData = Pick<Product, 'name' | 'description'> & Partial<ClassificationIDs>;
 export type AttributeKind = 'sizes' | 'colors' | 'size-groups';
 export type AttributeData = {
@@ -308,7 +330,7 @@ export type SaleAdjustmentSource = 'payment' | 'manual';
 export type SaleInput = {
   storeId: string; cashSessionId: string; locationId: string; reservationId?: string; expectedDeposit?: string;
   items: { variantId: string; quantity: number; expectedUnitPrice: string; discountPercent?: number }[];
-  customerId?: string; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource;
+  customerId?: string; sellerId?: string; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource;
 } & (
   { cashReceived: string } |
   { payments: (SalePayment & { cashReceived?: string })[]; onCredit?: true }
@@ -319,7 +341,7 @@ export type PaymentAdjustments = Record<SalePaymentMethod, number>;
 export type Sale = {
   id: string; storeId: string; cashSessionId: string; locationId: string; number: string; currency: string;
   total: string; cashReceived: string; change: string; createdBy: string; createdAt: string; payments: SalePayment[]; credit?: SaleCredit; deposit?: SalePayment;
-  customer?: SaleCustomer; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource | '';
+  customer?: SaleCustomer; seller?: { id: string; name: string }; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource | '';
   items: { variantId: string; product: string; sku: string; size: string; color: string; quantity: number; unitPrice: string; subtotal: string; discountPercent?: number; listUnitPrice?: string | null }[];
 };
 
@@ -354,11 +376,11 @@ export type ReturnHistory = {
   items: { variantId: string; product: string; sku: string; size: string; color: string; sold: number; returned: number; unitPrice: string }[];
 };
 export type SaleSummary = Pick<Sale, 'id' | 'number' | 'total' | 'currency' | 'createdAt'> & {
-  customer?: string | null; units?: number; products?: string; returns?: number; onCredit?: boolean;
+  customer?: string | null; seller?: string | null; units?: number; products?: string; returns?: number; onCredit?: boolean;
   /** Methods charged at checkout, including a reservation deposit. */
   payments?: SalePaymentMethod[];
 };
-export type SaleHistoryFilters = { number: string; query: string; fromDate: string; toDate: string; method?: SaleMethodFilter; customerId?: string };
+export type SaleHistoryFilters = { number: string; query: string; fromDate: string; toDate: string; method?: SaleMethodFilter; customerId?: string; sellerId?: string };
 /** A checkout method, or on_credit for fiado sales; empty keeps every sale. */
 export type SaleMethodFilter = '' | SalePaymentMethod | 'on_credit';
 /** One complete exchange or return, settled in a single server transaction. */
@@ -553,6 +575,22 @@ export const api = {
     '/suppliers?' + new URLSearchParams({ q: query, offset: String(offset) })),
   createSupplier: (input: SupplierInput) => request<Supplier>('/suppliers', json('POST', input)),
   invoiceScanStatus: () => request<{ enabled: boolean }>('/purchase-orders/invoice-scan'),
+  sellers: () => request<SellerList>('/sellers'),
+  createSeller: (name: string) => request<Seller>('/sellers', json('POST', { name })),
+  updateSeller: (id: string, changes: Partial<Pick<Seller, 'name' | 'status' | 'commissionPercent'>>) => request<Seller>('/sellers/' + encodeURIComponent(id), json('PATCH', changes)),
+  setSellerCommission: (percent: string) => request<{ percent: string }>('/settings/seller-commission', json('PUT', { percent })),
+  sellerCommissions: (fromDate: string, toDate: string) => request<SellerCommissions>('/seller-commissions?' + new URLSearchParams({ from_date: fromDate, to_date: toDate })),
+  sellerCommission: (id: string, fromDate: string, toDate: string) => request<SellerCommissionDetail>(
+    '/sellers/' + encodeURIComponent(id) + '/commissions?' + new URLSearchParams({ from_date: fromDate, to_date: toDate })),
+  downloadSellerCommissionCSV: async (id: string, fromDate: string, toDate: string) => {
+    const response = await fetchAPI('/sellers/' + encodeURIComponent(id) + '/commissions/csv?' + new URLSearchParams({ from_date: fromDate, to_date: toDate }));
+    return response.blob();
+  },
+  sellerSettlements: (id: string) => request<{ items: SellerSettlement[] }>('/sellers/' + encodeURIComponent(id) + '/settlements'),
+  settleSeller: (id: string, fromDate: string, toDate: string, note: string) => request<SellerSettlement>(
+    '/sellers/' + encodeURIComponent(id) + '/settlements', json('POST', { fromDate, toDate, note })),
+  unsettleSeller: (id: string, settlementId: string) => request<void>(
+    '/sellers/' + encodeURIComponent(id) + '/settlements/' + encodeURIComponent(settlementId), { method: 'DELETE' }),
   aiKey: () => request<AIKeySettings>('/settings/ai-key'),
   saveAIKey: (provider: AIProvider, key: string) => request<AIKeySettings>('/settings/ai-key', json('PUT', { provider, key })),
   removeAIKey: () => request<AIKeySettings>('/settings/ai-key', { method: 'DELETE' }),
@@ -591,12 +629,16 @@ export const api = {
     request<PurchaseReceipt>('/purchase-orders/' + encodeURIComponent(orderId) + '/receipts', {
       ...json('POST', input), headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
     }),
-  products: (query: string, offset: number, filters?: ClassificationIDs, storeId?: string) => request<CatalogPage>(
+  products: (query: string, offset: number, filters?: ClassificationIDs, storeId?: string, extra?: ProductListExtra) => request<CatalogPage>(
     '/products?' + new URLSearchParams({
       q: query, offset: String(offset), limit: '25',
       ...(storeId ? { store_id: storeId } : {}),
       ...(filters?.categoryId ? { categoryId: filters.categoryId } : {}),
       ...(filters?.brandId ? { brandId: filters.brandId } : {}),
+      ...(extra?.stock && storeId ? { stock: extra.stock } : {}),
+      ...(extra?.from ? { created_from: extra.from } : {}),
+      ...(extra?.to ? { created_to: extra.to } : {}),
+      ...(extra?.sort ? { sort: extra.sort } : {}),
     }),
   ),
   productPhotoURL: (productId: string, photoId: string) => '/api/v1' + imagesPath(productId, photoId),
@@ -792,7 +834,8 @@ export const api = {
   saleHistory: (storeId: string, number: string, offset: number, limit = 25, filters?: Omit<SaleHistoryFilters, 'number'>) => request<SaleHistoryPage>(
     '/sales?' + new URLSearchParams({ store_id: storeId, number, offset: String(offset), limit: String(limit),
       ...(filters ? { q: filters.query, from_date: filters.fromDate, to_date: filters.toDate } : {}),
-      ...(filters?.method ? { method: filters.method } : {}), ...(filters?.customerId ? { customer_id: filters.customerId } : {}) }),
+      ...(filters?.method ? { method: filters.method } : {}), ...(filters?.customerId ? { customer_id: filters.customerId } : {}),
+      ...(filters?.sellerId ? { seller_id: filters.sellerId } : {}) }),
   ),
   collectionsReport: (storeId: string, limit: number, offset: number, filters: CollectionsFilters) => request<CollectionsReport>(
     '/reports/collections?' + new URLSearchParams({ store_id: storeId, from_date: filters.fromDate, to_date: filters.toDate,
@@ -808,6 +851,8 @@ export const api = {
     '/sales/' + encodeURIComponent(saleId) + '/return-operations',
     { ...json('POST', input), headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key } },
   ),
+  bestSellers: (storeId: string, fromDate: string, toDate: string, query: string) => request<BestSellers>(
+    '/reports/best-sellers?' + new URLSearchParams({ store_id: storeId, from_date: fromDate, to_date: toDate, ...(query ? { q: query } : {}) })),
   salesMarginReport: (storeId: string, limit: number, offset: number, filters: SalesMarginFilters) => request<SalesMarginPage>(
     '/reports/sales?' + salesMarginParams(storeId, filters) +
     '&' + new URLSearchParams({ limit: String(limit), offset: String(offset) }),

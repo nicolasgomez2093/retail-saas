@@ -50,7 +50,10 @@ func registerCatalog(router *gin.RouterGroup, db *pgxpool.Pool, authService *aut
 			respondCatalog(c, 0, nil, catalog.ErrInvalid)
 			return
 		}
-		page, err := service.List(c.Request.Context(), actor, c.Query("q"), c.Query("categoryId"), c.Query("brandId"), c.Query("store_id"), limit, offset)
+		page, err := service.List(c.Request.Context(), actor, c.Query("q"), catalog.ListFilter{
+			CategoryID: c.Query("categoryId"), BrandID: c.Query("brandId"), StoreID: c.Query("store_id"),
+			Stock: c.Query("stock"), CreatedFrom: c.Query("created_from"), CreatedTo: c.Query("created_to"), Sort: c.Query("sort"),
+		}, limit, offset)
 		respondCatalog(c, http.StatusOK, page, err)
 	}))
 	router.POST("/products", authenticated(authService, func(c *gin.Context, actor auth.Identity) {

@@ -7,6 +7,7 @@ import { UserAdmin } from '../users/UserAdmin';
 import { PricingAdmin } from '../pricing/PricingAdmin';
 import { LabelSettings } from './LabelSettings';
 import { AIKeySettings } from './AIKeySettings';
+import { SellerSettings } from './SellerSettings';
 import { PaymentAdjustmentSettings } from './PaymentAdjustmentSettings';
 
 export const configurationViews = [
@@ -43,6 +44,7 @@ export function Configuration({ view, branch, storeRevision, onStoresChanged, on
           <span>{access[id] === 'error' ? 'Hay un problema de conexión. Abrí la sección para reintentar.' : description}</span>
         </a>)}
       </div>
+      <SellerSettings />
       <PaymentAdjustmentSettings />
       <LabelSettings />
       <AIKeySettings />

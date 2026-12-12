@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { api, ApiError, type Supplier, type SupplierInput, type SupplierPage } from '../../shared/api/client';
+import { FilterBar, FilterSearch } from '../../shared/ui/FilterBar';
 import '../purchases/purchases.css';
 
 const pageSize = 25;
@@ -61,12 +62,9 @@ export function Suppliers({ storeRevision, selectedId, onHistory }: {
       </div>
     </header>
     <div className="pu-card">
-      <div className="pu-filters">
-        <label className="pu-search"><span aria-hidden="true">⌕</span>
-          <input type="search" value={draft} maxLength={160} aria-label="Buscar proveedor"
-            placeholder="Buscar por nombre, CUIT, contacto, teléfono o correo…" onChange={(event) => setDraft(event.target.value)} />
-        </label>
-      </div>
+      <FilterBar label="Buscar proveedores">
+        <FilterSearch label="Buscar proveedor" value={draft} onChange={setDraft} maxLength={160} placeholder="Buscá por nombre, CUIT, contacto, teléfono o correo" />
+      </FilterBar>
       {!current && <p className="pu-status" role="status">Consultando proveedores…</p>}
       {current?.error && <div className="pu-panelbody">
         <p className="pu-alert" role="alert">{current.error}</p>
@@ -118,8 +116,8 @@ type Draft = SupplierInput & { status: Supplier['status'] };
  * purchase, `onUseExisting` lets the person pick the supplier that already
  * has that name instead of creating a homonym.
  */
-export function SupplierDialog({ supplier, initialName = '', returnTo, onClose, onSaved, onUseExisting }: {
-  supplier: Supplier | null; initialName?: string; returnTo: HTMLElement | null;
+export function SupplierDialog({ supplier, initialName = '', initialTaxId = '', returnTo, onClose, onSaved, onUseExisting }: {
+  supplier: Supplier | null; initialName?: string; initialTaxId?: string; returnTo: HTMLElement | null;
   onClose: () => void; onSaved: (supplier: Supplier, created: boolean) => void; onUseExisting?: (existing: { id: string; name: string }) => void;
 }) {
   const uid = useId();
@@ -127,7 +125,7 @@ export function SupplierDialog({ supplier, initialName = '', returnTo, onClose, 
   const nameInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Draft>(() => ({
     name: supplier?.name ?? initialName, email: supplier?.email ?? '', phone: supplier?.phone ?? '',
-    taxId: supplier?.taxId ?? '', contactName: supplier?.contactName ?? '', status: supplier?.status ?? 'active',
+    taxId: supplier?.taxId ?? initialTaxId, contactName: supplier?.contactName ?? '', status: supplier?.status ?? 'active',
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ field?: 'name' | 'taxId' | 'email'; text: string } | null>(null);
@@ -180,6 +178,8 @@ export function SupplierDialog({ supplier, initialName = '', returnTo, onClose, 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // It can open over another dialog (the invoice review): its submit must not reach the forms behind.
+    event.stopPropagation();
     void save();
   }
 
@@ -187,7 +187,7 @@ export function SupplierDialog({ supplier, initialName = '', returnTo, onClose, 
     setDraft((value) => ({ ...value, [field]: event.target.value }));
     if (field === 'name') setHomonym(null);
   };
-  return <dialog ref={dialog} className="pu-dialog" aria-labelledby={uid + 'title'} onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
+  return <dialog ref={dialog} className="pu-dialog" aria-labelledby={uid + 'title'} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!saving) onClose(); }}>
     <header><h2 id={uid + 'title'}>{supplier ? 'Editar proveedor' : 'Nuevo proveedor'}</h2>
       <button type="button" className="pu-close" aria-label="Cerrar" disabled={saving} onClick={onClose}>×</button></header>
     <form id={uid + 'form'} className="pu-dialog-body" onSubmit={submit} noValidate>

@@ -91,7 +91,6 @@ export function AIKeySettings() {
             <span><b>{item.name}</b><small>{item.detail}</small></span>
           </label>)}
         </fieldset>
-        {provider === 'gemini' && <p className="ai-key-note">Ojo: en el plan gratis de Gemini, Google puede usar el contenido que se envía (las facturas) para mejorar sus productos. Si activás la facturación en Google, deja de hacerlo.</p>}
         <label className="ai-key-input">{settings.configured ? 'Reemplazar por una clave nueva' : 'Clave'}
           <input type="password" autoComplete="off" spellCheck={false} value={key} maxLength={512} disabled={busy}
             placeholder={provider === 'gemini' ? 'AIza…' : 'sk-ant-…'} onChange={(event) => setKey(event.target.value)} />

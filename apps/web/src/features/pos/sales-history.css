@@ -22,3 +22,4 @@
 .sale-operation li.back div { color: #8a5300; }
 .sale-operation li.out div { color: #1f6b45; }
 .sales-history .sale-row > .sale-detail { grid-column: 1 / -1; }
+.sales-history .sale-seller { display: block; margin-top: 2px; }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   api, type ReceivableStatus, type SaleHistoryPage, type SaleMethodFilter, type SalePaymentMethod, type SalesMarginFilters,
   type SalesMarginPage, type Store,
@@ -6,12 +6,15 @@ import {
 import { navigationAccess, navigationAccessKey, navigationAccessVersion, subscribeNavigationAccess } from '../../shared/api/navigationAccess';
 import { minorUnits } from '../../shared/lib/decimal';
 import { routeHref } from '../../app/routes';
+import { FilterBar, FilterChips, FilterClear, FilterDates, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
 import { posPrice } from '../pos/priceDisplay';
 import { paymentLabels } from '../pos/SalePayments';
 import { BarList, DailyColumns } from './charts';
 import { CollectionsView } from './CollectionsView';
 import { amount, methodLabel, money, percent, shortDate, units } from './format';
+import { BestSellersView } from './BestSellersView';
 import { PurchasesView } from './PurchasesView';
+import { SellerCommissionsView } from './SellerCommissionsView';
 import { ReceivablesView } from './ReceivablesView';
 import { dateKey, shiftDay } from './salesWindow';
 import '../purchases/purchases.css';
@@ -19,17 +22,19 @@ import './reports.css';
 
 const linePageSize = 25;
 const salePageSize = 8;
-type View = 'sales' | 'collections' | 'purchases' | 'receivables';
+type View = 'sales' | 'best' | 'collections' | 'purchases' | 'receivables' | 'sellers';
 type Period = 'today' | 'yesterday' | 'week' | 'month30' | 'month' | 'custom';
 const views: { id: View; label: string; hint: string }[] = [
   { id: 'sales', label: 'Ventas', hint: 'Lo vendido, fiado incluido' },
+  { id: 'best', label: 'Más vendidos', hint: 'Por talle y color' },
   { id: 'collections', label: 'Cobros', hint: 'El dinero que entró y salió' },
   { id: 'purchases', label: 'Compras', hint: 'La mercadería recibida' },
   { id: 'receivables', label: 'Fiados', hint: 'Lo que deben los clientes' },
+  { id: 'sellers', label: 'Vendedores', hint: 'Comisiones y pagos' },
 ];
 const periods: { id: Period; label: string }[] = [
   { id: 'today', label: 'Hoy' }, { id: 'yesterday', label: 'Ayer' }, { id: 'week', label: '7 días' },
-  { id: 'month30', label: '30 días' }, { id: 'month', label: 'Este mes' }, { id: 'custom', label: 'Personalizado' },
+  { id: 'month30', label: '30 días' }, { id: 'month', label: 'Este mes' }, { id: 'custom', label: 'Elegir fechas' },
 ];
 const methodOrder: SalePaymentMethod[] = ['cash', 'debit', 'credit', 'transfer', 'qr'];
 const statuses: { id: ReceivableStatus; label: string }[] = [
@@ -62,11 +67,19 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
   const [period, setPeriod] = useState<Period>('month30');
   const [custom, setCustom] = useState({ fromDate: '', toDate: '' });
   const [query, setQuery] = useState('');
+  const [queryDraft, setQueryDraft] = useState('');
+  const [customDraft, setCustomDraft] = useState({ fromDate: '', toDate: '' });
   const [method, setMethod] = useState<SaleMethodFilter>('');
   const [status, setStatus] = useState<ReceivableStatus>('pending');
-  const [formError, setFormError] = useState('');
   const purchasesDenied = navigationAccess(navigationAccessKey('/purchase-orders', store.id)) === 'denied';
-  const shownViews = views.filter((entry) => entry.id !== 'purchases' || !purchasesDenied);
+  // Commissions are for whoever administers the commerce (the same permission that manages sellers).
+  const [sellersAllowed, setSellersAllowed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void api.sellers().then((list) => { if (live) setSellersAllowed(list.canManage); }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  const shownViews = views.filter((entry) => (entry.id !== 'purchases' || !purchasesDenied) && (entry.id !== 'sellers' || sellersAllowed));
   const currentView = shownViews.some((entry) => entry.id === view) ? view : 'sales';
 
   const dates = reportDay ? { fromDate: reportDay, toDate: reportDay } : range(period, today, custom);
@@ -78,29 +91,21 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
 
   function choose(next: Period) {
     setPeriod(next);
-    setFormError('');
-    if (next === 'custom' && !custom.fromDate) setCustom({ fromDate: shiftDay(today, -29), toDate: today });
-  }
-
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const next = { fromDate: String(fields.get('fromDate') ?? ''), toDate: String(fields.get('toDate') ?? '') };
-    if (period === 'custom' && (!next.fromDate || !next.toDate)) return setFormError('Elegí las dos fechas del período.');
-    if (period === 'custom' && next.fromDate > next.toDate) return setFormError('La fecha Desde debe ser igual o anterior a la fecha Hasta.');
-    setFormError('');
-    if (period === 'custom') setCustom(next);
-    setQuery(String(fields.get('query') ?? '').trim());
+    if (next === 'custom' && !custom.fromDate) {
+      const start = { fromDate: shiftDay(today, -29), toDate: today };
+      setCustom(start);
+      setCustomDraft(start);
+    }
   }
 
   const periodLabel = !dates.fromDate ? 'Elegí las fechas' : dates.fromDate === dates.toDate
     ? (dates.fromDate === today ? 'Hoy, ' : dates.fromDate === shiftDay(today, -1) ? 'Ayer, ' : '') + shortDate(dates.fromDate)
     : `Del ${shortDate(dates.fromDate)} al ${shortDate(dates.toDate)}`;
-  const selection = [views.find((entry) => entry.id === currentView)?.label, periodLabel,
+  const selection = [views.find((entry) => entry.id === currentView)?.label, currentView === 'sellers' ? '' : periodLabel,
     currentView === 'sales' && method ? methodLabel(method) : '',
     currentView === 'collections' && collectionFilters.method ? methodLabel(collectionFilters.method) : '',
     currentView === 'receivables' ? statuses.find((entry) => entry.id === status)?.label : '',
-    currentView === 'sales' && query ? `«${query}»` : ''].filter(Boolean).join(' · ');
+    (currentView === 'sales' || currentView === 'best') && query ? `«${query}»` : ''].filter(Boolean).join(' · ');
   const methodChoices: SaleMethodFilter[] = currentView === 'sales' ? ['', ...methodOrder, 'on_credit'] : ['', ...methodOrder];
   const selectedMethod = currentView === 'sales' ? method : collectionFilters.method;
 
@@ -117,39 +122,31 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
         onClick={() => setView(entry.id)}><b>{entry.label}</b><small>{entry.hint}</small></button>)}
     </nav>
 
-    <div className="pu-card sr-filters">
-      {reportDay ? <div className="pu-filters">
-        <p className="sr-day">Operaciones del <time dateTime={reportDay}>{shortDate(reportDay)}</time></p>
-        <a className="pu-btn" href={routeHref('reportes')}>Elegir otro período</a>
-      </div> : <form className="pu-filters pu-form" aria-label="Período del reporte" onSubmit={apply}>
-        <span className="rp-filter-label" aria-hidden="true">Período</span>
-        <div className="sr-periods" role="group" aria-label="Período">
-          {periods.map((entry) => <button key={entry.id} type="button" className="pu-chip" aria-pressed={period === entry.id}
-            onClick={() => choose(entry.id)}>{entry.label}</button>)}
-        </div>
-        {period === 'custom' && <>
-          <label className="sr-date">Desde<input name="fromDate" type="date" max="9999-12-31" defaultValue={custom.fromDate} key={'from' + custom.fromDate} /></label>
-          <label className="sr-date">Hasta<input name="toDate" type="date" max="9999-12-31" defaultValue={custom.toDate} key={'to' + custom.toDate} /></label>
-        </>}
-        {currentView === 'sales' && <label className="pu-search"><span aria-hidden="true">⌕</span>
-          <input name="query" type="search" maxLength={120} defaultValue={query} placeholder="Filtrar por SKU o producto" aria-label="Filtrar por SKU o producto" />
-        </label>}
-        {(period === 'custom' || currentView === 'sales') && <button className="pu-btn primary">Aplicar</button>}
-      </form>}
-      {(currentView === 'sales' || currentView === 'collections') && <div className="pu-filters rp-secondary" role="group" aria-label="Medio de pago">
-        <span className="rp-filter-label" aria-hidden="true">Medio</span>
-        {methodChoices.map((entry) => <button key={entry || 'all'} type="button" className="pu-chip"
-          aria-pressed={selectedMethod === entry} onClick={() => setMethod(entry)}>{entry ? methodLabel(entry) : 'Todos'}</button>)}
-      </div>}
-      {currentView === 'receivables' && <div className="pu-filters rp-secondary" role="group" aria-label="Estado del fiado">
-        <span className="rp-filter-label" aria-hidden="true">Estado</span>
-        {statuses.map((entry) => <button key={entry.id} type="button" className="pu-chip" aria-pressed={status === entry.id}
-          onClick={() => setStatus(entry.id)}>{entry.label}</button>)}
-      </div>}
-      {formError && <p className="pu-alert sr-inline" role="alert">{formError}</p>}
-    </div>
+    {currentView === 'sellers' && <SellerCommissionsView active={active} />}
+    {currentView !== 'sellers' && (reportDay ? <div className="pu-card sr-filters"><div className="pu-filters">
+      <p className="sr-day">Operaciones del <time dateTime={reportDay}>{shortDate(reportDay)}</time></p>
+      <a className="pu-btn" href={routeHref('reportes')}>Elegir otro período</a>
+    </div></div> : <FilterBar label="Filtros del reporte" className="fb-card rp-fb">
+      {(currentView === 'sales' || currentView === 'best') && <FilterSearch label="Filtrar por SKU o producto" value={queryDraft} onChange={setQueryDraft}
+        onSearch={() => setQuery(queryDraft.trim())} placeholder="Filtrá por producto o SKU" />}
+      <FilterRow>
+        <FilterChips label="Período" value={period} options={periods.map((entry) => ({ value: entry.id, label: entry.label }))} onChange={choose} />
+        {period === 'custom' && <FilterDates fromDate={customDraft.fromDate} toDate={customDraft.toDate} onChange={(next) => {
+          setCustomDraft(next);
+          if (next.fromDate && next.toDate && next.fromDate <= next.toDate) setCustom(next);
+        }} />}
+        {(currentView === 'sales' || currentView === 'collections') && <FilterSelect label="Medio de pago" value={selectedMethod}
+          onChange={(value) => setMethod(value as SaleMethodFilter)}>
+          {methodChoices.map((entry) => <option key={entry || 'all'} value={entry}>{entry ? methodLabel(entry) : 'Todos'}</option>)}
+        </FilterSelect>}
+        {currentView === 'receivables' && <FilterChips label="Estado del fiado" value={status} onChange={setStatus}
+          options={statuses.map((entry) => ({ value: entry.id, label: entry.label }))} />}
+        {query && (currentView === 'sales' || currentView === 'best') && <FilterClear onClear={() => { setQueryDraft(''); setQuery(''); }} />}
+      </FilterRow>
+    </FilterBar>)}
 
     {currentView === 'sales' && <SalesView store={store} filters={filters} revision={revision} active={active} onTimezone={setTimezone} />}
+    {currentView === 'best' && <BestSellersView store={store} filters={periodFilters} query={reportDay ? '' : query} revision={revision} active={active} />}
     {currentView === 'collections' && <CollectionsView store={store} filters={collectionFilters} revision={revision} active={active} onTimezone={setTimezone} />}
     {currentView === 'purchases' && <PurchasesView store={store} filters={periodFilters} revision={revision} active={active} />}
     {currentView === 'receivables' && <ReceivablesView store={store} filters={periodFilters} status={status} revision={revision} active={active} />}

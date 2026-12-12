@@ -32,19 +32,25 @@ var ErrTotal = errors.New("la venta supera el límite de importe")
 var ErrKey = errors.New("la clave de idempotencia ya se usó para otra venta")
 var ErrLocation = errors.New("elegí una ubicación vendible de la sucursal")
 
+// ErrSellerRequired: the commerce has sellers, so every sale says who sold it.
+var ErrSellerRequired = errors.New("elegí quién hizo la venta")
+var ErrSellerNotFound = errors.New("ese vendedor ya no está activo: elegí otro")
+
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
 
 type Input struct {
-	StoreID         string         `json:"storeId"`
-	SessionID       string         `json:"cashSessionId"`
-	LocationID      string         `json:"locationId"`
-	CashReceived    *string        `json:"cashReceived,omitempty"`
-	Items           []ItemInput    `json:"items"`
-	Payments        []PaymentInput `json:"payments,omitempty"`
-	OnCredit        bool           `json:"onCredit,omitempty"`
-	CustomerID      string         `json:"customerId,omitempty"`
-	ReservationID   string         `json:"reservationId,omitempty"`
-	ExpectedDeposit string         `json:"expectedDeposit,omitempty"`
+	StoreID      string         `json:"storeId"`
+	SessionID    string         `json:"cashSessionId"`
+	LocationID   string         `json:"locationId"`
+	CashReceived *string        `json:"cashReceived,omitempty"`
+	Items        []ItemInput    `json:"items"`
+	Payments     []PaymentInput `json:"payments,omitempty"`
+	OnCredit     bool           `json:"onCredit,omitempty"`
+	CustomerID   string         `json:"customerId,omitempty"`
+	// SellerID is who sold it. Required while the commerce has active sellers.
+	SellerID        string `json:"sellerId,omitempty"`
+	ReservationID   string `json:"reservationId,omitempty"`
+	ExpectedDeposit string `json:"expectedDeposit,omitempty"`
 	// AdjustmentPercent discounts (negative) or surcharges (positive) the whole cart. Source "payment" means
 	// it is the percent the commerce set for the single payment method used; "manual" means typed at the till.
 	AdjustmentPercent int32  `json:"adjustmentPercent,omitempty"`
@@ -72,6 +78,12 @@ type Item struct {
 	ListUnitPrice    *string `json:"listUnitPrice"`
 }
 
+// SaleSeller is who sold it, as named on the day of the sale.
+type SaleSeller struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // SaleCustomer is who the sale was for, as named on the day of the sale.
 type SaleCustomer struct {
 	ID       string `json:"id"`
@@ -96,6 +108,7 @@ type Sale struct {
 	Credit       *SaleCredit   `json:"credit,omitempty"`
 	Deposit      *Payment      `json:"deposit,omitempty"`
 	Customer     *SaleCustomer `json:"customer,omitempty"`
+	Seller       *SaleSeller   `json:"seller,omitempty"`
 	// AdjustmentPercent is the discount (negative) or surcharge applied to the whole cart, already included in each line.
 	AdjustmentPercent int32  `json:"adjustmentPercent"`
 	AdjustmentSource  string `json:"adjustmentSource"`
@@ -112,6 +125,9 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 	}
 	if input.OnCredit && !validID(input.CustomerID) || input.CustomerID != "" && !validID(input.CustomerID) {
 		return Sale{}, ErrCustomerRequired
+	}
+	if input.SellerID != "" && !validID(input.SellerID) {
+		return Sale{}, ErrInvalid
 	}
 	if input.AdjustmentPercent < -50 || input.AdjustmentPercent > 50 ||
 		(input.AdjustmentPercent == 0) != (input.AdjustmentSource == "") ||
@@ -229,6 +245,10 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 				return err
 			}
 		}
+		sellerName, err := saleSeller(ctx, tx, actor.TenantID, input.SellerID)
+		if err != nil {
+			return err
+		}
 		var number int64
 		err = tx.QueryRow(ctx, `INSERT INTO sale_sequences(tenant_id,store_id,next_number) VALUES ($1,$2,2)
 			ON CONFLICT (tenant_id,store_id) DO UPDATE SET next_number=sale_sequences.next_number+1
@@ -239,13 +259,13 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		err = tx.QueryRow(ctx, `INSERT INTO sales(tenant_id,store_id,cash_session_id,location_id,sale_number,currency,total,
 			idempotency_key,request_hash,created_by,merchant_name_snapshot,store_code_snapshot,store_name_snapshot,
 			store_address_snapshot,timezone_snapshot,customer_id,customer_name_snapshot,customer_document_snapshot,
-			adjustment_percent,adjustment_source)
+			adjustment_percent,adjustment_source,seller_id,seller_name_snapshot)
 			SELECT r.tenant_id,r.id,$3,$4,$5,$6,$7::text::numeric,$8,$9,$10,t.name,r.code,r.name,r.address,t.timezone,
-				NULLIF($11,'')::uuid,$12,$13,$14,$15
+				NULLIF($11,'')::uuid,$12,$13,$14,$15,NULLIF($16,'')::uuid,$17
 			FROM stores r JOIN tenants t ON t.id=r.tenant_id WHERE r.tenant_id=$1 AND r.id=$2
 			RETURNING id`, actor.TenantID, input.StoreID, input.SessionID, input.LocationID, number, currency,
 			money.Format(total), key, digest[:], actor.UserID, input.CustomerID, customerName, customerDocument,
-			input.AdjustmentPercent, input.AdjustmentSource).Scan(&id)
+			input.AdjustmentPercent, input.AdjustmentSource, input.SellerID, sellerName).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -403,11 +423,13 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 	var credit SaleCredit
 	var deposit Payment
 	var customer SaleCustomer
+	var seller SaleSeller
 	err := tx.QueryRow(ctx, `SELECT s.id,s.store_id,s.cash_session_id,s.location_id,s.sale_number::text,s.currency,s.total::text,
 		COALESCE(p.cash_received,0.00)::text,COALESCE(p.change_amount,0.00)::text,s.created_by,s.created_at,
 		COALESCE(r.id::text,''),COALESCE(r.customer_id::text,''),COALESCE(r.customer_name_snapshot,''),COALESCE(r.original_amount,0.00)::text,
 		COALESCE(d.method,''),COALESCE(d.amount,0.00)::text,
-		COALESCE(s.customer_id::text,''),s.customer_name_snapshot,s.customer_document_snapshot,s.adjustment_percent,s.adjustment_source
+		COALESCE(s.customer_id::text,''),s.customer_name_snapshot,s.customer_document_snapshot,s.adjustment_percent,s.adjustment_source,
+		COALESCE(s.seller_id::text,''),s.seller_name_snapshot
 		FROM sales s
 		JOIN cash_sessions cs ON (cs.tenant_id,cs.id)=(s.tenant_id,s.cash_session_id)
 		LEFT JOIN sale_payments p ON (p.tenant_id,p.sale_id)=(s.tenant_id,s.id) AND p.method='cash'
@@ -417,7 +439,7 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 		actor.TenantID, storeID, id, actor.UserID, supervise).Scan(&sale.ID, &sale.StoreID, &sale.SessionID, &sale.LocationID,
 		&sale.Number, &sale.Currency, &sale.Total, &sale.CashReceived, &sale.Change, &sale.CreatedBy, &sale.CreatedAt,
 		&credit.ID, &credit.CustomerID, &credit.CustomerName, &credit.OriginalAmount, &deposit.Method, &deposit.Amount,
-		&customer.ID, &customer.Name, &customer.Document, &sale.AdjustmentPercent, &sale.AdjustmentSource)
+		&customer.ID, &customer.Name, &customer.Document, &sale.AdjustmentPercent, &sale.AdjustmentSource, &seller.ID, &seller.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Sale{}, ErrNotFound
 	}
@@ -432,6 +454,9 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 	}
 	if customer.ID != "" {
 		sale.Customer = &customer
+	}
+	if seller.ID != "" {
+		sale.Seller = &seller
 	}
 	sale.CreatedAt = sale.CreatedAt.UTC()
 	rows, err := tx.Query(ctx, `SELECT variant_id,product_name,sku,size,color,quantity,unit_price::text,(unit_price*quantity)::text,unit_cost_snapshot::text,discount_percent,list_unit_price::text
@@ -455,4 +480,25 @@ func loadSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id s
 func validID(id string) bool {
 	var uuid pgtype.UUID
 	return len(id) == 36 && uuid.Scan(id) == nil && uuid.String() == id
+}
+
+// saleSeller checks the seller of a new sale and returns their name. While the commerce has active sellers,
+// naming one is required; a commerce without sellers keeps selling as before.
+func saleSeller(ctx context.Context, tx pgx.Tx, tenantID, sellerID string) (string, error) {
+	if sellerID == "" {
+		var any bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sellers WHERE tenant_id=$1 AND status='active')`, tenantID).Scan(&any); err != nil {
+			return "", err
+		}
+		if any {
+			return "", ErrSellerRequired
+		}
+		return "", nil
+	}
+	var name string
+	err := tx.QueryRow(ctx, `SELECT name FROM sellers WHERE tenant_id=$1 AND id=$2 AND status='active'`, tenantID, sellerID).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrSellerNotFound
+	}
+	return name, err
 }

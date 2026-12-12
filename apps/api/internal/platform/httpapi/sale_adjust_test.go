@@ -292,4 +292,244 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		// Choosing one works; a cash down payment smaller than the difference is fine.
 		exchange(`{"cashSessionId":"`+session+`","onCredit":true,"customerId":"`+customerID+`","payments":[{"method":"cash","amount":"500","cashReceived":"1000"}]}`, "sin-cliente-2", 201)
 	})
+
+	// Last: once the commerce has sellers, every sale must name one.
+	t.Run("Vendedores", func(t *testing.T) {
+		if list := request("GET", "/api/v1/sellers", "", cashier, 200).Body.String(); !strings.Contains(list, `"items":[]`) || !strings.Contains(list, `"canManage":false`) {
+			t.Fatalf("lista vacía para el cajero: %s", list)
+		}
+		request("POST", "/api/v1/sellers", `{"name":"Juan"}`, cashier, 403)
+		request("POST", "/api/v1/sellers", `{"name":"Juan"}`, manager, 403)
+		request("POST", "/api/v1/sellers", `{"name":"   "}`, owner, 400)
+		juan := readID(request("POST", "/api/v1/sellers", `{"name":"  Juan   Pérez "}`, owner, 201))
+		request("POST", "/api/v1/sellers", `{"name":"juan pérez"}`, owner, 409)
+		ana := readID(request("POST", "/api/v1/sellers", `{"name":"Ana"}`, owner, 201))
+		other := readID(request("POST", "/api/v1/sellers", `{"name":"Ajeno"}`, otherOwner, 201))
+		if list := request("GET", "/api/v1/sellers", "", owner, 200).Body.String(); !strings.Contains(list, `"name":"Juan Pérez"`) || !strings.Contains(list, `"canManage":true`) {
+			t.Fatalf("lista del dueño: %s", list)
+		}
+		if list := request("GET", "/api/v1/sellers", "", cashier, 200).Body.String(); strings.Contains(list, other) {
+			t.Fatalf("el cajero ve vendedores de otro comercio: %s", list)
+		}
+		pay := `[{"method":"debit","amount":"500.00"}]`
+		cap, _ := json.Marshal(map[string]any{"product": map[string]string{"name": "Gorra"}, "storeId": one.StoreID, "locationId": location,
+			"attributes": []map[string]string{{"name": "Talle", "role": "size"}},
+			"variants":   []map[string]any{{"values": []string{"U"}, "sku": "", "barcode": map[string]string{"mode": "internal", "code": ""}, "price": "500", "quantity": 50}}})
+		var capBody struct {
+			Variants []struct{ Variant struct{ ID string } }
+		}
+		if err := json.Unmarshal(request("POST", "/api/v1/quick-products", string(cap), owner, 201, map[string]string{"Idempotency-Key": "gorra"}).Body.Bytes(), &capBody); err != nil {
+			t.Fatal(err)
+		}
+		sale := func(actor *http.Cookie, key, extra, payments string, want int) *httptest.ResponseRecorder {
+			t.Helper()
+			body := `{"storeId":"` + one.StoreID + `","cashSessionId":"` + session + `","locationId":"` + location + `",` + extra +
+				`"items":[{"variantId":"` + capBody.Variants[0].Variant.ID + `","quantity":1,"expectedUnitPrice":"500.00"}],"payments":` + payments + `}`
+			return request("POST", "/api/v1/sales", body, actor, want, map[string]string{"Idempotency-Key": key})
+		}
+		// With active sellers a sale without one, with another commerce's seller or a malformed id is refused.
+		if res := sale(cashier, "sin-vendedor", "", pay, 422).Body.String(); !strings.Contains(res, "sale_seller_required") {
+			t.Fatalf("venta sin vendedor: %s", res)
+		}
+		sale(cashier, "vendedor-ajeno", `"sellerId":"`+other+`",`, pay, 409)
+		sale(cashier, "vendedor-roto", `"sellerId":"no-es-uuid",`, pay, 400)
+		res := sale(cashier, "con-vendedor", `"sellerId":"`+juan+`",`, pay, 201)
+		if sold := res.Body.String(); !strings.Contains(sold, `"seller":{"id":"`+juan+`","name":"Juan Pérez"}`) {
+			t.Fatalf("la venta no trae al vendedor: %s", sold)
+		}
+		saleID := readID(res)
+		// Repeating the request returns the same sale.
+		if again := readID(sale(cashier, "con-vendedor", `"sellerId":"`+juan+`",`, pay, 201)); again != saleID {
+			t.Fatalf("reintento: %s ≠ %s", again, saleID)
+		}
+		anaSale := readID(sale(cashier, "venta-ana", `"sellerId":"`+ana+`",`, pay, 201))
+
+		// The ticket and the history keep the name of the day; the history filters by seller.
+		request("PATCH", "/api/v1/sellers/"+juan, `{"name":"Juancito"}`, owner, 200)
+		if ticket := request("GET", "/api/v1/sales/"+saleID+"/ticket?store_id="+one.StoreID, "", cashier, 200).Body.String(); !strings.Contains(ticket, `"name":"Juan Pérez"`) {
+			t.Fatalf("el ticket no conserva el nombre del día: %s", ticket)
+		}
+		mine := request("GET", "/api/v1/sales?store_id="+one.StoreID+"&seller_id="+juan, "", owner, 200).Body.String()
+		if !strings.Contains(mine, saleID) || strings.Contains(mine, anaSale) || !strings.Contains(mine, `"seller":"Juan Pérez"`) {
+			t.Fatalf("historial por vendedor: %s", mine)
+		}
+		request("GET", "/api/v1/sales?store_id="+one.StoreID+"&seller_id=no-es-uuid", "", owner, 400)
+
+		// An inactive seller can't sell; with no active sellers left, sales go without one again.
+		request("PATCH", "/api/v1/sellers/"+ana, `{"status":"inactive"}`, cashier, 403)
+		request("PATCH", "/api/v1/sellers/"+ana, `{"status":"inactive"}`, owner, 200)
+		request("PATCH", "/api/v1/sellers/"+ana, `{"status":"borrado"}`, owner, 400)
+		request("PATCH", "/api/v1/sellers/"+other, `{"status":"inactive"}`, owner, 404)
+		if res := sale(cashier, "ana-inactiva", `"sellerId":"`+ana+`",`, pay, 409).Body.String(); !strings.Contains(res, "sale_seller_unavailable") {
+			t.Fatalf("vendedora inactiva: %s", res)
+		}
+		request("PATCH", "/api/v1/sellers/"+juan, `{"status":"inactive"}`, owner, 200)
+		sale(cashier, "sin-vendedores-activos", "", pay, 201)
+
+		// Commissions: on the ticket price; fiado counts as it is paid; returns are deducted.
+		request("PATCH", "/api/v1/sellers/"+juan, `{"status":"active"}`, owner, 200)
+		request("PATCH", "/api/v1/sellers/"+ana, `{"status":"active","commissionPercent":"5"}`, owner, 200)
+		request("PATCH", "/api/v1/sellers/"+ana, `{"commissionPercent":"101"}`, owner, 400)
+		request("PUT", "/api/v1/settings/seller-commission", `{"percent":"10"}`, manager, 403)
+		request("PUT", "/api/v1/settings/seller-commission", `{"percent":"10"}`, owner, 200)
+		paid := readID(sale(cashier, "juan-pagada", `"sellerId":"`+juan+`",`, pay, 201))
+		var credit struct{ Credit struct{ ID string } }
+		fiado := sale(cashier, "juan-fiada", `"sellerId":"`+juan+`","customerId":"`+customerID+`","onCredit":true,`, `[]`, 201)
+		if err := json.Unmarshal(fiado.Body.Bytes(), &credit); err != nil || credit.Credit.ID == "" {
+			t.Fatalf("venta fiada: %s", fiado.Body)
+		}
+		request("POST", "/api/v1/receivables/"+credit.Credit.ID+"/payments", `{"storeId":"`+one.StoreID+`","cashSessionId":"`+session+`","method":"cash","amount":"200"}`,
+			cashier, 201, map[string]string{"Idempotency-Key": "cobro-juan"})
+		request("POST", "/api/v1/sales/"+paid+"/return-operations", `{"storeId":"`+one.StoreID+`","reason":"No le quedó",
+			"items":[{"variantId":"`+capBody.Variants[0].Variant.ID+`","quantity":1,"locationId":"`+location+`","disposition":"sellable"}],
+			"refund":{"cashSessionId":"`+session+`","payments":[{"method":"debit","amount":"500.00"}]}}`, cashier, 201, map[string]string{"Idempotency-Key": "devuelve-juan"})
+		zone, _ := time.LoadLocation("America/Argentina/Buenos_Aires")
+		today := time.Now().In(zone).Format(time.DateOnly)
+		period := "from_date=" + today + "&to_date=" + today
+		request("GET", "/api/v1/seller-commissions?"+period, "", manager, 403)
+		request("GET", "/api/v1/seller-commissions?from_date="+today+"&to_date=2020-01-01", "", owner, 400)
+		var report struct {
+			Items []struct {
+				SellerID, Percent, Sales, Collected, Returns, Base, Commission string
+				Count                                                          int
+			}
+		}
+		if err := json.Unmarshal(request("GET", "/api/v1/seller-commissions?"+period, "", owner, 200).Body.Bytes(), &report); err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]bool{}
+		for _, item := range report.Items {
+			found[item.SellerID] = true
+			switch item.SellerID {
+			// Juan: 500 (earlier sale) + 500 paid + 0 of the fiado at checkout + 200 collected − 500 returned = 700, at 10 %.
+			case juan:
+				if item.Sales != "1000.00" || item.Collected != "200.00" || item.Returns != "-500.00" || item.Base != "700.00" || item.Percent != "10.00" || item.Commission != "70.00" || item.Count != 5 {
+					t.Fatalf("comisión de Juan: %+v", item)
+				}
+			// Ana: 500 at her own 5 %.
+			case ana:
+				if item.Base != "500.00" || item.Percent != "5.00" || item.Commission != "25.00" {
+					t.Fatalf("comisión de Ana: %+v", item)
+				}
+			}
+		}
+		if !found[juan] || !found[ana] || found[other] {
+			t.Fatalf("vendedores del reporte: %+v", report.Items)
+		}
+		detail := request("GET", "/api/v1/sellers/"+juan+"/commissions?"+period, "", owner, 200).Body.String()
+		if !strings.Contains(detail, `"kind":"credit_payment"`) || !strings.Contains(detail, `"onCredit":"500.00"`) || !strings.Contains(detail, `"amount":"-500.00"`) {
+			t.Fatalf("detalle de Juan: %s", detail)
+		}
+		request("GET", "/api/v1/sellers/"+other+"/commissions?"+period, "", owner, 404)
+		if csvBody := request("GET", "/api/v1/sellers/"+juan+"/commissions/csv?"+period, "", owner, 200).Body.String(); !strings.Contains(csvBody, "Cobro de fiado") ||
+			!strings.Contains(csvBody, "Comisión 10.00 %") || !strings.Contains(csvBody, "70.00") {
+			t.Fatalf("CSV de Juan: %s", csvBody)
+		}
+		settle := `{"fromDate":"` + today + `","toDate":"` + today + `","note":"Pagado en efectivo"}`
+		request("POST", "/api/v1/sellers/"+juan+"/settlements", settle, manager, 403)
+		paidOut := request("POST", "/api/v1/sellers/"+juan+"/settlements", settle, owner, 201).Body.String()
+		if !strings.Contains(paidOut, `"commission":"70.00"`) || !strings.Contains(paidOut, `"percent":"10.00"`) {
+			t.Fatalf("pago registrado: %s", paidOut)
+		}
+		request("POST", "/api/v1/sellers/"+juan+"/settlements", settle, owner, 409)
+		if listed := request("GET", "/api/v1/seller-commissions?"+period, "", owner, 200).Body.String(); !strings.Contains(listed, `"note":"Pagado en efectivo"`) {
+			t.Fatalf("el reporte no muestra el pago: %s", listed)
+		}
+		var settled struct{ ID string }
+		_ = json.Unmarshal([]byte(paidOut), &settled)
+		request("DELETE", "/api/v1/sellers/"+juan+"/settlements/"+settled.ID, "", owner, 204)
+		request("DELETE", "/api/v1/sellers/"+juan+"/settlements/"+settled.ID, "", owner, 404)
+		request("POST", "/api/v1/sellers/"+juan+"/settlements", settle, owner, 201)
+		if history := request("GET", "/api/v1/sellers/"+juan+"/settlements", "", owner, 200).Body.String(); strings.Count(history, `"commission":"70.00"`) != 1 {
+			t.Fatalf("historial de pagos: %s", history)
+		}
+		request("GET", "/api/v1/sellers/"+juan+"/settlements", "", manager, 403)
+		if detail := request("GET", "/api/v1/sellers/"+juan+"/commissions?"+period, "", owner, 200).Body.String(); !strings.Contains(detail, `"products":"Gorra"`) {
+			t.Fatalf("productos de los movimientos: %s", detail)
+		}
+	})
+
+	t.Run("Filtros de productos", func(t *testing.T) {
+		empty, _ := json.Marshal(map[string]any{"product": map[string]string{"name": "Bufanda sin stock"}, "storeId": one.StoreID, "locationId": location,
+			"attributes": []map[string]string{{"name": "Talle", "role": "size"}},
+			"variants":   []map[string]any{{"values": []string{"U"}, "sku": "", "barcode": map[string]string{"mode": "internal", "code": ""}, "price": "100", "quantity": 0}}})
+		request("POST", "/api/v1/quick-products", string(empty), owner, 201, map[string]string{"Idempotency-Key": "bufanda"})
+		names := func(query string) string {
+			t.Helper()
+			var page struct {
+				Items []struct{ Name, CreatedAt string }
+			}
+			if err := json.Unmarshal(request("GET", "/api/v1/products?"+query, "", owner, 200).Body.Bytes(), &page); err != nil {
+				t.Fatal(err)
+			}
+			list := []string{}
+			for _, item := range page.Items {
+				if item.CreatedAt == "" {
+					t.Fatalf("producto sin fecha de carga: %+v", item)
+				}
+				list = append(list, item.Name)
+			}
+			return strings.Join(list, ",")
+		}
+		store := "store_id=" + one.StoreID
+		if in := names(store + "&stock=in"); !strings.Contains(in, "Gorra") || strings.Contains(in, "Bufanda") {
+			t.Fatalf("con stock: %s", in)
+		}
+		if out := names(store + "&stock=out"); !strings.Contains(out, "Bufanda") || strings.Contains(out, "Gorra") {
+			t.Fatalf("sin stock: %s", out)
+		}
+		if low := names(store + "&stock=low"); strings.Contains(low, "Bufanda") {
+			t.Fatalf("pocas unidades no incluye lo que no tiene stock: %s", low)
+		}
+		if newest := names("sort=newest"); !strings.HasPrefix(newest, "Bufanda") {
+			t.Fatalf("más nuevos primero: %s", newest)
+		}
+		zone, _ := time.LoadLocation("America/Argentina/Buenos_Aires")
+		today := time.Now().In(zone).Format(time.DateOnly)
+		if all := names("created_from=" + today + "&created_to=" + today); !strings.Contains(all, "Bufanda") {
+			t.Fatalf("cargados hoy: %s", all)
+		}
+		if none := names("created_to=2020-01-01"); none != "" {
+			t.Fatalf("cargados antes de 2020: %s", none)
+		}
+		var best struct {
+			Products []struct {
+				Product  string
+				NetUnits int64
+				Variants []struct {
+					Size                     string
+					UnitsSold, ReturnedUnits int64
+					NetUnits, Available      int64
+				}
+			}
+			Sizes []struct {
+				Value    string
+				NetUnits int64
+			}
+		}
+		body := request("GET", "/api/v1/reports/best-sellers?store_id="+one.StoreID+"&from_date="+today+"&to_date="+today, "", owner, 200).Body.Bytes()
+		if err := json.Unmarshal(body, &best); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, product := range best.Products {
+			if product.Product == "Gorra" {
+				found = true
+				variant := product.Variants[0]
+				if variant.Size != "U" || variant.ReturnedUnits < 1 || variant.NetUnits != variant.UnitsSold-variant.ReturnedUnits || variant.Available < 1 {
+					t.Fatalf("Gorra por talle: %+v", product)
+				}
+			}
+			if strings.HasPrefix(product.Product, "Bufanda") {
+				t.Fatalf("lo que no se vendió no entra al ranking: %s", body)
+			}
+		}
+		if !found || len(best.Sizes) == 0 {
+			t.Fatalf("más vendidos: %s", body)
+		}
+		request("GET", "/api/v1/reports/best-sellers?store_id="+one.StoreID+"&from_date="+today+"&to_date=2020-01-01", "", owner, 400)
+		request("GET", "/api/v1/products?stock=in", "", owner, 400)
+		request("GET", "/api/v1/products?created_from=2026-13-01", "", owner, 400)
+		request("GET", "/api/v1/products?sort=precio", "", owner, 400)
+	})
 }

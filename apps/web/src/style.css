@@ -826,15 +826,9 @@ main.app-shell {
   .pos-workspace .pos-layout { grid-template-columns: minmax(0, 1.63fr) minmax(0, 1fr); }
 }
 @media (min-width: 901px) and (min-height: 620px) {
-  .pos-workspace .pos-cart {
-    position: sticky;
-    inset-block-start: 1rem;
-    max-height: calc(100dvh - 12.5rem);
-    display: flex;
-    flex-direction: column;
-  }
+  /* The cart grows downward with each item; the page scrolls, not the cart. */
+  .pos-workspace .pos-cart { align-self: start; display: flex; flex-direction: column; }
   .pos-cart-heading, .pos-cart-footer { flex: none; }
-  .pos-cart-body { overflow: auto; }
   .pos-cart-footer { padding-top: .45rem; }
 }
 @media (max-width: 900px) {
@@ -1328,30 +1322,7 @@ main.app-shell {
 .existences-links a, .existences-detail-link { display: inline-flex; align-items: center; color: var(--accent); font-weight: 650; }
 .existences-links a { display: flex; padding: .25rem .5rem; border-radius: .3rem; text-decoration: none; font-size: .875rem; }
 .existences-links a:hover { background: var(--selection); }
-.app-shell .existences-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)) auto auto;
-  gap: .35rem .55rem;
-  max-width: none;
-  align-items: end;
-  padding: .55rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: .55rem;
-}
-.existences-filters label { display: grid; gap: .15rem; min-width: 0; font-size: .875rem; }
-.existences-filters :where(select, input:not([type="checkbox"])) { width: 100%; min-width: 0; background: var(--surface); }
-.existences-filters .existences-check { display: flex; align-items: center; min-height: 44px; gap: .35rem; }
-.existences-filters .existences-check input { width: 1rem; height: 1rem; margin: 0; flex: none; accent-color: var(--accent); }
-.existences :where(.existences-extra, .existences-unrecorded) > summary { padding: .65rem .25rem; cursor: pointer; color: var(--accent); font-weight: 650; font-size: .875rem; }
-.existences-extra[open] { grid-column: 1 / -1; }
-.existences-extra > div {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  align-items: end;
-  gap: .35rem .55rem;
-}
-.existences-apply { grid-column: -2 / -1; justify-self: end; }
+.existences .existences-unrecorded > summary { padding: .65rem .25rem; cursor: pointer; color: var(--accent); font-weight: 650; font-size: .875rem; }
 .existences-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35rem; }
 .existences-summary > div, .existences-locations > li { background: var(--surface); border: 1px solid var(--line); border-radius: .45rem; padding: .45rem .55rem; }
 .existences-summary > div { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .5rem; }
@@ -1409,8 +1380,6 @@ main.app-shell {
   .existences-summary > div { display: grid; grid-template-rows: 1fr auto; }
 }
 @container existences (max-width: 650px) {
-  .app-shell .existences-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .existences-filters .existences-search { grid-column: 1 / -1; }
   .existences-table :where(table, tbody) { display: block; }
   .existences-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .existences-table :is(.existences-group, .existences-no-variants) { display: grid; }
@@ -1443,19 +1412,9 @@ main.app-shell {
 .movement-toolbar { justify-content: space-between; }
 .movement-toolbar p { color: var(--muted); font-size: .875rem; }
 .movements [aria-disabled="true"] { opacity: .65; cursor: wait; }
-.app-shell .movement-filters, .movement-notice, .movement-detail {
+.movement-notice, .movement-detail {
   background: var(--surface); border: 1px solid var(--line); border-radius: .55rem; padding: .55rem;
 }
-.app-shell .movement-filters {
-  max-width: none; grid-template-columns: minmax(0, 1.3fr) repeat(2,minmax(0,1fr)) auto auto;
-  gap: .35rem .55rem; align-items: end;
-}
-.movement-filters label { font-size: .875rem; gap: .15rem; }
-.movement-filters input, .movement-filters select { width: 100%; background: var(--surface); }
-.movement-advanced > summary { cursor: pointer; color: var(--accent); font-size: .875rem; font-weight: 650; padding: .65rem .2rem; }
-.movement-advanced[open] { grid-column: 1 / -1; }
-.movement-advanced-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .35rem .55rem; align-items: end; }
-.movement-apply { grid-column: -2 / -1; justify-self: end; }
 .movement-notice { display: grid; gap: .35rem; justify-items: start; }
 .movement-notice[role="alert"] { border-inline-start: 3px solid #b24646; }
 .movement-notice ul { margin: 0; }
@@ -1490,9 +1449,6 @@ main.app-shell {
 .movement-references { display: grid; gap: .35rem; border-top: 1px solid var(--line); padding-top: .6rem; }
 .movement-references h3 { font-size: 1rem; }
 @container movements (max-width: 650px) {
-  .app-shell .movement-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .movement-search, .movement-advanced[open] { grid-column: 1 / -1; }
-  .movement-advanced-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .movement-table :where(table,tbody) { display: block; }
   .movement-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .movement-table tbody tr {
@@ -1567,7 +1523,6 @@ main.app-shell {
 .adjustment-dialog[open] { display: grid; gap: .55rem; }
 .adjustment-dialog h2 { font-size: 1.15rem; }
 .adjustment-dialog button { min-height: 44px; }
-.movement-advanced[open] > summary { background: var(--selection); padding-inline: .55rem; border-radius: .35rem; margin-bottom: .3rem; }
 .movement-actor-id summary { color: var(--muted); font-size: .78rem; cursor: pointer; padding-block: .65rem; }
 .movement-actor-id small { user-select: all; }
 @container adjustments (max-width: 640px) {

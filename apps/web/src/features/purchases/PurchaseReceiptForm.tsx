@@ -6,6 +6,14 @@ import { itemLabel, lineCents, money, moneyText, newKey, orderCode, parseCost, r
 import { Modal, ReceiptLabels } from './PurchaseParts';
 
 type Row = { accepted: string; rejected: string; reason: RejectionReason | ''; cost: string; diff: boolean };
+/** Sale price of the variant in the store's price list: what it is now and what the person typed. */
+type Price = { listId: string | null; current: string | null; value: string };
+/** Markup of a price over its cost, as shown next to the sale price: «+85 % sobre el costo». */
+function markup(cost: string | null | undefined, price: string | null | undefined) {
+  if (!cost || !price || Number(cost) <= 0) return '';
+  const percent = Math.round((Number(price) / Number(cost) - 1) * 100);
+  return (percent >= 0 ? '+' : '') + percent + ' % sobre el costo';
+}
 type Attempt = { input: PurchaseReceiptInput; key: string };
 const blank: Row = { accepted: '', rejected: '', reason: '', cost: '', diff: false };
 
@@ -17,7 +25,7 @@ function count(raw: string) {
 }
 
 export function PurchaseReceiptForm({ order, onClose, onSaved }: {
-  order: PurchaseOrder; onClose: () => void; onSaved: (receipt: PurchaseReceipt) => void;
+  order: PurchaseOrder; onClose: () => void; onSaved: (receipt: PurchaseReceipt, priceNotice: string) => void;
 }) {
   const uid = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -28,6 +36,7 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
   const [locationId, setLocationId] = useState('');
   const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(pendingItems.map((item) => [item.id,
     { ...blank, cost: item.unitCost ? formatAmount(item.unitCost) : '' }])));
+  const [prices, setPrices] = useState<Record<string, Price> | null>(null);
   const [note, setNote] = useState('');
   const [scan, setScan] = useState('');
   const [scanFeedback, setScanFeedback] = useState<{ tone: '' | 'warn' | 'danger'; text: string } | null>(null);
@@ -53,6 +62,20 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
     }).catch((cause: unknown) => { if (active) setLocations({ error: cause instanceof Error ? cause.message : 'No pudimos consultar las ubicaciones.' }); });
     return () => { active = false; };
   }, [order.storeId]);
+  // Current sale prices, so the person sees them next to the cost and can change them while receiving.
+  const variantIds = pendingItems.map((item) => item.id + ':' + item.variantId).join(',');
+  useEffect(() => {
+    let active = true;
+    const wanted = variantIds ? variantIds.split(',').map((pair) => pair.split(':')) : [];
+    void Promise.all(wanted.map(([, variantId]) => api.resolvePrice(order.storeId, variantId).catch(() => null))).then((results) => {
+      if (!active) return;
+      setPrices(Object.fromEntries(wanted.map(([itemId], index) => {
+        const result = results[index];
+        return [itemId, { listId: result?.listId ?? null, current: result?.amount ?? null, value: result?.amount ? formatAmount(result.amount) : '' }];
+      })));
+    });
+    return () => { active = false; };
+  }, [order.storeId, variantIds]);
   useEffect(() => {
     if (!flash) return;
     const handle = window.setTimeout(() => setFlash(''), 1400);
@@ -67,13 +90,15 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
     const accepted = count(row.accepted);
     const rejected = row.diff ? count(row.rejected) : 0;
     const cost = parseCost(row.cost);
+    const price = prices?.[item.id] ? parseCost(prices[item.id].value) : null;
     const problems: string[] = [];
     if (accepted === undefined) problems.push('Ingresá un número entero de unidades aceptadas.');
     else if (accepted > left) problems.push('Quedan ' + left + ' pendientes. Lo que sobra se registra como excedente.');
     if (rejected === undefined) problems.push('Ingresá un número entero de unidades no aceptadas.');
     else if (rejected > 0 && !row.reason) problems.push('Elegí el motivo de las unidades no aceptadas.');
     if (cost === undefined) problems.push('El costo admite hasta dos decimales.');
-    return { item, row, left, accepted, rejected, cost, problems };
+    if (price === undefined) problems.push('El precio de venta admite hasta dos decimales.');
+    return { item, row, left, accepted, rejected, cost, price, problems };
   });
   const acceptedTotal = lines.reduce((total, line) => total + (line.accepted ?? 0), 0);
   const rejectedTotal = lines.reduce((total, line) => total + (line.rejected ?? 0), 0);
@@ -149,7 +174,7 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
     setError('');
     try {
       const receipt = await api.receivePurchaseOrder(order.id, operation.input, operation.key);
-      onSaved(receipt);
+      onSaved(receipt, await savePrices());
     } catch (cause) {
       const unknown = !(cause instanceof ApiError) || cause.status === 0 || cause.status >= 500;
       if (unknown) {
@@ -166,6 +191,22 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
     } finally {
       running.current = false;
     }
+  }
+
+  /** After the receipt: writes the sale prices that changed. An empty field leaves the price as it was. */
+  async function savePrices() {
+    const changed = lines.filter((line) => {
+      const entry = prices?.[line.item.id];
+      return entry?.listId && line.price && line.price !== entry.current;
+    });
+    if (!changed.length) return '';
+    const results = await Promise.allSettled(changed.map((line) => api.setPriceItem(prices![line.item.id].listId!, line.item.variantId, line.price!)));
+    const failed = results.filter((result) => result.status === 'rejected') as PromiseRejectedResult[];
+    if (!failed.length) return changed.length === 1 ? 'Se actualizó el precio de venta de 1 variante.' : 'Se actualizó el precio de venta de ' + changed.length + ' variantes.';
+    const forbidden = failed.some((result) => result.reason instanceof ApiError && result.reason.status === 403);
+    return (forbidden ? 'La mercadería ingresó, pero tu usuario no puede cambiar precios: '
+      : 'La mercadería ingresó, pero no pudimos guardar el precio de venta de ') +
+      failed.length + (failed.length === 1 ? ' variante' : ' variantes') + '. Cambialo desde Configuración › Precios.';
   }
 
   function confirm() {
@@ -223,9 +264,9 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
             {scanFeedback && <p className={'pu-feedback ' + scanFeedback.tone} role={scanFeedback.tone === 'danger' ? 'alert' : 'status'}>{scanFeedback.text}</p>}
           </div>
           <div className="pu-table-wrap">
-            <table className="pu-table">
+            <table className="pu-table receipt-table">
               <thead><tr><th scope="col">Variante</th><th scope="col" className="num">Pendiente</th><th scope="col">Aceptadas ahora</th>
-                <th scope="col">Diferencias</th><th scope="col">Costo unitario</th></tr></thead>
+                <th scope="col">Diferencias</th><th scope="col">Costo unitario</th><th scope="col">Precio de venta</th></tr></thead>
               <tbody>{lines.map((line) => {
                 const { item, row } = line;
                 const bad = showErrors && line.problems.length > 0;
@@ -261,11 +302,23 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
                       </select>
                     </div>
                     <button type="button" className="pu-link danger" disabled={locked} onClick={() => update(item.id, { diff: false, rejected: '', reason: '' })}>Quitar diferencia</button>
-                  </div> : <button type="button" className="pu-link" disabled={locked} onClick={() => update(item.id, { diff: true })}>＋ Registrar diferencia</button>}</td>
+                  </div> : <button type="button" className="pu-link" disabled={locked} onClick={() => update(item.id, { diff: true })} title="Registrar unidades dañadas, equivocadas o de más">＋ Diferencia</button>}</td>
                   <td data-label="Costo unitario"><input className="cost" inputMode="decimal" value={row.cost} disabled={locked} placeholder="Opcional"
                     aria-label={'Costo unitario recibido de ' + item.sku} aria-invalid={line.cost === undefined || undefined}
                     onChange={(event) => update(item.id, { cost: event.target.value })} />
                     {item.unitCost !== null && <small>Pedido: {moneyText(order.currency, item.unitCost)}</small>}</td>
+                  <td data-label="Precio de venta">{(() => {
+                    const entry = prices?.[item.id];
+                    if (!prices) return <small className="pu-hint">Consultando…</small>;
+                    if (!entry?.listId) return <small className="pu-hint">La sucursal no tiene lista de precios.</small>;
+                    return <>
+                      <input className="cost" inputMode="decimal" value={entry.value} disabled={locked} placeholder="0"
+                        aria-label={'Precio de venta de ' + item.sku} aria-invalid={line.price === undefined || undefined}
+                        onChange={(event) => setPrices((current) => ({ ...current!, [item.id]: { ...entry, value: event.target.value } }))} />
+                      <small>{entry.current ? (line.price && line.price !== entry.current ? 'Antes: ' + moneyText(order.currency, entry.current) : 'Precio actual') : 'Todavía sin precio'}</small>
+                      {markup(line.cost, line.price) && <small>{markup(line.cost, line.price)}</small>}
+                    </>;
+                  })()}</td>
                 </tr>;
               })}</tbody>
             </table>
@@ -311,8 +364,8 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
 }
 
 /** Shown after confirming: the result, the stock movement and the optional labels. */
-export function ReceiptResult({ order, receipt, onFinish, onOpenOrder }: {
-  order: PurchaseOrder; receipt: PurchaseReceipt; onFinish: () => void; onOpenOrder: () => void;
+export function ReceiptResult({ order, receipt, priceNotice = '', onFinish, onOpenOrder }: {
+  order: PurchaseOrder; receipt: PurchaseReceipt; priceNotice?: string; onFinish: () => void; onOpenOrder: () => void;
 }) {
   const uid = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -340,6 +393,7 @@ export function ReceiptResult({ order, receipt, onFinish, onOpenOrder }: {
           <p>{orderCode(order.number)} · {order.supplierName} · {accepted} {accepted === 1 ? 'unidad ingresó' : 'unidades ingresaron'} a {receipt.locationName}</p></div></div>
         <span className={'pu-pill ' + statusTone[current.status]}>{statusLabels[current.status]}</span></div>
       <div className="pu-panelbody">
+        {priceNotice && <p className={'pu-note' + (priceNotice.startsWith('La mercadería') ? ' warn' : '')} role="status">{priceNotice}</p>}
         <dl className="pu-facts">
           <div><dt>Ingresaron al stock</dt><dd>{accepted} u.</dd></div>
           <div><dt>No aceptadas</dt><dd>{rejected} u.</dd></div>

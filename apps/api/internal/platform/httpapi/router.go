@@ -156,6 +156,7 @@ func New(cfg config.Config, db *pgxpool.Pool, service *auth.Service) *gin.Engine
 	registerPurchases(version, db, service, cfg)
 	registerReservations(version, db, service)
 	registerSales(version, db, service)
+	registerSellers(version, db, service)
 	registerStorefront(version, db, service)
 	registerLabels(version, db, service)
 	registerPaymentAdjustments(version, db, service)

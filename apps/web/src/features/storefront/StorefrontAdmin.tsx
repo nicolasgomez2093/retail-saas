@@ -1,3 +1,4 @@
+import { FilterBar, FilterChips, FilterRow, FilterSearch } from '../../shared/ui/FilterBar';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 
 import { api, ApiError, type StorefrontAdmin as Admin, type StorefrontAdminProduct, type StorefrontProductStatus, type StorefrontSettings } from '../../shared/api/client';
@@ -197,16 +198,13 @@ export function StorefrontAdmin({ storeRevision, onAccessChange }: { storeRevisi
         </div>
         <div className="sf-count" aria-label="Productos visibles en la tienda"><strong>{data.summary.visible}</strong><span>visibles</span></div>
       </div>
-      <div className="sf-tools">
-        <label className="pu-search sf-search">
-          <span aria-hidden="true">⌕</span>
-          <input type="search" value={query} placeholder="Buscar producto o categoría" aria-label="Buscar producto o categoría" onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        <div className="sf-filters" role="group" aria-label="Filtrar por estado">
-          {filters.filter(([id]) => id === 'all' || counts[id] > 0).map(([id, label]) =>
-            <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label} <span>{counts[id]}</span></button>)}
-        </div>
-      </div>
+      <FilterBar label="Filtrar productos de la tienda">
+        <FilterSearch label="Buscar producto o categoría" value={query} onChange={setQuery} placeholder="Buscá por producto o categoría" />
+        <FilterRow>
+          <FilterChips label="Filtrar por estado" value={filter} onChange={setFilter}
+            options={filters.filter(([id]) => id === 'all' || counts[id] > 0).map(([id, label]) => ({ value: id, label: label + ' · ' + counts[id] }))} />
+        </FilterRow>
+      </FilterBar>
       {data.summary.truncated > 0 && <p className="pu-note warn">Se muestran los primeros 2.000 productos. Usá el buscador para encontrar el resto.</p>}
       {visibleProducts.length === 0 ? <p className="pu-hint sf-empty">{data.products.length ? 'No hay productos con ese filtro.' : 'Todavía no cargaste productos activos.'}</p> :
         <ul className="sf-products">{visibleProducts.map((product) => {

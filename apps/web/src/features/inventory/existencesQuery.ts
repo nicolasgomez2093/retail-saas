@@ -35,7 +35,7 @@ function validate(field: Field, value: string) {
   } else if (field === 'producto' || field === 'variante') {
     if (['', 'active', 'inactive'].includes(value)) return value;
   } else if (field === 'saldo') {
-    if (['', 'positive', 'zero', 'unrecorded'].includes(value)) return value;
+    if (['', 'positive', 'few', 'zero', 'unrecorded'].includes(value)) return value;
   } else if (!value || uuid.test(value)) return value;
   throw new Error('El valor del filtro es inválido.');
 }

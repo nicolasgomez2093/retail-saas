@@ -1,0 +1,95 @@
+/* Reportes → Vendedores. */
+.sc { display: grid; gap: 16px; }
+.sc .pu-panelhead { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.sc-total { display: grid; justify-items: end; gap: 2px; }
+.sc-total b { font-size: 1.35rem; }
+.sc-list { list-style: none; margin: 0; padding: 0; }
+.sc-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 3fr) minmax(200px, 1.3fr); gap: 12px 20px; align-items: center;
+  padding: 16px 20px; border-top: 1px solid var(--p-line, #e3e9e5); }
+.sc-row.paid { background: #f6faf7; }
+.sc-name { display: grid; gap: 2px; }
+.sc-name b { font-size: 1.05rem; }
+.sc-name small, .sc-state small { color: var(--p-muted, #64756e); font-size: 13px; }
+.sc-figures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.sc-figures div { display: grid; gap: 2px; min-width: 0; }
+.sc-figures dt { font-size: 12px; color: var(--p-muted, #64756e); }
+.sc-figures dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.sc-figures .sc-commission dd { font-size: 1.1rem; color: var(--accent, #22664f); }
+.sc-state { display: grid; gap: 8px; }
+.sc-state p { margin: 0; display: grid; gap: 2px; }
+.sc-paid { color: #1f5c48; font-weight: 700; }
+.sc-pending { color: #9a5b00; font-weight: 700; }
+.sc-partial { color: #6b4a22; font-size: 14px; }
+.sc-state small.warn { color: #9a5b00; }
+.sc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.app-shell .sc-actions .pu-btn { width: auto; }
+@media (max-width: 1100px) {
+  .sc-row { grid-template-columns: 1fr; }
+  .sc-figures { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+}
+
+/* The summary to send to the seller: same sheet on screen and on paper. */
+.sc-preview { border: 1px solid var(--p-line, #e3e9e5); border-radius: 12px; padding: 18px; background: #fff; max-height: 60vh; overflow: auto; }
+.sc-sheet { color: #1b2a24; font-size: 14px; }
+.sc-sheet .sc-sheet-head { margin-bottom: 12px; }
+.sc-sheet .sc-sheet-head h2 { margin: 2px 0 4px; font-size: 1.3rem; }
+.sc-sheet .sc-sheet-head p { margin: 0; }
+.sc-sheet table { width: 100%; border-collapse: collapse; }
+.sc-sheet th, .sc-sheet td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e3e9e5; vertical-align: top; }
+.sc-sheet th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: #64756e; }
+.sc-sheet .num { text-align: right; white-space: nowrap; }
+.sc-sheet td small { display: block; color: #64756e; font-size: 12px; }
+.sc-sheet dl { display: grid; gap: 4px; margin: 14px 0 0 auto; max-width: 340px; }
+.sc-sheet dl div { display: flex; justify-content: space-between; gap: 16px; }
+.sc-sheet dl dd { margin: 0; white-space: nowrap; }
+.sc-sheet dl .strong { font-weight: 800; border-top: 1px solid #c9d3cd; padding-top: 4px; }
+.sc-sheet .sc-sheet-foot { margin-top: 14px; font-size: 12px; color: #4b5d55; }
+.sc-sheet .sc-sheet-foot p { margin: 4px 0; }
+.sc-print { display: none; }
+@media print {
+  html:has(body > .sc-print), body:has(> .sc-print) { margin: 0; background: white; }
+  body:has(> .sc-print) > :not(.sc-print) { display: none !important; }
+  .sc-print { display: block; padding: 12mm; }
+}
+
+/* Period bar: pick how you settle, then step with the arrows. */
+.sc-period { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.sc-kinds { display: inline-flex; padding: 3px; border: 1px solid var(--line, #d9e2dc); border-radius: 12px; background: #f3f6f3; }
+.app-shell .sc-kinds button { width: auto; min-width: 0; min-height: 38px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--muted, #64756e); font-weight: 750; box-shadow: none; }
+.app-shell .sc-kinds button[aria-pressed="true"] { background: #fff; color: var(--ink, #20342d); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.sc-stepper { display: flex; align-items: center; gap: 8px; }
+.app-shell .sc-arrow { width: 40px; min-width: 0; min-height: 40px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; font-weight: 700; }
+.app-shell .sc-arrow:disabled { opacity: .35; }
+.sc-current { display: grid; min-width: 250px; text-align: center; }
+.sc-current b { font-size: 1.05rem; }
+.sc-current small { color: var(--accent, #22664f); font-weight: 700; font-size: 12px; }
+.app-shell .sc-today { width: auto; min-height: 36px; }
+.sc-custom { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.sc-custom label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.app-shell .sc-custom button { width: auto; }
+
+/* Seller detail: movements with date, time and products, and every payment. */
+.sc-tabs { display: flex; gap: 4px; margin-bottom: 14px; border-bottom: 1px solid var(--line, #d9e2dc); }
+.app-shell .sc-tabs button { width: auto; min-width: 0; min-height: 40px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  background: none; color: var(--muted, #64756e); font-weight: 750; box-shadow: none; }
+.app-shell .sc-tabs button[aria-selected="true"] { border-bottom-color: var(--accent, #22664f); color: var(--ink, #20342d); }
+.sc-table-wrap { overflow-x: auto; }
+.sc-moves { width: 100%; border-collapse: collapse; font-size: 14px; }
+.sc-moves th, .sc-moves td { padding: 9px 10px; border-bottom: 1px solid var(--line, #e3e9e5); text-align: left; vertical-align: top; }
+.sc-moves thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #64756e); }
+.sc-moves .num { text-align: right; white-space: nowrap; }
+.sc-moves small { display: block; color: var(--muted, #64756e); font-size: 12px; }
+.sc-moves tr.minus td.num { color: #a2362b; }
+.sc-moves tfoot th, .sc-moves tfoot td { border-bottom: 0; padding-top: 12px; }
+.sc-moves tfoot td small { color: var(--accent, #22664f); font-weight: 800; font-size: 14px; }
+.sc-products { max-width: 260px; }
+.sc-note { max-width: 200px; color: var(--muted, #64756e); }
+.sc-row-actions { white-space: nowrap; text-align: right; }
+.app-shell .sc-row-actions button { width: auto; min-height: 32px; padding: 0 10px; margin-left: 4px; font-size: 13px; }
+.sc-paid-total { margin: 0 0 10px; }
+.pu-empty-line { color: var(--muted, #64756e); }
+.sc-moves .sc-nowrap { white-space: nowrap; }
+.sc-note { min-width: 110px; }
+.sc-row-actions { white-space: normal; }
+.app-shell .sc-row-actions button { display: block; width: 100%; margin: 0 0 4px; }
