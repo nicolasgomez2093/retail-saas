@@ -25,11 +25,11 @@ const salePageSize = 8;
 type View = 'sales' | 'best' | 'collections' | 'purchases' | 'receivables' | 'sellers';
 type Period = 'today' | 'yesterday' | 'week' | 'month30' | 'month' | 'custom';
 const views: { id: View; label: string; hint: string }[] = [
-  { id: 'sales', label: 'Ventas', hint: 'Lo vendido, fiado incluido' },
-  { id: 'best', label: 'Más vendidos', hint: 'Por talle y color' },
-  { id: 'collections', label: 'Cobros', hint: 'El dinero que entró y salió' },
-  { id: 'purchases', label: 'Compras', hint: 'La mercadería recibida' },
-  { id: 'receivables', label: 'Fiados', hint: 'Lo que deben los clientes' },
+  { id: 'sales', label: '¿Cuánto vendí?', hint: 'Y cuánto ganaste' },
+  { id: 'best', label: '¿Qué se vende?', hint: 'Por talle y color' },
+  { id: 'collections', label: '¿Cuánto entró?', hint: 'Por medio de pago' },
+  { id: 'purchases', label: '¿Cuánto compré?', hint: 'La mercadería recibida' },
+  { id: 'receivables', label: '¿Quién me debe?', hint: 'Los fiados' },
   { id: 'sellers', label: 'Vendedores', hint: 'Comisiones y pagos' },
 ];
 const periods: { id: Period; label: string }[] = [
@@ -61,7 +61,7 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const today = dateKey(new Date(), timezone);
   const [view, setView] = useState<View>('sales');
-  const [period, setPeriod] = useState<Period>('month30');
+  const [period, setPeriod] = useState<Period>('week');
   const [custom, setCustom] = useState({ fromDate: '', toDate: '' });
   const [query, setQuery] = useState('');
   const [queryDraft, setQueryDraft] = useState('');
@@ -243,21 +243,25 @@ function SalesView({ store, filters, revision, active, onTimezone }: {
     {page && <>
       {(activity.length ? activity : [undefined]).map((total) => <div className="pu-metrics" key={total?.currency ?? 'empty'}>
         <div className="pu-metric">
-          <small>Facturación neta</small>
+          <small>Vendiste</small>
           <strong className="sr-money">{money(total?.currency ?? currency, total?.netSales ?? '0.00')}</strong>
           <span>{total && (total.returnCount || total.exchangeCount)
             ? `Vendido ${posPrice(total.grossSales)} · devuelto −${posPrice(total.returnedAmount)} · cambios +${posPrice(total.exchangeAmount)}`
-            : filters.method === 'on_credit' ? 'Ventas fiadas del período' : filtered ? 'Ventas que coinciden con el filtro' : 'Ventas del período, fiado incluido'}</span>
+            : filters.method === 'on_credit' ? 'Ventas fiadas del período' : filtered ? 'Ventas que coinciden con el filtro' : 'Fiado incluido'}</span>
         </div>
+        {(() => {
+          const margin = page.summary.find((entry) => entry.currency === (total?.currency ?? currency));
+          return <div className="pu-metric">
+            <small>Te quedó de ganancia</small>
+            <strong className="sr-money">{margin?.grossProfitWithCost && margin.lineCount > margin.unknownCostLines ? money(margin.currency, margin.grossProfitWithCost) : '—'}</strong>
+            <span>{!margin || margin.lineCount === margin.unknownCostLines ? 'Cargá el costo de los productos para verla'
+              : margin.unknownCostLines ? 'Con el costo que cargaste (' + margin.unknownCostLines + ' ventas sin costo)' : 'Con el costo que cargaste'}</span>
+          </div>;
+        })()}
         <div className="pu-metric">
           <small>Ventas</small>
           <strong>{(total?.saleCount ?? 0).toLocaleString('es-AR')}</strong>
-          <span>{units(total?.unitsSold ?? 0)} vendidas{total?.returnedUnits ? ` · ${total.returnedUnits} devueltas` : ''}{total?.exchangedUnits ? ` · ${total.exchangedUnits} entregadas en cambios` : ''}</span>
-        </div>
-        <div className="pu-metric">
-          <small>Ticket promedio</small>
-          <strong className="sr-money">{total?.averageTicket ? money(total.currency, total.averageTicket) : '—'}</strong>
-          <span>Importe cobrado por venta, antes de cambios</span>
+          <span>{units(total?.unitsSold ?? 0)} vendidas{total?.averageTicket ? ' · ticket promedio ' + money(total.currency, total.averageTicket) : ''}{total?.returnedUnits ? ` · ${total.returnedUnits} devueltas` : ''}{total?.exchangedUnits ? ` · ${total.exchangedUnits} entregadas en cambios` : ''}</span>
         </div>
       </div>)}
       {filters.method && filters.method !== 'on_credit' && <p className="pu-note rp-note">Se muestran las ventas cobradas, al menos en parte, con {methodLabel(filters.method).toLowerCase()}: una venta mixta suma completa. Para ver solo el dinero que entró por ese medio, abrí <b>Cobros</b>.</p>}
