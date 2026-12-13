@@ -12,14 +12,14 @@ type Group = { id: string; label: string; entries: Entry[] };
 const stockEntries: Entry[] = stockViews.map(([route, label]) => ({ label, route, access: 'stock' }));
 const groups: Group[] = [
   { id: 'inicio', label: 'Inicio', entries: [{ label: 'Inicio', route: 'inicio' }] },
+  { id: 'vender', label: 'Vender', entries: [{ label: 'Vender', route: 'vender', access: 'cash' }] },
+  { id: 'ventas', label: 'Ventas', entries: [{ label: 'Ventas', route: 'ventas', access: 'cash' }] },
+  // Stock lives with the products: one place for the merchandise.
   { id: 'productos', label: 'Productos', entries: [
-    { label: 'Catálogo', route: 'productos' },
+    { label: 'Productos', route: 'productos' }, ...stockEntries,
+    { label: 'Listas de precios', route: 'configuracion/precios', access: 'prices' },
   ] },
-  { id: 'vender', label: 'Vender', entries: [
-    { label: 'Punto de venta', route: 'vender', access: 'cash' }, { label: 'Historial de ventas', route: 'ventas', access: 'cash' },
-  ] },
-  { id: 'stock', label: 'Inventario', entries: stockEntries },
-  { id: 'clientes', label: 'Clientes', entries: [{ label: 'Directorio', route: 'clientes', access: 'cash' }, { label: 'Fiados y abonos', route: 'fiados', access: 'cash' }] },
+  { id: 'clientes', label: 'Clientes', entries: [{ label: 'Clientes', route: 'clientes', access: 'cash' }, { label: 'Quién te debe', route: 'fiados', access: 'cash' }] },
   { id: 'compras', label: 'Compras', entries: [
     { label: 'Compras', route: 'compras', access: 'purchases' },
     { label: 'Proveedores', route: 'proveedores', access: 'suppliers' },
@@ -28,9 +28,8 @@ const groups: Group[] = [
   { id: 'reportes', label: 'Reportes', entries: [{ label: 'Reportes', route: 'reportes', access: 'cash' }] },
   { id: 'tienda', label: 'Tienda online', entries: [{ label: 'Tienda online', route: 'tienda', access: 'storefront' }] },
   // The hub behind «Más» on phones, plus the administration pages under Configuración.
-  { id: 'gestion', label: 'Administración', entries: [
+  { id: 'gestion', label: 'Configuración', entries: [
     { label: 'Más opciones', route: 'gestion' },
-    { label: 'Listas de precios', route: 'configuracion/precios', access: 'prices' },
     { label: 'Configuración', route: 'configuracion' },
     { label: 'Sucursales', route: 'configuracion/sucursales', access: 'stores' },
     { label: 'Usuarios y permisos', route: 'configuracion/usuarios', access: 'users' },
@@ -38,7 +37,7 @@ const groups: Group[] = [
 ];
 const mobileEntries: Entry[] = [
   { label: 'Inicio', route: 'inicio' }, { label: 'Vender', route: 'vender', access: 'cash' },
-  { label: 'Productos', route: 'productos' }, { label: 'Inventario', route: 'stock', access: 'stock' },
+  { label: 'Ventas', route: 'ventas', access: 'cash' }, { label: 'Productos', route: 'productos' },
 ];
 
 export function navigationContext(destination: Destination) {
@@ -116,16 +115,31 @@ function probe(resource: AccessResource, branchId?: string, retry = false) {
     case 'storefront': checkNavigationAccess(key, api.storefront, retry); break;
   }
 }
-const menuIcons: Partial<Record<Destination, string>> = {
-  inicio: '⌂', productos: '▦', vender: '＋', stock: '▤', clientes: '♧',
-  gestion: '⋯', caja: '◴', compras: '◈', reportes: '▥', configuracion: '⚙', tienda: '◎',
+const iconPaths: Partial<Record<Destination, string>> = {
+  inicio: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  vender: 'M6 8h12l-1 12H7L6 8zM9 8a3 3 0 0 1 6 0',
+  ventas: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  productos: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01',
+  stock: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+  clientes: 'M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 20v-1a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8',
+  compras: 'M1 4h13v12H1zM14 8h4l3 3v5h-7M5.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+  caja: 'M3 7h18v12H3zM3 7l2-3h14l2 3M16 13h2',
+  reportes: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  tienda: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+  configuracion: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4',
+  gestion: 'M5 12h.01M12 12h.01M19 12h.01',
 };
+export function MenuIcon({ route }: { route: Destination }) {
+  const path = iconPaths[route];
+  if (!path) return null;
+  return <svg className="menu-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth={route === 'gestion' ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
+}
 const desktopEntries: Entry[] = [
-  { label: 'Inicio', route: 'inicio' }, { label: 'Productos', route: 'productos' },
-  { label: 'Vender', route: 'vender', access: 'cash' }, { label: 'Inventario', route: 'stock', access: 'stock' },
-  { label: 'Clientes', route: 'clientes', access: 'cash' }, { label: 'Caja', route: 'caja', access: 'cash' },
-  { label: 'Compras', route: 'compras', access: 'purchases' }, { label: 'Reportes', route: 'reportes', access: 'cash' },
-  { label: 'Tienda online', route: 'tienda', access: 'storefront' },
+  { label: 'Inicio', route: 'inicio' }, { label: 'Vender', route: 'vender', access: 'cash' },
+  { label: 'Ventas', route: 'ventas', access: 'cash' }, { label: 'Productos', route: 'productos' },
+  { label: 'Clientes', route: 'clientes', access: 'cash' }, { label: 'Compras', route: 'compras', access: 'purchases' },
+  { label: 'Caja', route: 'caja', access: 'cash' }, { label: 'Reportes', route: 'reportes', access: 'cash' },
 ];
 
 export function SalesShortcut({ branchId, primary = false, label = 'Ir a vender', icon }: { branchId?: string; primary?: boolean; label?: string; icon?: string }) {
@@ -188,7 +202,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
         if (access !== 'allowed') { event.preventDefault(); return; }
         if (window.location.hash === event.currentTarget.hash) onCurrentLink();
       }}>
-      <span className="reference-nav-icon" aria-hidden="true">{menuIcons[route]}</span>{entry.label}
+      <span className="reference-nav-icon" aria-hidden="true"><MenuIcon route={route} /></span>{entry.label}
     </a>;
   }
 
@@ -200,6 +214,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
         {desktopEntries.map(entry => renderEntry(entry))}
       </nav>
       <footer className="reference-sidebar-footer">
+        {renderEntry({ label: 'Tienda online', route: 'tienda', access: 'storefront' })}
         {renderEntry({ label: 'Configuración', route: 'configuracion' })}
         <details className="navigation-account">
           <summary aria-label={'Cuenta de ' + user}><span aria-hidden="true">{initials}</span><strong>{user}</strong></summary>
@@ -234,7 +249,7 @@ export function ManagementHub({ branchId }: { branchId?: string }) {
             if (access !== 'allowed') event.preventDefault();
             if (access === 'error' && card.access) probe(card.access, branchId, true);
           }}>
-          <span aria-hidden="true">{card.route === 'caja' ? '◴' : menuIcons[card.route]}</span>
+          <span aria-hidden="true"><MenuIcon route={card.route} /></span>
           <strong>{card.label} →</strong><small>{card.description}</small>
         </a>;
       })}

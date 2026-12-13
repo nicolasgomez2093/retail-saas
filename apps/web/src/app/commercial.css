@@ -493,7 +493,8 @@ main.commercial-shell{display:block;padding-bottom:80px}.commercial-shell .retai
   display: flex; gap: 14px; align-items: center; padding: 13px 14px;
   border-radius: 10px; color: white; font-weight: 700; text-decoration: none;
 }
-.reference-nav-icon { font-size: 19px; width: 22px; text-align: center; flex: none; }
+.reference-nav-icon { width: 22px; height: 22px; display: inline-grid; place-items: center; flex: none; }
+.reference-nav-icon .menu-icon { display: block; }
 .commercial-shell .reference-sidebar .navigation-group:hover { background: #ffffff13; }
 .commercial-shell .reference-sidebar .navigation-group[aria-current="page"] {
   background: #ffffff23; box-shadow: inset 3px 0 #b7d18e;
@@ -501,7 +502,7 @@ main.commercial-shell{display:block;padding-bottom:80px}.commercial-shell .retai
 .reference-sidebar-footer { margin-top: auto; border-top: 1px solid #ffffff30; padding-top: 20px; }
 .commercial-shell .reference-sidebar-footer .navigation-account { border: 0; margin-top: 0; }
 .commercial-shell .reference-bottom > a { padding: 7px; gap: 0; font-size: 11px; }
-.reference-bottom .reference-nav-icon { font-size: 22px; width: auto; }
+.reference-bottom .reference-nav-icon { width: auto; }
 @media (760px < width < 1200px) {
   main.app-shell.commercial-shell { display: grid; grid-template-columns: 200px minmax(0,1fr); padding-bottom: 0; }
   main.app-shell.commercial-shell > .reference-sidebar {
@@ -550,7 +551,8 @@ main.commercial-shell{display:block;padding-bottom:80px}.commercial-shell .retai
 .commercial-shell .reference-management > a {
   display: block; padding: 19px; border-radius: 12px; transition: .2s;
 }
-.commercial-shell .reference-management > a > span { font-size: 28px; color: var(--accent); }
+.commercial-shell .reference-management > a > span { color: var(--accent); }
+.commercial-shell .reference-management > a > span .menu-icon { width: 28px; height: 28px; }
 .commercial-shell .reference-management > a > strong { display: block; margin: 8px 0; font-size: 15px; }
 .commercial-shell .reference-management > a > small { color: var(--muted); font-weight: 400; }
 .commercial-shell .reference-management > a:not([aria-disabled]):hover { background: #edf5ef; transform: translateY(-2px); }

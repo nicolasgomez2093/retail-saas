@@ -308,19 +308,16 @@ export function App() {
           <div className="workspace" id="workspace">
             <header className="workspace-header">
               <div>
-                {activeNavigation.group !== 'inicio' && activeNavigation.groupLabel !== activeNavigation.label && <p className="workspace-breadcrumb">{activeNavigation.groupLabel} · {activeNavigation.label}</p>}
-                {destination === 'inicio' && <p className="workspace-breadcrumb">Resumen operativo</p>}
-                <h1 ref={heading} tabIndex={-1}>{destination === 'productos' ? 'Productos' : activeNavigation.label}</h1>
-                
+                <h1 ref={heading} tabIndex={-1}>{stockView || destination === 'configuracion/precios' ? 'Productos' : destination === 'fiados' ? 'Clientes' : destination === 'proveedores' || destination === 'compras/pendientes' ? 'Compras' : activeNavigation.label}</h1>
               </div>
               <div className="workspace-controls">
-                <label>Sucursal
+                {(stores?.length ?? 0) > 1 && <label>Sucursal
                   <select value={branch?.id ?? ''} onChange={(event) => changeBranch(event.target.value)}
                     disabled={salePending || adjustmentBusy || countBusy || (stores?.length ?? 0) < 2}>
                     {!branch && <option value="">{stores ? 'Sin sucursales asignadas' : 'Cargando sucursales…'}</option>}
                     {stores?.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
                   </select>
-                </label>
+                </label>}
                 {destination === 'inicio' ? <SalesShortcut branchId={branch?.id} primary label="＋ Nueva venta" />
                   : destination === 'caja' && <SalesShortcut branchId={branch?.id} />}
               </div>
@@ -337,14 +334,14 @@ export function App() {
               {(destination === 'stock' || movementView) && !branch && <p role="status">{stores ? 'No tenés sucursales asignadas.' : 'Cargando sucursales…'}</p>}
               {routeAccess === 'denied' && (destination !== 'stock' && !movementView || branch) && <p role="status">No tenés permiso para acceder a esta sección.</p>}
               <div hidden={routeAccess === 'denied'}>
-                {(destination === 'vender' || destination === 'ventas') && branch && routeAccess === 'allowed' &&
-                  <nav className="section-tabs" aria-label="Operaciones de venta">
-                    <a href={routeHref('vender')} aria-current={destination === 'vender' ? 'page' : undefined}>Punto de venta</a>
-                    <a href={routeHref('ventas')} aria-current={destination === 'ventas' ? 'page' : undefined}>Historial de ventas</a>
-                  </nav>}
-                {stockView && branch && <nav className="section-tabs inventory-tabs" aria-label="Secciones de inventario">
+                {(destination === 'productos' || stockView) && branch && <nav className="section-tabs inventory-tabs" aria-label="Partes de Productos">
+                  <a href={catalogHash} aria-current={destination === 'productos' ? 'page' : undefined}>Productos</a>
                   {stockGroups.map((group) => <a key={group.label} href={routeHref(group.views[0])}
-                    aria-current={group.views.includes(stockView) ? 'page' : undefined}>{group.label}</a>)}
+                    aria-current={stockView && group.views.includes(stockView) ? 'page' : undefined}>{group.label}</a>)}
+                </nav>}
+                {(purchaseOrdersView || destination === 'proveedores') && <nav className="section-tabs" aria-label="Partes de Compras">
+                  <a href={routeHref('compras')} aria-current={purchaseOrdersView ? 'page' : undefined}>Pedidos</a>
+                  <a href={routeHref('proveedores')} aria-current={destination === 'proveedores' ? 'page' : undefined}>Proveedores</a>
                 </nav>}
                 {stockView && branch && (stockGroups.find((group) => group.views.includes(stockView))?.views.length ?? 0) > 1 &&
                   <nav className="section-subtabs" aria-label="Partes de esta sección">
@@ -354,7 +351,7 @@ export function App() {
                 {(destination === 'clientes' || customerAccounts) && branch && routeAccess === 'allowed' &&
                   <nav className="section-tabs" aria-label="Operaciones de clientes">
                     <a href={routeHref('clientes')} aria-current={destination === 'clientes' ? 'page' : undefined}>Clientes</a>
-                    <a href={routeHref('fiados')} aria-current={customerAccounts ? 'page' : undefined}>Fiados y abonos</a>
+                    <a href={routeHref('fiados')} aria-current={customerAccounts ? 'page' : undefined}>Quién te debe</a>
                   </nav>}
                 {destination === 'gestion' && <ManagementHub branchId={branch?.id} />}
                 {destination === 'inicio' && <Home key={branch?.id} branch={branch} cart={branch ? carts[branch.id] : undefined} loading={stores === null} onCreate={() => {
