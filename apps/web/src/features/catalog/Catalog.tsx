@@ -911,7 +911,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
         masters={attributes.data} protect={protectMatrix} onCancel={backToList}
         onOpenProduct={id => { listOrigin.current = null; openProduct(id); }}
         onCreated={() => { reloadList(); onInventoryChanged(); }} />}
-      {(detail || (form && form !== 'quick')) && <button type="button" className="products-back" disabled={busy} onClick={backToList}>← Volver a productos</button>}
+      {(detail || (form && form !== 'quick')) && <button type="button" className="products-back" disabled={busy} onClick={backToList}>‹ Productos</button>}
       {recordReadable && detail && <div className="commercial-product-heading" key={detail.product.id}>
         <div><small>Ficha comercial · {branch?.name ?? 'Sin sucursal'}</small><h2>{detail.product.name}</h2>
           {Array.from(detail.product.name).length > 45 && <details className="commercial-full-name">

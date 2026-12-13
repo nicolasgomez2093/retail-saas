@@ -111,3 +111,22 @@ main.app-shell.commercial-shell .size-chips { gap: 6px; }
 main.app-shell.commercial-shell .size-chip { padding: 5px 10px; border-radius: 8px; background: var(--green-soft); color: var(--ok); font-size: 14px; font-weight: 700; }
 main.app-shell.commercial-shell .size-chip.low { background: var(--warn-soft); color: var(--warn); }
 main.app-shell.commercial-shell .size-chip.out { background: #eef1f0; color: #8a9893; font-weight: 600; }
+/* Redesign: product sheet like the approved prototype. */
+main.app-shell.commercial-shell .products-back { min-height: 36px; padding: 0; margin: 0 0 6px; background: none; border: 0; color: var(--green); font-size: 16px; font-weight: 600; text-decoration: none; }
+main.app-shell.commercial-shell .pg { display: grid; gap: 16px; }
+main.app-shell.commercial-shell .pg-head, main.app-shell.commercial-shell .pg-stock { padding: 22px; border-radius: 16px; border: 1px solid var(--line); }
+main.app-shell.commercial-shell .pg-price small { font-size: 14px; font-weight: 500; color: var(--muted); }
+main.app-shell.commercial-shell .pg-price b { font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+main.app-shell.commercial-shell .pg .pg-actions button { min-height: 48px; padding: 0 18px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+main.app-shell.commercial-shell .pg :is(.pg-ghost) { color: var(--side); border: 1px solid var(--control); }
+main.app-shell.commercial-shell .pg-stock h3 { font-size: 20px; font-weight: 700; }
+main.app-shell.commercial-shell .pg-stock header span { font-size: 16px; font-weight: 400; }
+main.app-shell.commercial-shell .pg-sizes { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+main.app-shell.commercial-shell .pg-size { gap: 4px; justify-items: stretch; padding: 14px; border: 1px solid var(--line); background: #fff; }
+main.app-shell.commercial-shell .pg-size.low { background: #fffaf0; border-color: var(--line); }
+main.app-shell.commercial-shell .pg-size.out { background: var(--bg); }
+main.app-shell.commercial-shell .pg-size small { font-size: 14px; }
+main.app-shell.commercial-shell .pg-size-name { font-size: 26px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+main.app-shell.commercial-shell .pg-size .pg-left { font-size: 16px; font-weight: 700; }
+main.app-shell.commercial-shell .pg-size button { width: 100%; min-height: 40px; margin-top: 6px; border-radius: 10px; border: 1px solid var(--control); color: var(--side); font-size: 15px; font-weight: 600; }
+main.app-shell.commercial-shell .pg-size[aria-current] { border: 2px solid var(--green); box-shadow: none; }
