@@ -112,7 +112,7 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
   return <section className="pu sales-report" aria-labelledby={uid}>
     <header className="pu-head">
       <div>
-        <h2 id={uid}>Reportes</h2>
+        <h2 id={uid} className="cash-sr-only">Reportes</h2>
         <p>{store.name} · <span className="rp-selection">{selection}</span></p>
       </div>
     </header>

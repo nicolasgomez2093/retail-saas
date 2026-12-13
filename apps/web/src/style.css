@@ -1634,3 +1634,20 @@ main.app-shell {
 }
 .counts-summary [data-difference="Ingreso"] { color: var(--accent); border-color: #b3d2ca; }
 .counts-summary [data-difference="Egreso"] { color: #842020; border-color: #e3bebc; }
+
+/* Caja: one till needs no list; taking or putting money is two plain buttons. */
+.cash-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cash-workspace.cash-single { grid-template-columns: minmax(0, 1fr); }
+.cash-move-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.commercial-shell .cash-move-buttons button { min-height: 44px; padding: 0 18px; background: var(--surface); color: var(--accent); border: 1.5px solid var(--line); }
+.commercial-shell .cash-move-buttons button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.cash-move-form { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 10px; align-items: end; width: 100%; max-width: none !important;
+  padding: 14px; border-radius: 12px; background: #f4f6f3; }
+.cash-move-form label { display: grid; gap: 4px; }
+.cash-move-form .actions { display: flex; gap: 8px; }
+.cash-count-result { margin: 0; padding: 10px 14px; border-radius: 10px; font-weight: 700; font-size: 1.1rem; }
+.cash-count-result[data-tone="ok"] { background: #e3f1e7; color: #1e6b45; }
+.cash-count-result[data-tone="over"] { background: #eef4fb; color: #1d4f7a; }
+.cash-count-result[data-tone="short"] { background: #fbeaea; color: #8c1c24; }
+@media (max-width: 760px) { .cash-move-form { grid-template-columns: minmax(0, 1fr); } }
+.commercial-shell .cash-actions .cash-move-form { order: 3; flex-basis: 100%; }

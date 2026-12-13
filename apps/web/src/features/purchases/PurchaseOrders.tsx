@@ -121,9 +121,8 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
   const canManage = page?.canManage ?? false;
   return <section className="pu" aria-labelledby={uid + 'title'}>
     <header className="pu-head">
-      <div><h2 id={uid + 'title'} ref={listHeading} tabIndex={-1}>Compras y proveedores</h2><p>Armá pedidos y registrá recepciones parciales.</p></div>
+      <div><h2 id={uid + 'title'} ref={listHeading} tabIndex={-1} className="cash-sr-only">Pedidos a proveedores</h2><p>Lo que pediste a tus proveedores y lo que ya llegó.</p></div>
       <div className="pu-head-actions">
-        <a className="pu-btn" href="#/compras/proveedores">♧ Proveedores</a>
         {canManage && <button type="button" className="pu-btn primary" onClick={() => setScreen({ kind: 'new' })}>＋ Nuevo pedido</button>}
       </div>
     </header>

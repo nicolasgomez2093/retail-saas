@@ -61,3 +61,11 @@ export function checkNavigationAccess(key: string, load: () => Promise<unknown>,
   notify();
   void load().catch(() => { /* The normal request records its result. */ });
 }
+
+/** For capabilities read from a response field instead of the status code (for example «can manage»). */
+export function recordNavigationAccess(key: string, access: Access) {
+  if (access === 'error' && (results.get(key) === 'allowed' || results.get(key) === 'denied')) return;
+  if (results.get(key) === access) return;
+  results.set(key, access);
+  notify();
+}

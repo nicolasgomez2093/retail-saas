@@ -56,7 +56,7 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
   const filtered = Boolean(filters.query || filters.fromDate || filters.toDate || filters.sellerId);
   return <section className="pu sales-history" aria-labelledby={uid}>
     <header className="pu-head">
-      <div><h2 id={uid} ref={listHeading} tabIndex={-1}>Ventas, cambios y devoluciones</h2><p>Buscá una venta para reimprimir el ticket o registrar un cambio o devolución.</p></div>
+      <div><h2 id={uid} ref={listHeading} tabIndex={-1} className="cash-sr-only">Ventas hechas</h2><p>Buscá una venta para ver el ticket o hacer un cambio o devolución.</p></div>
     </header>
     <div className="pu-card">
       <FilterBar label="Filtros de ventas">

@@ -4,7 +4,7 @@ import {
   type CashMovementInput, type CashSessionSummary, type Store,
 } from '../../shared/api/client';
 import { posPrice } from '../pos/priceDisplay';
-import { decimalInput } from '../../shared/lib/decimal';
+import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 
 type Retry = { value: string; key: string };
 
@@ -88,7 +88,7 @@ function StoreCash({ storeId, stores, onStore, salesRevision, onCashChanged }: {
   </div> : <p role="status">Cargando cajas…</p>;
   return (
     <section aria-labelledby={instanceId + "-cash-title"}>
-      <h2 id={instanceId + "-cash-title"}>Cajas de la sucursal</h2>
+      <h2 id={instanceId + "-cash-title"} className={data.items.length < 2 ? 'cash-sr-only' : undefined}>Cajas de la sucursal</h2>
       {stores.length > 1 && <label>Sucursal de caja
         <select name="cashStore" value={storeId} onChange={(event) => onStore(event.target.value)}>
           {stores.map((store) => <option key={store.id} value={store.id}>{store.name} ({store.code})</option>)}
@@ -97,10 +97,9 @@ function StoreCash({ storeId, stores, onStore, salesRevision, onCashChanged }: {
       {loadError && <p role="alert">{loadError}</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <div className="actions cash-controls">
-        <button type="button" className="cash-secondary" onClick={() => { refresh(); onCashChanged(); }}>Actualizar cajas</button>
-        {data.canManage && !creating && <button type="button" onClick={() => setCreating(true)}>Nueva caja</button>}
-      </div>
+      {data.canManage && !creating && data.items.length > 1 && <div className="actions cash-controls">
+        <button type="button" className="cash-secondary" onClick={() => setCreating(true)}>Agregar otra caja</button>
+      </div>}
       {creating && <form aria-label="Nueva caja" onSubmit={(event) => void create(event)}>
         <label>Código<input name="code" required maxLength={40} disabled={busy} /></label>
         <label>Nombre<input name="name" required maxLength={160} disabled={busy} /></label>
@@ -110,8 +109,8 @@ function StoreCash({ storeId, stores, onStore, salesRevision, onCashChanged }: {
         </div>
       </form>}
       {!register ? <p>Todavía no hay cajas en esta sucursal.</p> : (
-        <div className="cash-workspace">
-          <ul className="cash-register-grid" aria-label="Cajas registradoras">
+        <div className={data.items.length > 1 ? 'cash-workspace' : 'cash-workspace cash-single'}>
+          {data.items.length > 1 && <ul className="cash-register-grid" aria-label="Cajas registradoras">
             {data.items.map((item) => <li key={item.id}>
               <button type="button" className="cash-register-card" aria-pressed={register.id === item.id}
                 onClick={() => setSelection(item.id)}>
@@ -121,7 +120,7 @@ function StoreCash({ storeId, stores, onStore, salesRevision, onCashChanged }: {
                 </span>
               </button>
             </li>)}
-          </ul>
+          </ul>}
           <div className="cash-workspace-session"><RegisterSession key={register.id} storeId={storeId} register={register} currency={data.currency}
             timezone={data.timezone} revision={revision + salesRevision} onSession={(session) => {
               setData((current) => current && {
@@ -231,6 +230,8 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [moving, setMoving] = useState<'' | 'manual_in' | 'manual_out'>('');
+  const [counted, setCounted] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const retry = useRef<Retry | null>(null);
@@ -277,7 +278,8 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
       await api.addCashMovement(id, input, retry.current.key);
       retry.current = null;
       form.reset();
-      setNotice('Movimiento registrado.');
+      setMoving('');
+      setNotice(input.type === 'manual_out' ? 'Listo: quedó anotado que sacaste plata.' : 'Listo: quedó anotado que pusiste plata.');
       setRefresh((current) => current + 1);
     });
   }
@@ -289,11 +291,17 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
       const result = await api.closeCash(storeId, id, decimalInput(fields.get('declaredCash')));
       setSession(result);
       setClosing(false);
+      setCounted('');
       setNotice('Caja cerrada.');
       onClosed(result);
       setRefresh((current) => current + 1);
     });
   }
+
+  const countDifference = (() => {
+    if (!session || !counted.trim()) return null;
+    try { return minorUnits(decimalInput(counted)) - minorUnits(session.expectedCash); } catch { return null; }
+  })();
 
   return (
     <section className="cash-session" aria-label="Detalle de sesión de caja" aria-busy={busy || (!session && !error)}>
@@ -324,23 +332,30 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
           </div>
 
           {session.status === 'OPEN' && <div className="cash-actions">
-            {!closing && <button type="button" className="cash-close-button" disabled={busy} onClick={() => setClosing(true)}>Hacer arqueo y cerrar</button>}
-            <details className="cash-movement-form">
-              <summary>Registrar gasto o ingreso</summary>
-              <form aria-label="Movimiento manual de caja" onSubmit={move}>
-                <label>Tipo<select name="type" disabled={busy}><option value="manual_out">Gasto o retiro</option><option value="manual_in">Ingreso</option></select></label>
-                <label>Importe en {currency}<input name="amount" inputMode="decimal" maxLength={19} required disabled={busy} /></label>
-                <label>Motivo<input name="reason" maxLength={300} required disabled={busy} placeholder="Ej. Compra de bolsas" /></label>
-                <button disabled={busy}>Registrar movimiento</button>
-              </form>
-            </details>
+            {!closing && <button type="button" className="cash-close-button" disabled={busy} onClick={() => { setClosing(true); setMoving(''); }}>Cerrar la caja</button>}
+            {!closing && <div className="cash-move-buttons">
+              <button type="button" className="cash-secondary" aria-pressed={moving === 'manual_out'} disabled={busy} onClick={() => setMoving(moving === 'manual_out' ? '' : 'manual_out')}>Sacar plata</button>
+              <button type="button" className="cash-secondary" aria-pressed={moving === 'manual_in'} disabled={busy} onClick={() => setMoving(moving === 'manual_in' ? '' : 'manual_in')}>Poner plata</button>
+            </div>}
+            {moving && !closing && <form aria-label={moving === 'manual_out' ? 'Sacar plata de la caja' : 'Poner plata en la caja'} className="cash-move-form" onSubmit={move}>
+              <input type="hidden" name="type" value={moving} />
+              <label>¿Cuánto?<input name="amount" inputMode="decimal" maxLength={19} required disabled={busy} autoFocus placeholder="0" /></label>
+              <label>¿Para qué?<input name="reason" maxLength={300} required disabled={busy} placeholder={moving === 'manual_out' ? 'Ej.: compra de bolsas, retiro de la dueña' : 'Ej.: cambio para el día'} /></label>
+              <div className="actions">
+                <button disabled={busy}>{moving === 'manual_out' ? 'Sacar' : 'Poner'}</button>
+                <button type="button" className="cash-secondary" disabled={busy} onClick={() => setMoving('')}>Cancelar</button>
+              </div>
+            </form>}
           </div>}
           {session.status === 'OPEN' && closing && <form aria-label="Cerrar caja" className="cash-close-form" onSubmit={close}>
-            <h4>Arqueo de caja</h4>
-            <p>Contá el efectivo del cajón. Debería haber <b>{display(session.expectedCash)}</b>.</p>
-            <label>Efectivo contado en {currency}<input name="declaredCash" inputMode="decimal" maxLength={19} required disabled={busy} autoFocus /></label>
+            <h4>Cerrar la caja</h4>
+            <p>Contá la plata del cajón. Debería haber <b>{display(session.expectedCash)}</b>.</p>
+            <label>¿Cuánto contaste?<input name="declaredCash" inputMode="decimal" maxLength={19} required disabled={busy} autoFocus
+              value={counted} onChange={event => setCounted(event.target.value)} placeholder="0" /></label>
+            {countDifference !== null && <p className="cash-count-result" data-tone={countDifference === 0n ? 'ok' : countDifference > 0n ? 'over' : 'short'}>
+              {countDifference === 0n ? 'Da justo ✓' : (countDifference > 0n ? 'Sobran ' : 'Faltan ') + display(decimalText(countDifference > 0n ? countDifference : -countDifference))}</p>}
             <div className="actions">
-              <button disabled={busy}>Confirmar cierre</button>
+              <button disabled={busy}>Cerrar la caja</button>
               <button type="button" className="cash-secondary" disabled={busy} onClick={() => setClosing(false)}>Volver</button>
             </div>
           </form>}

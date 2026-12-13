@@ -3,10 +3,11 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { stockViews } from '../features/inventory/Inventory';
 import { api } from '../shared/api/client';
 import {
-  checkNavigationAccess, navigationAccess, navigationAccessKey, navigationAccessVersion, subscribeNavigationAccess,
+  checkNavigationAccess, navigationAccess, navigationAccessKey, navigationAccessVersion, recordNavigationAccess, subscribeNavigationAccess,
 } from '../shared/api/navigationAccess';
 
-type AccessResource = 'cash' | 'stock' | 'purchases' | 'suppliers' | 'stores' | 'users' | 'prices' | 'storefront';
+// catalog and reports are owner tools: a seller does not see them in the menu.
+type AccessResource = 'cash' | 'stock' | 'purchases' | 'suppliers' | 'stores' | 'users' | 'prices' | 'storefront' | 'catalog' | 'reports';
 type Entry = { label: string; route: Destination; access?: AccessResource };
 type Group = { id: string; label: string; entries: Entry[] };
 const stockEntries: Entry[] = stockViews.map(([route, label]) => ({ label, route, access: 'stock' }));
@@ -16,7 +17,7 @@ const groups: Group[] = [
   { id: 'ventas', label: 'Ventas', entries: [{ label: 'Ventas', route: 'ventas', access: 'cash' }] },
   // Stock lives with the products: one place for the merchandise.
   { id: 'productos', label: 'Productos', entries: [
-    { label: 'Productos', route: 'productos' }, ...stockEntries,
+    { label: 'Productos', route: 'productos', access: 'catalog' }, ...stockEntries,
     { label: 'Listas de precios', route: 'configuracion/precios', access: 'prices' },
   ] },
   { id: 'clientes', label: 'Clientes', entries: [{ label: 'Clientes', route: 'clientes', access: 'cash' }, { label: 'Quién te debe', route: 'fiados', access: 'cash' }] },
@@ -25,7 +26,7 @@ const groups: Group[] = [
     { label: 'Proveedores', route: 'proveedores', access: 'suppliers' },
   ] },
   { id: 'caja', label: 'Caja', entries: [{ label: 'Caja', route: 'caja', access: 'cash' }] },
-  { id: 'reportes', label: 'Reportes', entries: [{ label: 'Reportes', route: 'reportes', access: 'cash' }] },
+  { id: 'reportes', label: 'Reportes', entries: [{ label: 'Reportes', route: 'reportes', access: 'reports' }] },
   { id: 'tienda', label: 'Tienda online', entries: [{ label: 'Tienda online', route: 'tienda', access: 'storefront' }] },
   // The hub behind «Más» on phones, plus the administration pages under Configuración.
   { id: 'gestion', label: 'Configuración', entries: [
@@ -37,7 +38,8 @@ const groups: Group[] = [
 ];
 const mobileEntries: Entry[] = [
   { label: 'Inicio', route: 'inicio' }, { label: 'Vender', route: 'vender', access: 'cash' },
-  { label: 'Ventas', route: 'ventas', access: 'cash' }, { label: 'Productos', route: 'productos' },
+  { label: 'Ventas', route: 'ventas', access: 'cash' }, { label: 'Productos', route: 'productos', access: 'catalog' },
+  { label: 'Clientes', route: 'clientes', access: 'cash' }, { label: 'Caja', route: 'caja', access: 'cash' },
 ];
 
 export function navigationContext(destination: Destination) {
@@ -80,6 +82,8 @@ function accessKey(resource: AccessResource, branchId?: string) {
     case 'users': return '/users';
     case 'prices': return '/price-lists';
     case 'storefront': return '/storefront';
+    case 'catalog': return '/catalog#manage';
+    case 'reports': return navigationAccessKey('/reports#manage', branchId);
     case 'stock': return '';
   }
 }
@@ -96,7 +100,7 @@ function entryAccess(entry: Entry, branchId?: string) {
     return 'allowed';
   }
   if (resource === 'stock') return branchId ? 'allowed' : 'denied';
-  if ((resource === 'cash' || resource === 'purchases') && !branchId) return 'denied';
+  if ((resource === 'cash' || resource === 'purchases' || resource === 'reports') && !branchId) return 'denied';
   return navigationAccess(accessKey(resource, branchId)) ?? 'checking';
 }
 
@@ -113,6 +117,18 @@ function probe(resource: AccessResource, branchId?: string, retry = false) {
     case 'users': checkNavigationAccess(key, api.users, retry); break;
     case 'prices': checkNavigationAccess(key, api.priceLists, retry); break;
     case 'storefront': checkNavigationAccess(key, api.storefront, retry); break;
+    case 'catalog':
+      if (navigationAccess(key) && !retry) break;
+      recordNavigationAccess(key, 'checking');
+      void api.products('', 0).then(page => recordNavigationAccess(key, page.canManage ? 'allowed' : 'denied'))
+        .catch(() => recordNavigationAccess(key, 'error'));
+      break;
+    case 'reports':
+      if (!branchId || navigationAccess(key) && !retry) break;
+      recordNavigationAccess(key, 'checking');
+      void api.cashRegisters(branchId).then(registers => recordNavigationAccess(key, registers.canManage ? 'allowed' : 'denied'))
+        .catch(() => recordNavigationAccess(key, 'error'));
+      break;
   }
 }
 const iconPaths: Partial<Record<Destination, string>> = {
@@ -137,9 +153,9 @@ export function MenuIcon({ route }: { route: Destination }) {
 }
 const desktopEntries: Entry[] = [
   { label: 'Inicio', route: 'inicio' }, { label: 'Vender', route: 'vender', access: 'cash' },
-  { label: 'Ventas', route: 'ventas', access: 'cash' }, { label: 'Productos', route: 'productos' },
+  { label: 'Ventas', route: 'ventas', access: 'cash' }, { label: 'Productos', route: 'productos', access: 'catalog' },
   { label: 'Clientes', route: 'clientes', access: 'cash' }, { label: 'Compras', route: 'compras', access: 'purchases' },
-  { label: 'Caja', route: 'caja', access: 'cash' }, { label: 'Reportes', route: 'reportes', access: 'cash' },
+  { label: 'Caja', route: 'caja', access: 'cash' }, { label: 'Reportes', route: 'reportes', access: 'reports' },
 ];
 
 export function SalesShortcut({ branchId, primary = false, label = 'Ir a vender', icon }: { branchId?: string; primary?: boolean; label?: string; icon?: string }) {
@@ -169,6 +185,8 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
       probe('stores', branchId);
       probe('users', branchId);
       probe('storefront', branchId);
+      probe('catalog', branchId);
+      probe('reports', branchId);
       if (destination.entry.access) probe(destination.entry.access, branchId);
       if (destination.route === 'configuracion' || destination.route === 'gestion') {
         probe('stores', branchId);
@@ -185,6 +203,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
     return () => window.clearTimeout(handle);
   }, [branchId, destination.group, destination.route, destination.entry.access]);
 
+  const shownMobile = mobileEntries.filter(entry => entryAccess(entry, branchId) !== 'denied').slice(0, 4);
   function renderEntry(entry: Entry, mobile = false) {
     const access = entryAccess(entry, branchId);
     const route = entry.route;
@@ -193,7 +212,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
     const contextual = route !== 'gestion' && group !== 'gestion' && destination.group === group;
     // Desktop: administration pages light up Configuración. Phones: «Más» covers every section without its own tab.
     const management = mobile
-      ? route === 'gestion' && !mobileEntries.some(candidate => navigationContext(candidate.route).group === destination.group)
+      ? route === 'gestion' && !shownMobile.some(candidate => navigationContext(candidate.route).group === destination.group)
       : route === 'configuracion' && destination.group === 'gestion' && destination.menuRoute !== 'gestion';
     return <a key={route} href={menuHref(route)} className={mobile ? undefined : 'navigation-group'}
       aria-current={direct || contextual || management ? 'page' : undefined}
@@ -211,11 +230,11 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
     <aside className="sidebar retail-sidebar reference-sidebar">
       <div className="brand" aria-label="Retail">retail<span className="commercial-brand-dot">•</span></div>
       <nav id="retail-navigation" className="retail-navigation" aria-label="Navegación principal">
-        {desktopEntries.map(entry => renderEntry(entry))}
+        {desktopEntries.filter(entry => entryAccess(entry, branchId) !== 'denied').map(entry => renderEntry(entry))}
       </nav>
       <footer className="reference-sidebar-footer">
-        {renderEntry({ label: 'Tienda online', route: 'tienda', access: 'storefront' })}
-        {renderEntry({ label: 'Configuración', route: 'configuracion' })}
+        {entryAccess({ label: 'Tienda online', route: 'tienda', access: 'storefront' }, branchId) !== 'denied' && renderEntry({ label: 'Tienda online', route: 'tienda', access: 'storefront' })}
+        {entryAccess({ label: 'Configuración', route: 'configuracion' }, branchId) !== 'denied' && renderEntry({ label: 'Configuración', route: 'configuracion' })}
         <details className="navigation-account">
           <summary aria-label={'Cuenta de ' + user}><span aria-hidden="true">{initials}</span><strong>{user}</strong></summary>
           <button type="button" disabled={busy} onClick={onLogout}>Cerrar sesión</button>
@@ -223,7 +242,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
       </footer>
     </aside>
     <nav className="mobile-bottom-nav retail-bottom-nav reference-bottom" aria-label="Accesos rápidos">
-      {[...mobileEntries, { label: 'Más', route: 'gestion' } as Entry].map(entry => renderEntry(entry, true))}
+      {[...shownMobile, { label: 'Más', route: 'gestion' } as Entry].map(entry => renderEntry(entry, true))}
     </nav>
   </>;
 }
@@ -233,16 +252,15 @@ export function ManagementHub({ branchId }: { branchId?: string }) {
   const cards: (Entry & { description: string })[] = [
     { route: 'caja', access: 'cash', label: 'Caja y movimientos', description: 'Apertura, cierre y arqueo' },
     { route: 'compras', access: 'purchases', label: 'Compras y proveedores', description: 'Pedidos y recepción' },
-    { route: 'reportes', access: 'cash', label: 'Reportes', description: 'Ventas e indicadores' },
-    { route: 'productos', label: 'Catálogo', description: 'Artículos, variantes y precios' },
+    { route: 'reportes', access: 'reports', label: 'Reportes', description: 'Ventas e indicadores' },
+    { route: 'productos', access: 'catalog', label: 'Productos', description: 'Artículos, talles, precios y stock' },
     { route: 'clientes', access: 'cash', label: 'Clientes', description: 'Contactos y saldos' },
-    { route: 'stock', access: 'stock', label: 'Inventario', description: 'Existencias y ajustes' },
     { route: 'tienda', access: 'storefront', label: 'Tienda online', description: 'Catálogo público y pedidos por WhatsApp' },
   ];
   return <>
     <p className="reference-management-intro">Herramientas para operar y administrar tu comercio.</p>
     <nav className="commercial-management reference-management" aria-label="Operaciones de gestión">
-      {cards.map(card => {
+      {cards.filter(card => entryAccess(card, branchId) !== 'denied').map(card => {
         const access = entryAccess(card, branchId);
         return <a key={card.route} href={routeHref(card.route)} aria-disabled={access !== 'allowed' || undefined}
           onClick={event => {
