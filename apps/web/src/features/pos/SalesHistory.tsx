@@ -30,7 +30,6 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
   const listHeading = useRef<HTMLHeadingElement>(null);
   const key = JSON.stringify([storeId, filters, offset, revision, retry]);
   const current = result?.key === key ? result : null;
-  const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone });
 
   useEffect(() => {
     const handle = window.setTimeout(() => { setFilters((value) => ({ ...value, query: search.trim() })); setOffset(0); }, 300);
@@ -54,50 +53,67 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
 
   const page = current?.page;
   const filtered = Boolean(filters.query || filters.fromDate || filters.toDate || filters.sellerId);
-  return <section className="pu sales-history" aria-labelledby={uid}>
-    <header className="pu-head">
-      <div><h2 id={uid} ref={listHeading} tabIndex={-1} className="cash-sr-only">Ventas hechas</h2><p>Buscá una venta para ver el ticket o hacer un cambio o devolución.</p></div>
-    </header>
-    <div className="pu-card">
-      <FilterBar label="Filtros de ventas">
-        <FilterSearch label="Buscar venta" value={search} onChange={setSearch} placeholder="Buscá por N.º de venta, cliente, producto, SKU o código de barras" />
-        <FilterRow>
-          <FilterDates fromDate={filters.fromDate} toDate={filters.toDate} onChange={(range) => { setFilters({ ...filters, ...range }); setOffset(0); }} />
-          {sellers.length > 0 && <FilterSelect label="Vendedor" value={filters.sellerId} onChange={(value) => { setFilters({ ...filters, sellerId: value }); setOffset(0); }}>
-            <option value="">Todos</option>
-            {sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name}{seller.status === 'inactive' ? ' (inactivo)' : ''}</option>)}
-          </FilterSelect>}
-          {filtered && <FilterClear onClear={() => { setSearch(''); setFilters({ ...filters, query: '', fromDate: '', toDate: '', sellerId: '' }); setOffset(0); }} />}
-        </FilterRow>
-      </FilterBar>
-      {active && !current && <p className="pu-status" role="status">Consultando ventas…</p>}
-      {current?.error && <div className="pu-panelbody"><p className="pu-alert" role="alert">{current.error}</p>
-        <button type="button" className="pu-btn" onClick={() => setRetry((value) => value + 1)}>Reintentar</button></div>}
-      {page && (page.items.length === 0 ? <div className="pu-empty"><h3>{filtered ? 'No hay ventas con esos datos' : 'Todavía no hay ventas'}</h3>
-        <p>{filtered ? 'Probá con el número del ticket, el nombre del cliente o escaneá la etiqueta del producto.' : 'Las ventas confirmadas aparecen acá.'}</p></div>
-        : <ul className="pu-rows">{page.items.map((sale) => <li key={sale.id} className={'pu-row sale-row' + (expanded === sale.id ? ' open' : '')}>
-          <div><b>V-{sale.number} · {show(sale.currency, sale.total)}</b>
-            <small>{dates.format(new Date(sale.createdAt))}{sale.units ? ' · ' + sale.units + ' u.' : ''}{sale.products ? ' · ' + sale.products : ''}</small>
-            {sale.seller && <small className="sale-seller">Vendedor: <strong>{sale.seller}</strong></small>}</div>
-          <span>{sale.customer ? <span className="pu-pill warning">{sale.onCredit ? 'Fiado · ' : ''}{sale.customer}</span> : <span className="pu-pill muted">Consumidor final</span>}</span>
-          <span>{sale.returns ? <span className="pu-pill sale-returns-pill">⇄ {sale.returns === 1 ? '1 cambio o devolución' : sale.returns + ' cambios o devoluciones'}</span>
-            : <small>Sin cambios</small>}</span>
-          <div className="pu-row-actions">
-            <button type="button" className="pu-btn" aria-expanded={expanded === sale.id} aria-controls={'detalle-' + sale.id}
-              onClick={() => setExpanded((value) => value === sale.id ? '' : sale.id)}>{expanded === sale.id ? 'Cerrar detalle' : 'Ver detalle'}</button>
-            <button type="button" className="pu-btn" disabled={ticketBusy} aria-label={'Reimprimir ticket ' + sale.number} onClick={(event) => onTicket(sale.id, event.currentTarget)}>🖨 Ticket</button>
-            <button type="button" className="pu-btn" disabled={disabled} aria-label={'Cambio o devolución de la venta ' + sale.number} onClick={() => setOperation(sale)}>⇄ Cambio o devolución</button>
-          </div>
-          {expanded === sale.id && <SaleDetail id={'detalle-' + sale.id} sale={sale} storeId={storeId} timezone={timezone} />}
-        </li>)}</ul>)}
-      {page && (offset > 0 || page.hasMore) && <nav className="pu-pager" aria-label="Páginas del historial de ventas">
-        <button type="button" className="pu-btn" disabled={offset === 0} onClick={() => setOffset(offset - pageSize)}>← Anterior</button>
-        <span>Página {offset / pageSize + 1}</span>
-        <button type="button" className="pu-btn" disabled={!page.hasMore} onClick={() => setOffset(offset + pageSize)}>Siguiente →</button>
-      </nav>}
-    </div>
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const onlyToday = filters.fromDate === today && filters.toDate === today;
+  const hours = new Intl.DateTimeFormat('es-AR', { timeZone: timezone, hour: '2-digit', minute: '2-digit' });
+  const days = new Intl.DateTimeFormat('es-AR', { timeZone: timezone, day: 'numeric', month: 'short' });
+  const selected = page?.items.find((sale) => sale.id === expanded) ?? page?.items[0];
+  const methods = (sale: SaleSummary) => sale.onCredit ? 'Fiado' : (sale.payments ?? []).map((method) => methodLabels[method]).join(' + ');
+  return <section className="vh" aria-labelledby={uid}>
+    <h2 id={uid} ref={listHeading} tabIndex={-1} className="cash-sr-only">Ventas hechas</h2>
+    <FilterBar label="Filtros de ventas">
+      <FilterSearch label="Buscar venta" value={search} onChange={setSearch} placeholder="N.º de venta, cliente, prenda o código" />
+      <FilterRow>
+        <div className="vh-chips" role="group" aria-label="Qué días">
+          <button type="button" aria-pressed={onlyToday} onClick={() => { setFilters({ ...filters, fromDate: today, toDate: today }); setOffset(0); }}>Hoy</button>
+          <button type="button" aria-pressed={!filters.fromDate && !filters.toDate} onClick={() => { setFilters({ ...filters, fromDate: '', toDate: '' }); setOffset(0); }}>Todas</button>
+        </div>
+        <FilterDates fromDate={filters.fromDate} toDate={filters.toDate} onChange={(range) => { setFilters({ ...filters, ...range }); setOffset(0); }} />
+        {sellers.length > 0 && <FilterSelect label="Vendió" value={filters.sellerId} onChange={(value) => { setFilters({ ...filters, sellerId: value }); setOffset(0); }}>
+          <option value="">Todos</option>
+          {sellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name}{seller.status === 'inactive' ? ' (inactivo)' : ''}</option>)}
+        </FilterSelect>}
+        {filtered && <FilterClear onClear={() => { setSearch(''); setFilters({ ...filters, query: '', fromDate: '', toDate: '', sellerId: '' }); setOffset(0); }} />}
+      </FilterRow>
+    </FilterBar>
+    {active && !current && <p className="pu-status" role="status">Buscando ventas…</p>}
+    {current?.error && <div className="vh-empty"><p className="pu-alert" role="alert">{current.error}</p>
+      <button type="button" className="pu-btn" onClick={() => setRetry((value) => value + 1)}>Probar de nuevo</button></div>}
+    {page && (page.items.length === 0 ? <div className="vh-empty"><h3>{filtered ? 'No hay ventas con esos datos' : 'Todavía no hay ventas'}</h3>
+      <p>{filtered ? 'Probá con el número del ticket, el nombre del cliente o pasá la etiqueta por el lector.' : 'Las ventas que cobres aparecen acá.'}</p></div>
+      : <div className="vh-cols">
+        <div className="vh-list">
+          <table className="vh-table">
+            <thead><tr><th scope="col">Hora</th><th scope="col">Qué se llevó</th><th scope="col">Vendió</th><th scope="col" className="num">Total</th></tr></thead>
+            <tbody>{page.items.map((sale) => {
+              const at = new Date(sale.createdAt);
+              const isToday = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at) === today;
+              return <tr key={sale.id} aria-current={selected?.id === sale.id || undefined} onClick={() => setExpanded(sale.id)}>
+                <td><button type="button" className="vh-pick" onClick={(event) => { event.stopPropagation(); setExpanded(sale.id);
+                  if (window.matchMedia('(max-width: 900px)').matches) requestAnimationFrame(() => document.getElementById(uid + '-side')?.scrollIntoView({ behavior: 'smooth' })); }}>
+                  <b>{isToday ? hours.format(at) : days.format(at)}</b><small>N.º {sale.number}</small></button></td>
+                <td>{sale.products || plural(sale.units ?? 0)}{sale.customer && <small className="vh-customer">{sale.onCredit ? 'Fiado a ' : ''}{sale.customer}</small>}
+                  {!!sale.returns && <small className="vh-returns">{sale.returns === 1 ? 'Tuvo un cambio o devolución' : 'Tuvo ' + sale.returns + ' cambios o devoluciones'}</small>}</td>
+                <td>{sale.seller ?? '—'}</td>
+                <td className="num"><b>{show(sale.currency, sale.total)}</b><small>{methods(sale)}</small></td>
+              </tr>;
+            })}</tbody>
+          </table>
+          {(offset > 0 || page.hasMore) && <nav className="vh-pager" aria-label="Páginas de ventas">
+            <button type="button" className="pu-btn" disabled={offset === 0} onClick={() => setOffset(offset - pageSize)}>← Más nuevas</button>
+            <button type="button" className="pu-btn" disabled={!page.hasMore} onClick={() => setOffset(offset + pageSize)}>Más viejas →</button>
+          </nav>}
+        </div>
+        {selected && <aside className="vh-side" id={uid + '-side'} aria-label={'Venta N.º ' + selected.number}>
+          <SaleDetail key={selected.id} id={'detalle-' + selected.id} sale={selected} storeId={storeId} timezone={timezone} />
+          <button type="button" className="vh-primary" disabled={disabled} onClick={() => setOperation(selected)}>Cambio o devolución</button>
+          <button type="button" className="vh-secondary" disabled={ticketBusy} onClick={(event) => onTicket(selected.id, event.currentTarget)}>Imprimir ticket</button>
+        </aside>}
+      </div>)}
   </section>;
 }
+
+const plural = (units: number) => units + (units === 1 ? ' prenda' : ' prendas');
 
 /** A sale as it was charged, with every exchange and return made on it (immutable records). */
 function SaleDetail({ id, sale, storeId, timezone }: { id: string; sale: SaleSummary; storeId: string; timezone: string }) {
