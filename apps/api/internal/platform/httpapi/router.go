@@ -44,7 +44,7 @@ func New(cfg config.Config, db *pgxpool.Pool, service *auth.Service) *gin.Engine
 			// also reject them when an old browser or a misconfigured proxy would let one through.
 			origin := c.GetHeader("Origin")
 			site := c.GetHeader("Sec-Fetch-Site")
-			if origin != "" && origin != cfg.WebOrigin || site == "cross-site" || site == "same-site" && origin != cfg.WebOrigin {
+			if origin != "" && !cfg.AllowsOrigin(origin) || site == "cross-site" || site == "same-site" && !cfg.AllowsOrigin(origin) {
 				fail(c, 403, "origin_forbidden", "Origen no permitido")
 				return
 			}

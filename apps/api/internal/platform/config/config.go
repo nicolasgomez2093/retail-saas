@@ -15,7 +15,10 @@ type Config struct {
 	DatabaseURL string
 	Addr        string
 	WebOrigin   string
-	Secure      bool
+	// ExtraWebOrigins (EXTRA_WEB_ORIGINS, comma separated) are other HTTPS front ends served with the same API,
+	// for example a second address used to try a new design against the same data.
+	ExtraWebOrigins []string
+	Secure          bool
 	// TrustedProxies lists the reverse proxies (IP or CIDR) allowed to set X-Forwarded-For.
 	TrustedProxies []string
 	// AnthropicAPIKey turns on reading supplier invoices from a photo. Empty leaves that feature off.
@@ -45,6 +48,16 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("WEB_ORIGIN debe ser un origen HTTPS o HTTP local con COOKIE_SECURE=false")
 	}
 	cfg.Secure = secure
+	for _, entry := range strings.Split(os.Getenv("EXTRA_WEB_ORIGINS"), ",") {
+		if entry = strings.TrimSpace(entry); entry == "" {
+			continue
+		}
+		extra, err := url.Parse(entry)
+		if err != nil || extra.Scheme != "https" || !secure || extra.Hostname() == "" || extra.User != nil || entry != extra.Scheme+"://"+extra.Host {
+			return Config{}, fmt.Errorf("EXTRA_WEB_ORIGINS debe ser una lista de orígenes HTTPS separados por coma")
+		}
+		cfg.ExtraWebOrigins = append(cfg.ExtraWebOrigins, entry)
+	}
 	if cfg.SecretsKey, err = aikeys.ParseSecret(os.Getenv("SECRETS_KEY")); err != nil {
 		return Config{}, err
 	}
@@ -58,6 +71,19 @@ func Load() (Config, error) {
 		cfg.TrustedProxies = append(cfg.TrustedProxies, entry)
 	}
 	return cfg, nil
+}
+
+// AllowsOrigin reports whether a browser Origin belongs to one of the front ends this API serves.
+func (cfg Config) AllowsOrigin(origin string) bool {
+	if origin == cfg.WebOrigin {
+		return true
+	}
+	for _, extra := range cfg.ExtraWebOrigins {
+		if origin == extra {
+			return true
+		}
+	}
+	return false
 }
 
 func env(key, fallback string) string {

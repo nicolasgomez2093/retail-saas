@@ -1,0 +1,31 @@
+# Second front end over the same API and data (for example, a new design before it replaces the main one).
+# deploy-preview.sh copies the built web into /opt/caddy-sites/__NAME__ and this file, with __HOST__ and __NAME__ filled in,
+# into /opt/caddy-sites, which the main Caddy imports. The API must list https://__HOST__ in EXTRA_WEB_ORIGINS.
+__HOST__ {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		root * /etc/caddy/sites/__NAME__
+		header {
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy same-origin
+			Permissions-Policy "camera=(), microphone=(), geolocation=()"
+			Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+			X-Robots-Tag "noindex, nofollow"
+		}
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@shell not path /assets/*
+		header @shell Cache-Control "no-cache"
+		@storefront path /tienda /tienda/*
+		rewrite @storefront /tienda.html
+		try_files {path} /index.html
+		file_server
+	}
+}
