@@ -392,3 +392,22 @@
 .commercial-shell .sale-view .sale-link { text-decoration: none; font-weight: 600; }
 .commercial-shell .sale-done h3 { font-size: 24px; }
 .commercial-shell .sale-done .sale-change-big strong { font-size: 40px; }
+
+/* Products as a list (the owner prefers rows to square cards): name and what is left on the left, price on the right. */
+.commercial-shell .sale-grid { display: flex; flex-direction: column; gap: 0; background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.commercial-shell .sale-grid > li { border: 0; border-radius: 0; background: none; }
+.commercial-shell .sale-grid > li + li { border-top: 1px solid var(--line-soft); }
+.commercial-shell .sale-grid > li[data-open] { grid-column: auto; border: 0; background: #f7fbf9; box-shadow: inset 4px 0 0 var(--green); }
+.commercial-shell .sale-view .sale-grid > li > .sale-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name price" "left price";
+  align-items: center; gap: 2px 16px; padding: 12px 56px 12px 18px; border-radius: 0; min-height: 64px; }
+.commercial-shell .sale-view .sale-grid > li > .sale-card:hover:not(:disabled) { background: #f7fbf9; }
+.commercial-shell .sale-grid .sale-card-name { grid-area: name; -webkit-line-clamp: 1; }
+.commercial-shell .sale-grid .sale-card-left { grid-area: left; }
+.commercial-shell .sale-grid .sale-card-price { grid-area: price; margin: 0; text-align: right; white-space: nowrap; }
+.commercial-shell .sale-view .sale-grid .sale-star { top: 50%; transform: translateY(-50%); right: 12px; }
+.commercial-shell .sale-grid > li[data-open] .sale-star { top: 32px; }
+.commercial-shell .sale-grid .sale-sizes { padding: 0 18px 16px; }
+@media (max-width: 760px) {
+  .commercial-shell .sale-grid { display: flex; }
+  .commercial-shell .sale-view .sale-grid > li > .sale-card { padding: 12px 48px 12px 14px; }
+}
