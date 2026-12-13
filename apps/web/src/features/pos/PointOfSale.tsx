@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, useId } from 'react';
 import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
-import type { Selected } from '../inventory/InventoryVariantPicker';
+import type { FavoriteProduct, Selected } from '../inventory/InventoryVariantPicker';
 import { SaleProductPicker } from './SaleProductPicker';
 import { CustomerPicker } from './CustomerPicker';
 import { Reservations } from './Reservations';
@@ -52,6 +52,17 @@ function readCash(raw: string, required: bigint, shortfallMessage: string) {
 type SaleAttempt = { input: SaleInput; key: string };
 type CheckoutMethod = SalePaymentMethod | 'mixed' | 'creditSale';
 
+function readFavorites(key: string): FavoriteProduct[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(value) ? value.filter((item): item is FavoriteProduct =>
+      item !== null && typeof item === 'object' && typeof item.id === 'string' && typeof item.name === 'string',
+    ) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function PointOfSale({ stores, settingsRevision, historyRevision, onSold, onOperationPending, view, favoriteScope, customerAccounts, onCartChanged, active = true }: {
   active?: boolean;
   onCartChanged: (storeId: string, summary: { units: number; total: string }) => void;
@@ -76,7 +87,7 @@ export function PointOfSale({ stores, settingsRevision, historyRevision, onSold,
     }} />;
 }
 
-function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, customerAccounts, onCartChanged, active }: {
+function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, favoriteKey, customerAccounts, onCartChanged, active }: {
   active: boolean;
   onCartChanged: (storeId: string, summary: { units: number; total: string }) => void;
   customerAccounts: boolean;
@@ -95,6 +106,19 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const checkoutHeading = useRef<HTMLHeadingElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const cartHeading = useRef<HTMLHeadingElement>(null);
+  const [favorites, setFavorites] = useState(() => readFavorites(favoriteKey));
+  function toggleFavorite(product: FavoriteProduct) {
+    const next = favorites.some(({ id }) => id === product.id)
+      ? favorites.filter(({ id }) => id !== product.id)
+      : [...favorites, { id: product.id, name: product.name }];
+    setFavorites(next);
+    try {
+      if (next.length) localStorage.setItem(favoriteKey, JSON.stringify(next));
+      else localStorage.removeItem(favoriteKey);
+    } catch {
+      // Keep the current session usable when browser storage is unavailable.
+    }
+  }
   const [cart, setCart] = useState<CartLine[]>([]);
   const [searchFocus, setSearchFocus] = useState(1);
   const [pickerKey, setPickerKey] = useState(0);
@@ -253,8 +277,9 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   }
 
   async function add(selected: Selected) {
-    if (locked || !activeSession?.openSessionId || !activeLocation) return;
-    setSessionId(activeSession.openSessionId);
+    // Items can go in the cart with the till closed (to put them aside); charging needs it open.
+    if (locked || !setupReady || !activeLocation) return;
+    if (activeSession?.openSessionId) setSessionId(activeSession.openSessionId);
     setLocationId(activeLocation.id);
     setError('');
     setSale(null);
@@ -584,7 +609,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
 
   async function reserveCart() {
     if (!customer || !activeLocation || reserveBusy || !cart.length) return;
-    const due = reserveUntil ? new Date(reserveUntil + 'T23:59:00') : null;
+    const due = reserveUntil ? new Date(reserveUntil.length === 10 ? reserveUntil + 'T23:59' : reserveUntil) : null;
     if (due && due.getTime() <= Date.now()) {
       setReserveError('Elegí una fecha que todavía no haya pasado.');
       return;
@@ -766,10 +791,10 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
             onChanged={onSold} onClose={() => { setReservationsOpen(false); setDepositFor(''); }}
             onCheckout={(item) => { setReservationsOpen(false); void loadReservation(item); }} />
         </div>}
-        {setup.cash.status === 'ready' && registers && !sessions.length && !cart.length && <div className="sale-closed">
+        {setup.cash.status === 'ready' && registers && !sessions.length && <div className="sale-closed">
           <h3>La caja está cerrada</h3>
           {registers.items.length === 0 ? <p>Todavía no hay ninguna caja creada. <a href="#/finanzas/caja">Crear la caja</a></p> : <>
-            <p>Contá la plata que hay en el cajón y abrila para empezar a vender.</p>
+            <p>Contá la plata que hay en el cajón y abrila para cobrar. Mientras tanto podés armar el carrito y apartar prendas.</p>
             <div className="sale-closed-form">
               {freeRegisters.length > 1 && <label>Caja
                 <select value={tillRegister || freeRegisters[0]?.id} onChange={event => setTillRegister(event.target.value)}>
@@ -785,9 +810,9 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
             {tillError && <p role="alert" className="sale-note-error">{tillError}</p>}
           </>}
         </div>}
-        {(canSell || cart.length > 0 || reservation || sale) && <div className="sale-layout" data-pane={compactPane} data-paying={paymentVisible || undefined}>
+        {(setupReady && activeLocation || cart.length > 0 || reservation || sale) && <div className="sale-layout" data-pane={compactPane} data-paying={paymentVisible || undefined}>
           <div className="sale-products">
-            {canSell && !reservation && <SaleProductPicker key={pickerKey} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
+            {setupReady && activeLocation && !reservation && <SaleProductPicker key={pickerKey} favorites={favorites} onToggleFavorite={toggleFavorite} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
               if (!cart.length) setCheckoutOpen(false);
               return add(selected);
             }} />}
@@ -814,7 +839,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
             {!cart.length ? <div className="sale-empty">
               <p><strong>El carrito está vacío.</strong></p>
               <p>Tocá un producto o pasá el código por el lector.</p>
-            </div> : <form id={instanceId + "-pos-checkout"} aria-label="Cobrar venta" className="sale-form" onSubmit={submit}
+            </div> : <div className="sale-form" role="group" aria-label="Venta en curso"
               onKeyDown={(event) => { if (paymentVisible && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
               {reservation && !paymentVisible && <div className="sale-reservation-bar"><span>Reserva de <strong>{reservation.customerName}</strong></span>
                 <button type="button" className="sale-link" disabled={locked} onClick={() => {
@@ -908,7 +933,9 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
               </div>}
               {paymentVisible && error && !uncertain && <p role="alert" className="sale-note-error">{error}</p>}
               {paymentVisible && rejection && <p ref={rejectionNotice} tabIndex={-1} role="alert" className="sale-rejection"><strong>No se pudo cobrar.</strong> {rejection}</p>}
-            </form>}
+            </div>}
+            {/* The charge button submits this form; the customer search keeps its own form, so they are not nested. */}
+            <form id={instanceId + "-pos-checkout"} aria-label="Cobrar venta" hidden onSubmit={submit} />
             {cart.length > 0 && <div className="sale-cart-foot">
               {(paymentVisible ? confirmBlocked : checkoutBlocked) && <p id={checkoutBlockId} className="sale-block-note" role="status">{paymentVisible ? confirmBlocked : checkoutBlocked}</p>}
               <div role="status" className="pos-sr-only">{busy && confirming.current ? 'Cobrando…' : ''}</div>
@@ -932,7 +959,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                 <strong>Apartar estas prendas</strong>
                 <p>Quedan guardadas a nombre del cliente y no se pueden vender a otro. La seña se cobra en el paso siguiente.</p>
                 {!customer && <p className="sale-note-error">Elegí el cliente arriba.</p>}
-                <label>Hasta cuándo (opcional)<input type="date" value={reserveUntil} min={new Date().toISOString().slice(0, 10)} onChange={event => setReserveUntil(event.target.value)} /></label>
+                <label>Hasta cuándo (opcional)<input type="datetime-local" value={reserveUntil} onChange={event => setReserveUntil(event.target.value)} /></label>
                 {reserveError && <p role="alert" className="sale-note-error">{reserveError}</p>}
                 <div className="sale-reserve-actions">
                   <button type="button" className="sale-primary" disabled={!customer || reserveBusy || locked} onClick={() => void reserveCart()}>{reserveBusy ? 'Apartando…' : 'Apartar'}</button>

@@ -82,7 +82,7 @@ function accessKey(resource: AccessResource, branchId?: string) {
     case 'users': return '/users';
     case 'prices': return '/price-lists';
     case 'storefront': return '/storefront';
-    case 'catalog': return '/catalog#manage';
+    case 'catalog': return navigationAccessKey('/catalog#manage', branchId);
     case 'reports': return navigationAccessKey('/reports#manage', branchId);
     case 'stock': return '';
   }
@@ -120,8 +120,11 @@ function probe(resource: AccessResource, branchId?: string, retry = false) {
     case 'catalog':
       if (navigationAccess(key) && !retry) break;
       recordNavigationAccess(key, 'checking');
-      void api.products('', 0).then(page => recordNavigationAccess(key, page.canManage ? 'allowed' : 'denied'))
-        .catch(() => recordNavigationAccess(key, 'error'));
+      // Whoever edits the catalog or works the stock (adjust, minimums, transfers) keeps Productos in the menu.
+      void Promise.all([api.products('', 0), branchId ? api.existences(branchId, '').catch(() => null) : null]).then(([page, stock]) => {
+        const works = stock && (stock.access.canAdjust || stock.access.canManageMinimums || stock.access.canTransfer || stock.access.canManageLocations);
+        recordNavigationAccess(key, page.canManage || works ? 'allowed' : 'denied');
+      }).catch(() => recordNavigationAccess(key, 'error'));
       break;
     case 'reports':
       if (!branchId || navigationAccess(key) && !retry) break;
@@ -234,7 +237,8 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
       </nav>
       <footer className="reference-sidebar-footer">
         {entryAccess({ label: 'Tienda online', route: 'tienda', access: 'storefront' }, branchId) !== 'denied' && renderEntry({ label: 'Tienda online', route: 'tienda', access: 'storefront' })}
-        {entryAccess({ label: 'Configuración', route: 'configuracion' }, branchId) !== 'denied' && renderEntry({ label: 'Configuración', route: 'configuracion' })}
+        {entryAccess({ label: 'Configuración', route: 'configuracion' }, branchId) !== 'denied' ? renderEntry({ label: 'Configuración', route: 'configuracion' })
+          : renderEntry({ label: 'Más opciones', route: 'gestion' })}
         <details className="navigation-account">
           <summary aria-label={'Cuenta de ' + user}><span aria-hidden="true">{initials}</span><strong>{user}</strong></summary>
           <button type="button" disabled={busy} onClick={onLogout}>Cerrar sesión</button>
@@ -252,8 +256,8 @@ export function ManagementHub({ branchId }: { branchId?: string }) {
   const cards: (Entry & { description: string })[] = [
     { route: 'caja', access: 'cash', label: 'Caja y movimientos', description: 'Apertura, cierre y arqueo' },
     { route: 'compras', access: 'purchases', label: 'Compras y proveedores', description: 'Pedidos y recepción' },
-    { route: 'reportes', access: 'reports', label: 'Reportes', description: 'Ventas e indicadores' },
-    { route: 'productos', access: 'catalog', label: 'Productos', description: 'Artículos, talles, precios y stock' },
+    { route: 'reportes', access: 'cash', label: 'Reportes', description: 'Ventas e indicadores' },
+    { route: 'productos', label: 'Productos', description: 'Artículos, talles, precios y stock' },
     { route: 'clientes', access: 'cash', label: 'Clientes', description: 'Contactos y saldos' },
     { route: 'tienda', access: 'storefront', label: 'Tienda online', description: 'Catálogo público y pedidos por WhatsApp' },
   ];

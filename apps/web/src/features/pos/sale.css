@@ -231,3 +231,15 @@
   .sale-reservation-actions { justify-content: flex-start; }
   .sale-closed-form :is(input, select, button) { width: 100%; }
 }
+
+/* Favorites: a star on each card and a row of the starred products. */
+.sale-grid > li { position: relative; }
+.commercial-shell .sale-view .sale-star { position: absolute; top: 6px; right: 6px; z-index: 1; width: 34px; min-height: 34px; padding: 0; border: 0;
+  background: none; color: #b7c2bc; font-size: 1.2rem; }
+.commercial-shell .sale-view .sale-star[aria-pressed="true"] { background: none; color: #d08a00; }
+.commercial-shell .sale-view .sale-star:hover { color: #d08a00; }
+.sale-sizes { position: static !important; }
+.sale-categories select { min-height: 40px; border-radius: 99px; padding: 0 12px; font-weight: 650; }
+.sale-favorites { display: flex; gap: 8px; flex-wrap: wrap; }
+.commercial-shell .sale-view .sale-favorites button { background: #fff8e6; color: var(--ink); border: 1.5px solid #f0d9a0; border-radius: 12px; padding: 0 14px; }
+.commercial-shell .sale-view .sale-favorites button[aria-expanded="true"] { border-color: var(--accent); }

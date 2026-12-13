@@ -97,9 +97,10 @@ function StoreCash({ storeId, stores, onStore, salesRevision, onCashChanged }: {
       {loadError && <p role="alert">{loadError}</p>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {data.canManage && !creating && data.items.length > 1 && <div className="actions cash-controls">
-        <button type="button" className="cash-secondary" onClick={() => setCreating(true)}>Agregar otra caja</button>
-      </div>}
+      <div className="actions cash-controls">
+        <button type="button" className="cash-secondary" onClick={() => { refresh(); onCashChanged(); }}>Actualizar</button>
+        {data.canManage && !creating && <button type="button" className="cash-secondary" onClick={() => setCreating(true)}>{data.items.length ? 'Agregar otra caja' : 'Crear la caja'}</button>}
+      </div>
       {creating && <form aria-label="Nueva caja" onSubmit={(event) => void create(event)}>
         <label>Código<input name="code" required maxLength={40} disabled={busy} /></label>
         <label>Nombre<input name="name" required maxLength={160} disabled={busy} /></label>

@@ -2,20 +2,21 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api, type CatalogPreview, type Product, type ProductPhoto, type ResolvedPrice, type Term, type Variant } from '../../shared/api/client';
 import { cleanScan, takeScanned } from '../../shared/scanner';
 import { primaryLabel, variantLabel } from '../catalog/quickProduct';
-import type { Selected } from '../inventory/InventoryVariantPicker';
+import type { FavoriteProduct, Selected } from '../inventory/InventoryVariantPicker';
 import { posPrice } from './priceDisplay';
 
 const codePattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
 type Option = { variant: Variant; price?: ResolvedPrice; sellable?: number | null; failed?: boolean };
-type Opened = { product: Product; photo?: ProductPhoto; options: Option[] | null };
+type Opened = { product: Pick<Product, 'id' | 'name'>; photo?: ProductPhoto; options: Option[] | null };
 
 function problem(cause: unknown) {
   return cause instanceof Error ? cause.message : 'No pudimos buscar productos.';
 }
 
 /** Products as big cards: tap one, tap the size. Typing filters; a scanned code goes straight to the cart. */
-export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }: {
+export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest, favorites, onToggleFavorite }: {
   storeId: string; disabled: boolean; focusRequest: number;
+  favorites: FavoriteProduct[]; onToggleFavorite: (product: FavoriteProduct) => void;
   onSelect: (selected: Selected) => void | Promise<void>;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -29,6 +30,7 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
   const [error, setError] = useState('');
   const [opened, setOpened] = useState<Opened | null>(null);
   const [adding, setAdding] = useState(false);
+  const [showFavorites, setShowFavorites] = useState(false);
   const generation = useRef(0);
   const unavailable = disabled || adding;
 
@@ -65,7 +67,7 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
     // load reads only the arguments it is given.
   }, [query, categoryId, storeId]);
 
-  async function addVariant(product: Product, variant: Variant, photo?: ProductPhoto) {
+  async function addVariant(product: Pick<Product, 'id' | 'name'>, variant: Variant, photo?: ProductPhoto) {
     setAdding(true);
     try {
       await onSelect({ id: variant.id, sku: variant.sku, product: product.name, size: primaryLabel(variant), color: variant.color,
@@ -107,7 +109,7 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
     });
   }
 
-  async function openProduct(product: Product) {
+  async function openProduct(product: Pick<Product, 'id' | 'name'>) {
     if (unavailable) return;
     if (opened?.product.id === product.id) { setOpened(null); return; }
     setOpened({ product, options: null });
@@ -149,7 +151,10 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
     const price = preview?.minPrice == null ? null : preview.currency + ' ' + posPrice(preview.minPrice);
     const isOpen = opened?.product.id === product.id;
     const soldOut = available === 0;
+    const favorite = favorites.some(entry => entry.id === product.id);
     return <li key={product.id} className="sale-card-cell">
+      <button type="button" className="sale-star" aria-pressed={favorite} aria-label={(favorite ? 'Quitar de favoritos: ' : 'Marcar como favorito: ') + product.name}
+        title={favorite ? 'Quitar de favoritos' : 'Marcar como favorito'} onClick={() => onToggleFavorite(product)}>{favorite ? '★' : '☆'}</button>
       <button type="button" className="sale-card" aria-expanded={isOpen} disabled={unavailable} data-soldout={soldOut || undefined}
         onClick={() => void openProduct(product)}>
         {preview?.photoId ? <img src={api.productPhotoURL(product.id, preview.photoId)} loading="lazy" alt="" /> : <span className="sale-card-mark" aria-hidden="true">{[...product.name][0]?.toUpperCase()}</span>}
@@ -197,11 +202,23 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
           onChange={event => setQuery(event.target.value)} />
       </label>
     </form>
-    {categories.length > 0 && <div className="sale-categories" role="group" aria-label="Categorías">
+    {(categories.length > 0 || favorites.length > 0) && <div className="sale-categories" role="group" aria-label="Categorías">
+      {favorites.length > 0 && <button type="button" aria-pressed={showFavorites} onClick={() => setShowFavorites(value => !value)}>★ Favoritos ({favorites.length})</button>}
       <button type="button" aria-pressed={!categoryId} onClick={() => setCategoryId(null)}>Todo</button>
       {categories.slice(0, 6).map(category => <button key={category.id} type="button" aria-pressed={categoryId === category.id}
         onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}>{category.name}</button>)}
+      {categories.length > 6 && <label><span className="pos-sr-only">Más categorías</span>
+        <select value={categories.slice(0, 6).some(category => category.id === categoryId) ? '' : categoryId ?? ''}
+          onChange={event => setCategoryId(event.target.value || null)}>
+          <option value="">Más categorías</option>
+          {categories.slice(6).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+        </select></label>}
     </div>}
+    {showFavorites && favorites.length > 0 && <div className="sale-favorites" role="group" aria-label="Favoritos">
+      {favorites.map(entry => <button key={entry.id} type="button" disabled={unavailable} aria-expanded={opened?.product.id === entry.id}
+        onClick={() => void openProduct(entry)}>{entry.name}</button>)}
+    </div>}
+    {opened && !products.some(product => product.id === opened.product.id) && <ul className="sale-grid">{sizes(opened)}</ul>}
     {error && <p role="alert" className="sale-picker-error">{error}</p>}
     {loading && !products.length && <p role="status" className="sale-picker-note">Buscando productos…</p>}
     {!loading && !products.length && !error && <p className="sale-picker-note">
