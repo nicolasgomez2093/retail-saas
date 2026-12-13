@@ -1,0 +1,33 @@
+/* Caja — the approved prototype's measures: no card inside a card, the cash figure first. */
+main.app-shell.commercial-shell .feature-panel:has(.cash-workspace) { background: none; border: 0; padding: 0; box-shadow: none; }
+main.app-shell.commercial-shell .cash-controls { display: flex; justify-content: flex-end; gap: 4px; margin: -60px 0 24px auto; width: max-content; }
+main.app-shell.commercial-shell .cash-controls .cash-secondary { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--green); font-size: 15px; font-weight: 600; }
+main.app-shell.commercial-shell .cash-workspace-session { border: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+main.app-shell.commercial-shell .cash-workspace:not(.cash-single) .cash-workspace-session { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+main.app-shell.commercial-shell .cash-session-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 0; }
+main.app-shell.commercial-shell .cash-session-heading h3 { font-size: 20px; font-weight: 700; margin: 0; }
+main.app-shell.commercial-shell .cash-session-heading label { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+main.app-shell.commercial-shell .cash-session-heading select { min-height: 44px; font-size: 15px; font-weight: 600; }
+main.app-shell.commercial-shell .cash-headline { display: flex; align-items: baseline; gap: 10px; margin: 0; }
+main.app-shell.commercial-shell .cash-headline h4 { font-size: 15px; font-weight: 600; color: #1f7a4f; margin: 0; }
+main.app-shell.commercial-shell .cash-headline h4::before { content: "● "; }
+main.app-shell.commercial-shell .cash-headline small { font-size: 15px; color: var(--muted); }
+main.app-shell.commercial-shell .cash-hero { gap: 16px; }
+main.app-shell.commercial-shell .cash-hero-card { padding: 22px; border-radius: 16px; border: 1px solid var(--line); background: #fff; color: var(--ink); gap: 6px; }
+main.app-shell.commercial-shell .cash-hero-drawer { order: -1; background: #fff; border-color: var(--line); color: var(--ink); }
+main.app-shell.commercial-shell .cash-hero-label, main.app-shell.commercial-shell .cash-hero-drawer .cash-hero-label { font-size: 17px; font-weight: 400; color: var(--ink); }
+main.app-shell.commercial-shell .cash-hero-value { font-size: 44px; font-weight: 700; letter-spacing: -.02em; }
+main.app-shell.commercial-shell .cash-hero-note, main.app-shell.commercial-shell .cash-hero-drawer .cash-hero-note { font-size: 15px; color: var(--muted); }
+main.app-shell.commercial-shell .cash-actions button { min-height: 48px; padding: 0 18px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+main.app-shell.commercial-shell .cash-actions .cash-secondary { background: #fff; color: var(--side); border: 1px solid var(--control); }
+main.app-shell.commercial-shell .cash-actions .cash-secondary[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); }
+main.app-shell.commercial-shell .cash-actions .cash-close-button { background: var(--green); color: #fff; font-size: 16px; font-weight: 700; padding: 0 22px; }
+main.app-shell.commercial-shell .cash-detail-card { padding: 22px; border-radius: 16px; border: 1px solid var(--line); background: #fff; }
+main.app-shell.commercial-shell .cash-detail-card h5 { font-size: 17px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 8px; }
+main.app-shell.commercial-shell .cash-detail-card :is(li, dt, dd) { font-size: 15px; }
+main.app-shell.commercial-shell .cash-history { border-radius: 16px; border: 1px solid var(--line); background: #fff; }
+main.app-shell.commercial-shell .cash-history > summary { padding: 18px 22px; font-size: 17px; font-weight: 700; }
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .cash-controls { margin: 0 0 12px; width: auto; justify-content: flex-start; }
+  main.app-shell.commercial-shell .cash-hero-value { font-size: 34px; }
+}

@@ -5,6 +5,7 @@ import {
 } from '../../shared/api/client';
 import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
+import './cash.css';
 
 type Retry = { value: string; key: string };
 
