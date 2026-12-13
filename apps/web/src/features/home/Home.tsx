@@ -83,7 +83,7 @@ function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; to
   if (purchases.state.status === 'ready' && purchases.state.data.summary.orderCount > 0) todos.push({ key: 'purchases', tone: 'info',
     title: plural(purchases.state.data.summary.orderCount, 'pedido por recibir', 'pedidos por recibir'), detail: 'Cuando llegue la mercadería, sumala al stock desde Compras.', href: '#/compras/ordenes?vista=pendientes', action: 'Recibir' });
   if (fiados.state.status === 'ready') for (const row of fiados.state.data.summary.filter((entry) => entry.pendingCount > 0)) {
-    todos.push({ key: 'debt-' + row.currency, tone: 'bad', title: 'Te deben ' + money(row.outstanding, row.currency), detail: plural(row.pendingCount, 'venta fiada sin pagar', 'ventas fiadas sin pagar') + '. Anotá los pagos desde Clientes.', href: routeHref('fiados'), action: 'Ver quiénes' });
+    todos.push({ key: 'debt-' + row.currency, tone: 'bad', title: 'Te deben ' + money(row.outstanding, row.currency), detail: plural(row.pendingCount, 'venta fiada sin pagar', 'ventas fiadas sin pagar') + '. Anotá los pagos desde la ficha de cada uno.', href: routeHref('clientes', new URLSearchParams({ deben: '1' })), action: 'Ver quiénes' });
   }
   if (reservations.state.status === 'ready' && reservations.state.data.items.length) todos.push({ key: 'reservations', tone: 'violet',
     title: plural(reservations.state.data.items.length, 'reserva esperando', 'reservas esperando') + (reservations.state.data.hasMore ? ' o más' : ''),
@@ -114,7 +114,7 @@ function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; to
         <span className="home-kpi-value"><b>{session ? money(session.expectedCash, currency) : cash.state.status === 'ready' ? currency + ' 0' : '…'}</b>
           <small>{session ? 'Empezó con ' + money(session.openingCash, currency) : cash.state.status === 'ready' ? 'Caja cerrada' : ' '}</small></span>
       </a>
-      {fiados.state.status !== 'denied' && <a className="home-kpi" href={routeHref('fiados')}>
+      {fiados.state.status !== 'denied' && <a className="home-kpi" href={routeHref('clientes', new URLSearchParams({ deben: '1' }))}>
         <span>Te deben</span>
         {fiados.state.status === 'ready' ? (() => {
           const rows = fiados.state.data.summary.filter((row) => row.pendingCount > 0);

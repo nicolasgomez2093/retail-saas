@@ -362,7 +362,7 @@ export function App() {
                 {(destination === 'clientes' || customerAccounts) && branch && routeAccess === 'allowed' &&
                   <nav className="section-tabs" aria-label="Operaciones de clientes">
                     <a href={routeHref('clientes')} aria-current={destination === 'clientes' ? 'page' : undefined}>Clientes</a>
-                    <a href={routeHref('fiados')} aria-current={customerAccounts ? 'page' : undefined}>Quién te debe</a>
+                    <a href={routeHref('fiados')} aria-current={customerAccounts ? 'page' : undefined}>Todos los fiados</a>
                   </nav>}
                 {destination === 'gestion' && <ManagementHub branchId={branch?.id} />}
                 {destination === 'inicio' && <Home key={branch?.id} branch={branch} cart={branch ? carts[branch.id] : undefined} loading={stores === null} onCreate={() => {

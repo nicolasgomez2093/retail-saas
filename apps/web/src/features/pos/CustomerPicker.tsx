@@ -4,14 +4,14 @@ import { posPrice } from './priceDisplay';
 
 const pageSize = 25;
 
-const read = (form: HTMLFormElement): CustomerInput => {
+export const readCustomer = (form: HTMLFormElement): CustomerInput => {
   const values = new FormData(form);
   const text = (name: string) => String(values.get(name) ?? '');
   return { name: text('name'), phone: text('phone'), email: text('email'), document: text('document'), address: text('address') };
 };
 
 /** Name and phone first (what a sale needs), then the optional details. */
-function CustomerFields({ customer }: { customer?: Customer }) {
+export function CustomerFields({ customer }: { customer?: Customer }) {
   return <div className="customer-fields">
     <label>Nombre y apellido<input name="name" defaultValue={customer?.name} required maxLength={120} autoComplete="off" /></label>
     <label>Teléfono<input name="phone" defaultValue={customer?.phone} type="tel" maxLength={40} autoComplete="off" /></label>
@@ -24,7 +24,7 @@ function CustomerFields({ customer }: { customer?: Customer }) {
 }
 
 /** The customer's details as a short list; only what was loaded. */
-function CustomerFacts({ customer }: { customer: Customer }) {
+export function CustomerFacts({ customer }: { customer: Customer }) {
   const facts = [['Teléfono', customer.phone], ['Mail', customer.email], ['DNI o CUIT', customer.document], ['Dirección', customer.address]].filter(([, value]) => value);
   if (!facts.length) return <p className="customers-muted">Todavía no tiene datos de contacto. Tocá «Editar cliente» para cargarlos.</p>;
   return <dl className="customer-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{
@@ -95,7 +95,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
     setError('');
     setNotice('');
     try {
-      const customer = await api.createCustomer(storeId, read(form));
+      const customer = await api.createCustomer(storeId, readCustomer(form));
       if (!directory) onSelect(customer);
       form.reset();
       if (directory) {
@@ -119,7 +119,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
     setError('');
     setNotice('');
     try {
-      const customer = await api.updateCustomer(storeId, profile.id, read(form));
+      const customer = await api.updateCustomer(storeId, profile.id, readCustomer(form));
       setProfile(customer);
       setEditing(false);
       await search(result?.query ?? '', result?.offset ?? 0);

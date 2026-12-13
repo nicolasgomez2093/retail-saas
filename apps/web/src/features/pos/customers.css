@@ -44,3 +44,53 @@
 .customer-facts a{color:inherit}
 .customer-doc{display:block;font-size:12px;font-weight:500;color:var(--p-muted,#6b7280);margin-top:2px}
 .receivable-origin{color:#8a5300;font-weight:700;font-size:12px}
+
+/* Clientes: list on the left, the chosen customer on the right. */
+.commercial-shell .feature-panel:has(.cd:not([hidden]) ) { background: none; border: 0; padding: 0; box-shadow: none; }
+.cd { display: grid; grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.cd-side { display: grid; gap: 12px; }
+.cd-side-head { display: flex; gap: 10px; }
+.cd-search { flex: 1; }
+.commercial-shell .cd-search input { width: 100%; min-height: 48px; border-radius: 12px; border: 1.5px solid var(--line); padding: 0 14px; font-size: 1rem; background: var(--surface); }
+.commercial-shell .cd-new { white-space: nowrap; min-height: 48px; border-radius: 12px; padding: 0 16px; }
+.cd-chips, .cd-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.commercial-shell :is(.cd-chips, .cd-pills) button { min-height: 42px; padding: 0 16px; border-radius: 99px; background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); font-weight: 650; width: auto; }
+.commercial-shell :is(.cd-chips, .cd-pills) button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cd-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.cd-list li + li { border-top: 1px solid var(--line); }
+.commercial-shell .cd-list button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
+.cd-list button:hover { background: #f7faf7; }
+.cd-list button[aria-current] { background: #eaf3ec; box-shadow: inset 4px 0 0 var(--accent); }
+.cd-list button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -3px; }
+.cd-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #e3ecf0; color: #33463f; font-weight: 700; font-size: .9rem; }
+.cd-who { display: grid; flex: 1; min-width: 0; }
+.cd-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-who small, .cd-muted { color: var(--muted); }
+.cd-owes { flex: none; padding: 4px 10px; border-radius: 99px; background: #fbe7e5; color: #a3241a; font-weight: 700; font-size: .85rem; }
+.cd-empty { margin: 0; padding: 20px; text-align: center; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.cd-pager { display: flex; justify-content: space-between; }
+.commercial-shell .cd-link { background: none; border: 0; color: var(--accent); font-weight: 700; padding: 0 4px; min-height: 40px; width: auto; text-decoration: underline; text-underline-offset: 3px; }
+.cd-card { display: grid; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin: 0; }
+.commercial-shell .cd-card form { max-width: none; }
+.cd-card fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cd-card h2 { margin: 0; font-size: 1.5rem; }
+.cd-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.cd-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.commercial-shell .cd-ghost { display: inline-flex; align-items: center; min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--accent); font-weight: 700; text-decoration: none; width: auto; }
+.cd-note { margin: 0; padding: 14px 16px; border-radius: 12px; background: #f3f6f4; }
+.cd-note.ok { background: #e3f1e7; color: #1e5c40; font-weight: 600; }
+.cd-note.bad { background: #fbe7e5; color: #8f2017; }
+.cd-owe-line { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.1rem; font-weight: 600; }
+.cd-owe-line b { font-size: 1.8rem; }
+.cd-pay { display: grid; gap: 12px; max-width: none; }
+.cd-pay h3 { margin: 4px 0 0; font-size: 1.1rem; }
+.cd-pay p { margin: 0; }
+.cd-money { display: flex; align-items: center; gap: 8px; max-width: 240px; border: 1.5px solid var(--line); border-radius: 12px; padding: 0 14px; background: var(--surface); font-size: 1.2rem; font-weight: 700; }
+.commercial-shell .cd-money input { border: 0; outline: 0; min-height: 50px; font-size: 1.2rem; font-weight: 700; width: 100%; background: none; padding: 0; }
+.cd-select { display: grid; gap: 4px; font-weight: 600; max-width: 280px; }
+.cd-warn { color: #8a4b00; font-weight: 600; }
+.commercial-shell .cd-primary { min-height: 54px; width: 100%; font-size: 1.05rem; border-radius: 12px; }
+.cd-card .customer-account { display: grid; gap: 14px; }
+@media (max-width: 900px) { .cd { grid-template-columns: minmax(0, 1fr); } .cd-main > p.cd-card { display: none; } }
+.app-shell.commercial-shell .cd > section.cd-main, .commercial-shell .cd > section.cd-side { border: 0; padding: 0; margin: 0; background: none; min-width: 0; }

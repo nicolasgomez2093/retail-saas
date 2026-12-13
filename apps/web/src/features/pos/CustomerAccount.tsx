@@ -7,10 +7,12 @@ import './customer-account.css';
 type Props = {
   customer: Customer; storeId: string; registers: CashRegisters; revision: number; disabled: boolean; ticketBusy: boolean;
   onTicket: (id: string, opener: HTMLButtonElement) => void; onPending: (locked: boolean) => void; onCollected: () => void;
+  /** Inside the customer card the debt is already shown above: skip the summary cards. */
+  compact?: boolean;
 };
 
 /** Everything about one customer in one place: what they owe, each fiado with its payments, and what they bought. */
-export function CustomerAccount({ customer, storeId, registers, revision, disabled, ticketBusy, onTicket, onPending, onCollected }: Props) {
+export function CustomerAccount({ customer, storeId, registers, revision, disabled, ticketBusy, onTicket, onPending, onCollected, compact }: Props) {
   const [status, setStatus] = useState<ReceivableStatus>('pending');
   const [reload, setReload] = useState(0);
   const [debts, setDebts] = useState<{ key: string; page?: ReceivablePage; error?: string } | null>(null);
@@ -44,16 +46,16 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
   const lastSale = currentSales?.page?.items[0];
 
   return <div className="customer-account">
-    <dl className="customer-account-cards">
+    {!compact && <dl className="customer-account-cards">
       <div className={owes.length ? 'owes' : ''}><dt>Debe</dt>
         <dd>{!currentDebts ? '…' : owes.length ? owes.map((entry) => entry.currency + ' ' + posPrice(entry.outstanding)).join(' · ') : 'Nada'}</dd></div>
       <div><dt>Fiados pendientes</dt><dd>{!currentDebts ? '…' : summary.reduce((total, entry) => total + entry.pendingCount, 0)}</dd></div>
       <div><dt>Última compra</dt><dd>{!currentSales ? '…' : lastSale ? dates.format(new Date(lastSale.createdAt)) : 'Sin compras'}</dd></div>
-    </dl>
+    </dl>}
 
     <section className="customer-account-section" aria-label={'Fiados de ' + customer.name}>
       <header>
-        <h4>Fiados y abonos</h4>
+        <h4>{compact ? 'Cada fiado y sus pagos' : 'Fiados y abonos'}</h4>
         <div className="customer-account-filter" role="group" aria-label="Qué fiados ver">
           {([['pending', 'Pendientes'], ['settled', 'Saldados']] as const).map(([value, label]) =>
             <button key={value} type="button" aria-pressed={status === value} disabled={locked}
@@ -63,7 +65,7 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
       {!currentDebts && <p className="customers-muted" role="status">Consultando…</p>}
       {currentDebts?.error && <p role="alert">{currentDebts.error}</p>}
       {currentDebts?.page && (currentDebts.page.items.length === 0
-        ? <p className="customers-muted">{status === 'pending' ? 'No debe nada.' : 'Todavía no saldó ningún fiado.'}</p>
+        ? <p className="customers-muted">{status === 'pending' ? (compact ? 'No hay fiados sin pagar.' : 'No debe nada.') : 'Todavía no saldó ningún fiado.'}</p>
         : <ul className="customer-account-list">{currentDebts.page.items.map((item) => <li key={item.id} className={open === item.id ? 'open' : ''}>
           <div className="customer-account-row">
             <div><b>V-{item.saleNumber}{item.fromExchange && <span className="receivable-origin"> · por cambio</span>}</b>
@@ -74,17 +76,17 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
                 aria-label={'Ticket de la venta ' + item.saleNumber}>Ticket</button>
               <button type="button" aria-expanded={open === item.id} disabled={locked && open !== item.id}
                 onClick={() => setOpen((value) => value === item.id ? '' : item.id)}>
-                {open === item.id ? 'Cerrar' : Number(item.outstandingAmount) > 0 ? 'Abonos y cobrar' : 'Ver abonos'}</button>
+                {open === item.id ? 'Cerrar' : compact ? 'Ver pagos' : Number(item.outstandingAmount) > 0 ? 'Abonos y cobrar' : 'Ver abonos'}</button>
             </div>
           </div>
-          {open === item.id && <ReceivableCollections key={item.id} item={item} storeId={storeId} registers={registers} revision={revision}
+          {open === item.id && <ReceivableCollections key={item.id} readOnly={compact} item={item} storeId={storeId} registers={registers} revision={revision}
             disabled={disabled} onCollected={() => { setReload((value) => value + 1); onCollected(); }}
             onPending={(pending) => { setLocked(pending); onPending(pending); }} />}
         </li>)}</ul>)}
     </section>
 
     <section className="customer-account-section" aria-label={'Compras de ' + customer.name}>
-      <header><h4>Últimas compras</h4></header>
+      <header><h4>Compras</h4></header>
       {!currentSales && <p className="customers-muted" role="status">Consultando…</p>}
       {currentSales?.error && <p role="alert">{currentSales.error}</p>}
       {currentSales?.page && (currentSales.page.items.length === 0 ? <p className="customers-muted">Todavía no tiene compras a su nombre.</p>

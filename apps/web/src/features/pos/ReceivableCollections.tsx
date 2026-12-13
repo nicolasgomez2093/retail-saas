@@ -7,7 +7,9 @@ import { posPrice } from './priceDisplay';
 const pageSize = 25;
 type Attempt = { input: ReceivablePaymentInput; key: string };
 
-export function ReceivableCollections({ item, storeId, registers, revision, disabled, onPending, onCollected }: {
+export function ReceivableCollections({ item, storeId, registers, revision, disabled, onPending, onCollected, readOnly }: {
+  /** Only the history: the customer card takes payments in one place. */
+  readOnly?: boolean;
   item: Receivable; storeId: string; registers: CashRegisters; revision: number; disabled: boolean;
   onPending: (locked: boolean) => void; onCollected: () => void;
 }) {
@@ -96,7 +98,7 @@ export function ReceivableCollections({ item, storeId, registers, revision, disa
         <div><dt>Abonado</dt><dd>{display(paidOf(item.originalAmount, current.page.outstandingAmount))}</dd></div>
         <div className="receivable-due"><dt>Saldo pendiente</dt><dd>{display(current.page.outstandingAmount)}</dd></div>
       </dl>
-      {current.page.outstandingAmount !== '0.00' && (sessions.length === 0
+      {!readOnly && current.page.outstandingAmount !== '0.00' && (sessions.length === 0
         ? <p>Abrí una caja en esta sucursal para registrar un abono.</p>
         : <form className="receivable-pay-form" aria-label="Registrar abono" onSubmit={submit}>
           <label>Caja del abono
