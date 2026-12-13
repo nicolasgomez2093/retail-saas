@@ -60,7 +60,7 @@ function errorMessage(cause: unknown) {
 
 function PreviewPrice({ preview }: { preview?: CatalogPreview }) {
   if (!preview?.currency) return <>—</>;
-  if (preview.minPrice === null) return <>Sin precio configurado</>;
+  if (preview.minPrice === null) return <span className="catalog-no-price">Sin precio</span>;
   const minimum = currencyLabel(preview.currency) + '\u00a0' + posPrice(preview.minPrice);
   const maximum = preview.maxPrice ? posPrice(preview.maxPrice) : undefined;
   return <>{minimum}{preview.minPrice !== preview.maxPrice && maximum && ' a ' + maximum}
@@ -883,7 +883,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
                     aria-expanded={quickProduct?.id === product.id && quickProduct.open}
                     aria-controls={quickProduct?.id === product.id ? 'catalog-variants-' + product.id : undefined}
                     onClick={() => setQuickProduct((current) => ({ id: product.id, open: current?.id !== product.id || !current.open }))}>
-                    {quickProduct?.id === product.id && quickProduct.open ? 'Contraer variantes' : 'Ver variantes'}<span className="pos-sr-only"> de {product.name}</span>
+                    <span aria-hidden="true">{quickProduct?.id === product.id && quickProduct.open ? '▴' : '▾'}</span><span className="pos-sr-only">{quickProduct?.id === product.id && quickProduct.open ? 'Contraer variantes' : 'Ver variantes'} de {product.name}</span>
                   </button></td>
                 </tr>{quickProduct?.id === product.id && <tr id={'catalog-variants-' + product.id} hidden={!quickProduct.open} className="product-quick-row" role="row">
                   <td colSpan={5} role="cell">{active && <ProductQuickView key={product.id + ':' + catalogLookupKey + ':' + stockRevision} productId={product.id}
