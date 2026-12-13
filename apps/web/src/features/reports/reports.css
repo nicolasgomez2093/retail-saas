@@ -159,3 +159,19 @@
   .bs-head .bs-figure:nth-of-type(n+2), .bs-toggle { display: none; }
   .bs-variants { width: calc(100% - 24px); margin-inline: 12px; }
 }
+
+/* Redesign: the approved prototype's question buttons, toolbar and figures. */
+main.app-shell.commercial-shell .sales-report > .pu-head { margin: -10px 0 14px; padding: 0; }
+main.app-shell.commercial-shell .sales-report > .pu-head p { font-size: 15px; color: var(--muted); margin: 0; }
+main.app-shell.commercial-shell .rp-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; border: 0; margin: 0 0 16px; overflow: visible; background: none; padding: 0; }
+main.app-shell.commercial-shell .rp-views button { align-items: center; justify-content: center; text-align: center; min-height: 58px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--side); }
+main.app-shell.commercial-shell .rp-views button b { font-size: 16px; font-weight: 700; }
+main.app-shell.commercial-shell .rp-views button small { font-size: 13px; font-weight: 400; color: var(--muted); }
+main.app-shell.commercial-shell .rp-views button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); color: var(--side); }
+main.app-shell.commercial-shell .sales-report .fb.fb.rp-fb { margin: 0 0 16px; padding: 0; border: 0; background: none; }
+main.app-shell.commercial-shell .sales-report .rp-fb .fb-query { flex-basis: 100%; }
+main.app-shell.commercial-shell .sales-report .pu-metric { padding: 20px; border-radius: 16px; border: 1px solid var(--line); }
+main.app-shell.commercial-shell .sales-report .pu-metric > :first-child { font-size: 16px; font-weight: 400; color: var(--muted); text-transform: none; letter-spacing: 0; }
+main.app-shell.commercial-shell .sales-report .pu-metric strong { font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
+main.app-shell.commercial-shell .sales-report .pu-metric :is(small, p) { font-size: 14px; }
+main.app-shell.commercial-shell .sales-report .pu-card { border-radius: 16px; border: 1px solid var(--line); }
