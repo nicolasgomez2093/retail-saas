@@ -12,6 +12,8 @@ import { BulkBar, BulkLabels, BulkPrices, maxSelection, type Selection } from '.
 import { QuickProductCreate } from './QuickProductCreate';
 import { CatalogCSV } from './CatalogCSV';
 import { SizeChips } from './SizeChips';
+import { ProductAtAGlance } from './ProductAtAGlance';
+import { movementPath } from '../inventory/movementQuery';
 import { ProductQuickView } from './ProductQuickView';
 import { AttributePicker, CatalogAttributeTools, useCatalogAttributes } from './CatalogAttributes';
 import { CatalogIdentifierSettings, IdentifierHistory, VariantSKU } from './CatalogIdentifiers';
@@ -491,7 +493,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       if (!current()) return;
       setUncertain(false);
       const variant = variantId ? result.variants.find(item => item.id === variantId) : undefined;
-      setWorkspaceTab(variantId ? 'variantes' : 'general');
+      setWorkspaceTab(variantId ? 'variantes' : 'stock');
       setDetail(result);
       setEditedVariant(variant ?? null);
       setForm(variant ? 'variant' : null);
@@ -921,7 +923,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
         {(tabEdges.left || tabEdges.right) && <button type="button" className="button-secondary commercial-tabs-scroll" aria-label="Ver secciones anteriores" disabled={!tabEdges.left}
           onClick={() => workspaceTabs.current?.scrollBy({ left: -220, behavior: 'smooth' })}>‹</button>}
         <nav ref={workspaceTabs} onScroll={measureTabs} className="commercial-product-tabs" aria-label="Secciones del producto">
-        {[['general', 'Datos generales'], ['variantes', 'Variantes'], ['precios', 'Precios'], ['mercaderia', 'Mercadería'], ['etiquetas', 'Etiquetas'], ['resumen', 'Resumen']].map(([id,label]) =>
+        {[...(authorizedBranch ? [['stock', 'Stock y precio']] : []), ['general', 'Datos generales'], ['variantes', 'Variantes'], ['precios', 'Precios'], ['mercaderia', 'Mercadería'], ['etiquetas', 'Etiquetas'], ['resumen', 'Resumen']].map(([id,label]) =>
           <button type="button" key={id} disabled={busy} aria-current={workspaceTab === id ? 'page' : undefined}
             onClick={event => { setWorkspaceTab(id); event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>{label}</button>)}
         </nav>
@@ -930,6 +932,11 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       </div>}
       <div className={detail ? 'commercial-workspace-layout' : ''}>
       <div className="commercial-workspace-main">
+      {recordReadable && detail && authorizedBranch && workspaceTab === 'stock' && <ProductAtAGlance key={detail.product.id} detail={detail} branch={authorizedBranch}
+        revision={priceRevision + stockRevision + commercialRevision}
+        onPrices={() => setWorkspaceTab('precios')} onLabels={() => setWorkspaceTab('etiquetas')}
+        onMovements={() => { window.location.hash = movementPath.slice(1) + '?' + new URLSearchParams({ q: detail.product.name }); }}
+        onChanged={() => { setCommercialRevision(value => value + 1); reloadList(); onInventoryChanged(); }} />}
       <div hidden={workspaceTab !== 'general'}>
       {recordReadable && (form === 'product' || form === 'edit') && (
         <form key={editing?.id ?? 'new-product'} aria-label={editing ? 'Editar producto' : 'Nuevo producto'} ref={editorRef} onChange={trackChanges} onSubmit={saveProduct}>
