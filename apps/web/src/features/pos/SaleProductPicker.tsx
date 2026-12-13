@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ApiError, api, type CatalogPreview, type Product, type ProductPhoto, type ResolvedPrice, type Term, type Variant } from '../../shared/api/client';
+import { cleanScan, takeScanned } from '../../shared/scanner';
+import { primaryLabel, variantLabel } from '../catalog/quickProduct';
+import type { Selected } from '../inventory/InventoryVariantPicker';
+import { posPrice } from './priceDisplay';
+
+const codePattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
+type Option = { variant: Variant; price?: ResolvedPrice; sellable?: number | null; failed?: boolean };
+type Opened = { product: Product; photo?: ProductPhoto; options: Option[] | null };
+
+function problem(cause: unknown) {
+  return cause instanceof Error ? cause.message : 'No pudimos buscar productos.';
+}
+
+/** Products as big cards: tap one, tap the size. Typing filters; a scanned code goes straight to the cart. */
+export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }: {
+  storeId: string; disabled: boolean; focusRequest: number;
+  onSelect: (selected: Selected) => void | Promise<void>;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [categories, setCategories] = useState<Term[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [previews, setPreviews] = useState<CatalogPreview[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [adding, setAdding] = useState(false);
+  const generation = useRef(0);
+  const unavailable = disabled || adding;
+
+  useEffect(() => {
+    let current = true;
+    void api.classifications().then(data => { if (current) setCategories(data.categories); }).catch(() => undefined);
+    return () => { current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (focusRequest && window.matchMedia('(min-width: 901px)').matches) input.current?.focus();
+  }, [focusRequest]);
+
+  function load(text: string, category: string | null, offset = 0) {
+    const ticket = ++generation.current;
+    setLoading(true);
+    setError('');
+    void api.products(text, offset, category ? { categoryId: category, brandId: null } : undefined, storeId).then(page => {
+      if (ticket !== generation.current) return;
+      setProducts(previous => offset ? [...previous, ...page.items] : page.items);
+      setPreviews(previous => offset ? [...previous, ...(page.previews ?? [])] : page.previews ?? []);
+      setHasMore(page.hasMore);
+    }).catch(cause => {
+      if (ticket === generation.current) setError(problem(cause));
+    }).finally(() => {
+      if (ticket === generation.current) setLoading(false);
+    });
+  }
+
+  // Typing filters after a short pause, so a scanner's burst of keys never fires a search per letter.
+  useEffect(() => {
+    const handle = window.setTimeout(() => load(query.trim(), categoryId), query ? 280 : 0);
+    return () => window.clearTimeout(handle);
+    // load reads only the arguments it is given.
+  }, [query, categoryId, storeId]);
+
+  async function addVariant(product: Product, variant: Variant, photo?: ProductPhoto) {
+    setAdding(true);
+    try {
+      await onSelect({ id: variant.id, sku: variant.sku, product: product.name, size: primaryLabel(variant), color: variant.color,
+        photoURL: photo ? api.productPhotoURL(product.id, photo.id) : undefined });
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  async function addCode(code: string) {
+    const match = await api.barcode(code);
+    const photoId = previews.find(preview => preview.productId === match.product.id)?.photoId;
+    await onSelect({ id: match.variant.id, sku: match.variant.sku, product: match.product.name,
+      size: primaryLabel(match.variant), color: match.variant.color,
+      photoURL: photoId ? api.productPhotoURL(match.product.id, photoId) : undefined });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const field = input.current;
+    if (!field || unavailable) return;
+    const scanned = takeScanned(field);
+    const code = cleanScan(field.value);
+    if (!codePattern.test(code)) return;
+    // Enter on a code (scanner or typed) adds that item; a word that is not a code keeps filtering.
+    setAdding(true);
+    setError('');
+    void addCode(code).then(() => {
+      setQuery('');
+      field.value = '';
+    }).catch(cause => {
+      if (cause instanceof ApiError && cause.status === 404) {
+        if (scanned) setError('No encontramos el código ' + code + '.');
+        else if (products.length === 1) void openProduct(products[0]);
+      } else setError(problem(cause));
+    }).finally(() => {
+      setAdding(false);
+      requestAnimationFrame(() => field.focus());
+    });
+  }
+
+  async function openProduct(product: Product) {
+    if (unavailable) return;
+    if (opened?.product.id === product.id) { setOpened(null); return; }
+    setOpened({ product, options: null });
+    setError('');
+    try {
+      const detail = await api.product(product.id);
+      const photo = detail.images?.find(image => image.primary) ?? detail.images?.[0];
+      const variants = detail.variants.filter(item => item.status === 'active');
+      const options = await Promise.all(variants.map(async variant => {
+        try {
+          const [price, stock] = await Promise.all([api.resolvePrice(storeId, variant.id), api.existence(storeId, variant.id)]);
+          return { variant, price, sellable: stock.item.sellable };
+        } catch {
+          return { variant, failed: true };
+        }
+      }));
+      const ready = options.filter(option => canAdd(option));
+      // A product with a single size goes straight to the cart.
+      if (options.length === 1 && ready.length === 1) {
+        setOpened(null);
+        await addVariant(detail.product, options[0].variant, photo);
+        return;
+      }
+      setOpened(current => current?.product.id === product.id ? { product: detail.product, photo, options } : current);
+    } catch (cause) {
+      setOpened(null);
+      setError(problem(cause));
+    }
+  }
+
+  const priced = (option: Option) => option.price?.amount != null;
+  function canAdd(option: Option) {
+    return option.failed || priced(option) && (option.sellable ?? 0) > 0;
+  }
+
+  function card(product: Product) {
+    const preview = previews.find(entry => entry.productId === product.id);
+    const available = preview?.stockReadable ? preview.available ?? 0 : null;
+    const price = preview?.minPrice == null ? null : preview.currency + ' ' + posPrice(preview.minPrice);
+    const isOpen = opened?.product.id === product.id;
+    const soldOut = available === 0;
+    return <li key={product.id} className="sale-card-cell">
+      <button type="button" className="sale-card" aria-expanded={isOpen} disabled={unavailable} data-soldout={soldOut || undefined}
+        onClick={() => void openProduct(product)}>
+        {preview?.photoId ? <img src={api.productPhotoURL(product.id, preview.photoId)} loading="lazy" alt="" /> : <span className="sale-card-mark" aria-hidden="true">{[...product.name][0]?.toUpperCase()}</span>}
+        <span className="sale-card-text">
+          <strong>{product.name}</strong>
+          <small data-tone={available === null ? undefined : soldOut ? 'out' : available <= 3 ? 'low' : undefined}>
+            {available === null ? 'Stock sin verificar' : soldOut ? 'Sin stock' : 'Quedan ' + available}</small>
+          <b>{price ?? 'Sin precio'}{preview?.maxPrice && preview.maxPrice !== preview.minPrice ? ' o más' : ''}</b>
+        </span>
+      </button>
+    </li>;
+  }
+
+  function sizes(target: Opened) {
+    return <li className="sale-sizes" key={'sizes-' + target.product.id}>
+      <div className="sale-sizes-head">
+        <strong>Elegí el talle · {target.product.name}</strong>
+        <button type="button" className="sale-x" aria-label="Cerrar talles" onClick={() => setOpened(null)}>×</button>
+      </div>
+      {!target.options ? <p role="status">Buscando talles…</p> : !target.options.length ? <p>Este producto no tiene talles activos.</p> :
+        <div className="sale-size-grid">
+          {target.options.map(option => {
+            const ok = canAdd(option);
+            const left = option.sellable ?? 0;
+            const label = variantLabel(option.variant) || option.variant.sku;
+            return <button key={option.variant.id} type="button" className="sale-size" disabled={unavailable || !ok}
+              data-tone={!ok ? 'out' : left <= 3 && !option.failed ? 'low' : undefined}
+              onClick={() => { setOpened(null); void addVariant(target.product, option.variant, target.photo); }}>
+              <strong>{label}</strong>
+              <small>{option.failed ? 'Sin verificar' : !priced(option) ? 'Sin precio' : left <= 0 ? 'Sin stock' : 'Quedan ' + left}</small>
+              {priced(option) && <small>{option.price!.currency} {posPrice(option.price!.amount!)}</small>}
+            </button>;
+          })}
+        </div>}
+    </li>;
+  }
+
+  return <div className="sale-picker">
+    <form className="sale-search" role="search" onSubmit={submit}>
+      <label>
+        <span className="pos-sr-only">Buscar producto o pasar el código</span>
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+        <input ref={input} name="posQuery" type="search" data-scanner="" autoComplete="off" maxLength={160}
+          placeholder="Escribí el nombre o pasá el código" value={query} readOnly={unavailable}
+          onChange={event => setQuery(event.target.value)} />
+      </label>
+    </form>
+    {categories.length > 0 && <div className="sale-categories" role="group" aria-label="Categorías">
+      <button type="button" aria-pressed={!categoryId} onClick={() => setCategoryId(null)}>Todo</button>
+      {categories.slice(0, 6).map(category => <button key={category.id} type="button" aria-pressed={categoryId === category.id}
+        onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}>{category.name}</button>)}
+    </div>}
+    {error && <p role="alert" className="sale-picker-error">{error}</p>}
+    {loading && !products.length && <p role="status" className="sale-picker-note">Buscando productos…</p>}
+    {!loading && !products.length && !error && <p className="sale-picker-note">
+      {query ? 'No encontramos «' + query.trim() + '». Probá con otra palabra o pasá el código.' : 'Todavía no hay productos cargados.'}</p>}
+    <ul className="sale-grid" aria-label="Productos" aria-busy={loading}>
+      {products.flatMap(product => opened?.product.id === product.id ? [card(product), sizes(opened)] : [card(product)])}
+    </ul>
+    {hasMore && <button type="button" className="sale-more" disabled={loading}
+      onClick={() => load(query.trim(), categoryId, products.length)}>{loading ? 'Cargando…' : 'Ver más productos'}</button>}
+  </div>;
+}
+

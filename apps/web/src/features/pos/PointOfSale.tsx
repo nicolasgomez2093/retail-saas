@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, useId } from 'react';
 import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
-import { InventoryVariantPicker, type FavoriteProduct, type Selected } from '../inventory/InventoryVariantPicker';
+import type { Selected } from '../inventory/InventoryVariantPicker';
+import { SaleProductPicker } from './SaleProductPicker';
 import { CustomerPicker } from './CustomerPicker';
 import { Reservations } from './Reservations';
 import { Receivables } from './Receivables';
@@ -11,11 +12,22 @@ import { SellerPicker } from './SellerPicker';
 import { posPrice } from './priceDisplay';
 import { cartTotals, lineTotal, validAdjustment, validDiscount, validQuantity } from './cartMath';
 import './pos-cart.css';
+import './sale.css';
 
 type CartLine = Selected & { quantity: string; price: string | null; discountPercent?: string };
 type ManualAdjustment = { mode: 'discount' | 'surcharge'; value: string };
 
-const methodIcons: Record<string, string> = { cash: '💵', debit: '💳', credit: '💳', transfer: '🏦', qr: '▦', mixed: '➗', creditSale: '📒' };
+/** «Justo» plus the next round amounts a customer usually hands over (in minor units). */
+const wholeMoney = (minor: bigint) => '$ ' + (minor / 100n).toLocaleString('es-AR');
+function quickBills(due: bigint) {
+  const result = [due];
+  for (const step of [1000n, 2000n, 5000n, 10000n, 20000n].map(value => value * 100n)) {
+    const next = (due + step - 1n) / step * step;
+    if (next > due && !result.includes(next)) result.push(next);
+    if (result.length === 4) break;
+  }
+  return result;
+}
 const percentText = (percent: number) => (percent > 0 ? '+' : '−') + Math.abs(percent) + ' %';
 type PaymentField = 'cash' | 'allocations' | 'customer' | 'method';
 
@@ -39,17 +51,6 @@ function readCash(raw: string, required: bigint, shortfallMessage: string) {
 
 type SaleAttempt = { input: SaleInput; key: string };
 type CheckoutMethod = SalePaymentMethod | 'mixed' | 'creditSale';
-
-function readFavorites(key: string): FavoriteProduct[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(value) ? value.filter((item): item is FavoriteProduct =>
-      item !== null && typeof item === 'object' && typeof item.id === 'string' && typeof item.name === 'string',
-    ) : [];
-  } catch {
-    return [];
-  }
-}
 
 export function PointOfSale({ stores, settingsRevision, historyRevision, onSold, onOperationPending, view, favoriteScope, customerAccounts, onCartChanged, active = true }: {
   active?: boolean;
@@ -75,7 +76,7 @@ export function PointOfSale({ stores, settingsRevision, historyRevision, onSold,
     }} />;
 }
 
-function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, favoriteKey, customerAccounts, onCartChanged, active }: {
+function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, customerAccounts, onCartChanged, active }: {
   active: boolean;
   onCartChanged: (storeId: string, summary: { units: number; total: string }) => void;
   customerAccounts: boolean;
@@ -93,22 +94,38 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const catalogScroll = useRef(0);
   const checkoutHeading = useRef<HTMLHeadingElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
-  const searchPanel = useRef<HTMLDivElement>(null);
   const cartHeading = useRef<HTMLHeadingElement>(null);
-  const [favorites, setFavorites] = useState(() => readFavorites(favoriteKey));
-  function toggleFavorite(product: FavoriteProduct) {
-    const next = favorites.some(({ id }) => id === product.id)
-      ? favorites.filter(({ id }) => id !== product.id)
-      : [...favorites, { id: product.id, name: product.name }];
-    setFavorites(next);
-    try {
-      if (next.length) localStorage.setItem(favoriteKey, JSON.stringify(next));
-      else localStorage.removeItem(favoriteKey);
-    } catch {
-      // Keep the current session usable when browser storage is unavailable.
-    }
-  }
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [searchFocus, setSearchFocus] = useState(1);
+  const [pickerKey, setPickerKey] = useState(0);
+  const [toast, setToast] = useState('');
+  const [toastKey, setToastKey] = useState(0);
+  useEffect(() => {
+    if (!toast) return;
+    const handle = window.setTimeout(() => setToast(''), 2600);
+    return () => window.clearTimeout(handle);
+  }, [toast, toastKey]);
+  function notify(text: string) { setToast(text); setToastKey(value => value + 1); }
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [reserving, setReserving] = useState(false);
+  const [reserveUntil, setReserveUntil] = useState('');
+  const [reserveBusy, setReserveBusy] = useState(false);
+  const [reserveError, setReserveError] = useState('');
+  const reserveKey = useRef(crypto.randomUUID());
+  const [reservationsOpen, setReservationsOpen] = useState(false);
+  const [depositFor, setDepositFor] = useState('');
+  const [activeReservations, setActiveReservations] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    void api.reservations(storeId, 'ACTIVE', 0).then(page => { if (current) setActiveReservations(page.items.length); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [active, storeId, historyRevision]);
+  const [tillCash, setTillCash] = useState('');
+  const [tillRegister, setTillRegister] = useState('');
+  const [tillBusy, setTillBusy] = useState(false);
+  const [tillError, setTillError] = useState('');
+  const tillKey = useRef(crypto.randomUUID());
   const [method, setMethod] = useState<CheckoutMethod>('cash');
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [choosingCustomer, setChoosingCustomer] = useState(false);
@@ -243,6 +260,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     setSale(null);
     const existing = cart.find((line) => line.id === selected.id);
     if (existing) {
+      notify('Sumaste otra ' + selected.product + (selected.size ? ' ' + selected.size : ''));
       setCart((previous) => previous.map((line) => line.id === selected.id && Number(line.quantity) < 2147483647
         ? { ...line, quantity: String((validQuantity(line.quantity) ? Number(line.quantity) : 0) + 1) }
         : line));
@@ -256,7 +274,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     try {
       const quote = await api.resolvePrice(storeId, selected.id);
       setCart((previous) => [...previous, { ...selected, quantity: '1', price: quote.amount }]);
-      if (quote.amount === null) setError('La variante seleccionada está sin precio para esta sucursal.');
+      if (quote.amount === null) setError(selected.product + ' no tiene precio en esta sucursal. Cargale precio en Productos.');
+      else notify('Sumaste ' + selected.product + (selected.size ? ' ' + selected.size : ''));
     } catch (cause) {
       setError(message(cause));
     } finally {
@@ -460,7 +479,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
 
   const paymentVisible = checkoutOpen && cart.length > 0;
   const sellerMissing = sellers.length > 0 && !sellerId;
-  const canCheckout = canSell && cartValid && due >= 0n && !sellerMissing;
+  const canOpenCheckout = canSell && cartValid && due >= 0n;
+  const canCheckout = canOpenCheckout && !sellerMissing;
 
   function selectPayment(next: CheckoutMethod) {
     setMethod(next);
@@ -493,11 +513,6 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     }));
   }
 
-  function focusProductSearch() {
-    const input = 'posQuery';
-    searchPanel.current?.querySelector<HTMLInputElement>('input[name=' + input + ']')?.focus();
-  }
-
   function showTransaction(payment: boolean) {
     if (compactPane === 'products' && window.matchMedia('(max-width: 900px)').matches) {
       catalogScroll.current = window.scrollY;
@@ -512,12 +527,9 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
 
   function showCatalog(focusSearch = false) {
     setCompactPane('products');
+    if (focusSearch) setSearchFocus(value => value + 1);
     requestAnimationFrame(() => {
-      if (focusSearch) focusProductSearch();
-      else searchPanel.current?.querySelector<HTMLElement>('.pos-catalog-title')?.focus({ preventScroll: true });
-      if (window.matchMedia('(max-width: 900px)').matches && !focusSearch) {
-        window.scrollTo(0, catalogScroll.current);
-      }
+      if (window.matchMedia('(max-width: 900px)').matches && !focusSearch) window.scrollTo(0, catalogScroll.current);
     });
   }
 
@@ -528,6 +540,81 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     showTransaction(true);
   }
 
+  function clearCart() {
+    setCart([]);
+    setCheckoutOpen(false);
+    setTender('');
+    setAllocations({});
+    setMethod('cash');
+    setCustomer(null);
+    setSellerId('');
+    setManualAdjustment(null);
+    setError('');
+    setConfirmClear(false);
+    setReserving(false);
+    showCatalog(true);
+  }
+
+  async function openTill() {
+    const register = registers?.items.find(item => item.id === tillRegister && !item.openSessionId)
+      ?? registers?.items.find(item => !item.openSessionId);
+    if (!register || tillBusy) return;
+    let opening: string;
+    try {
+      opening = decimalInput(tillCash.trim() || '0');
+    } catch (cause) {
+      setTillError(message(cause));
+      return;
+    }
+    setTillBusy(true);
+    setTillError('');
+    try {
+      const session = await api.openCash(storeId, register.id, opening, tillKey.current);
+      tillKey.current = crypto.randomUUID();
+      setSessionId(session.id);
+      setTillCash('');
+      setSetupAttempt(value => value + 1);
+      setSearchFocus(value => value + 1);
+    } catch (cause) {
+      setTillError(cause instanceof ApiError && cause.status === 403 ? 'Tu usuario no puede abrir la caja. Pedíselo a quien administra.' : message(cause));
+    } finally {
+      setTillBusy(false);
+    }
+  }
+
+  async function reserveCart() {
+    if (!customer || !activeLocation || reserveBusy || !cart.length) return;
+    const due = reserveUntil ? new Date(reserveUntil + 'T23:59:00') : null;
+    if (due && due.getTime() <= Date.now()) {
+      setReserveError('Elegí una fecha que todavía no haya pasado.');
+      return;
+    }
+    setReserveBusy(true);
+    setReserveError('');
+    onPending(true);
+    try {
+      const created = await api.createReservation({
+        storeId, locationId: activeLocation.id, customerId: customer.id, expiresAt: due?.toISOString(),
+        items: cart.map(line => ({ variantId: line.id, quantity: Number(line.quantity) })),
+      }, reserveKey.current);
+      reserveKey.current = crypto.randomUUID();
+      const name = customer.name;
+      clearCart();
+      setReserveUntil('');
+      setDepositFor(created.id);
+      setReservationsOpen(true);
+      notify('Apartado para ' + name + '. Si deja seña, cobrala en Reservas.');
+      onSold();
+    } catch (cause) {
+      const ambiguous = !(cause instanceof ApiError) || cause.status === 0 || cause.status >= 500;
+      setReserveError(ambiguous ? 'No sabemos si se guardó. Tocá «Apartar» otra vez: no se duplica.' : message(cause));
+      if (!ambiguous) reserveKey.current = crypto.randomUUID();
+    } finally {
+      setReserveBusy(false);
+      onPending(false);
+    }
+  }
+
   const cartUnits = cart.reduce((units, line) => units + (validQuantity(line.quantity) ? Number(line.quantity) : 0), 0);
   const cartTotalLabel = !cart.length ? display('0.00') : cartValid ? display(decimalText(total)) : 'Total pendiente';
   useEffect(() => {
@@ -535,372 +622,333 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   }, [onCartChanged, storeId, cartUnits, cartTotalLabel]);
   const paymentErrorId = instanceId + '-payment-error';
   const adjustmentAbs = totals.adjustment < 0n ? -totals.adjustment : totals.adjustment;
-  const discountSummary = cartValid && listSubtotal !== total && <dl className="pos-discount-summary">
-    <div><dt>Subtotal</dt><dd>{display(decimalText(listSubtotal))}</dd></div>
-    {totals.list > totals.subtotal && <div><dt>Descuentos por producto</dt><dd>− {display(decimalText(totals.list - totals.subtotal))}</dd></div>}
-    {totals.adjustment !== 0n && <div className={totals.adjustment < 0n ? 'discount' : 'surcharge'}>
-      <dt>{totals.adjustment < 0n ? 'Descuento' : 'Recargo'} general ({percentText(adjustmentPercent)})</dt>
-      <dd>{totals.adjustment < 0n ? '− ' : '+ '}{display(decimalText(adjustmentAbs))}</dd></div>}
-  </dl>;
-  const methodName = (entry: CheckoutMethod) => entry === 'mixed' ? 'Pago mixto' : entry === 'creditSale' ? 'Fiado' : paymentLabels[entry];
-  const customerBlock = cart.length > 0 && (reservation
-    ? <div className="pos-customer"><div className="pos-customer-chosen"><span className="pos-customer-icon" aria-hidden="true">👤</span>
-        <div><strong>{reservation.customerName}</strong><small>Cliente de la reserva</small></div></div></div>
-    : <div className={'pos-customer' + (onCredit && paymentVisible ? ' required' : '')} tabIndex={-1} data-payment-focus="customer"
-      aria-describedby={paymentIssue?.field === 'customer' ? paymentErrorId : undefined}>
-      {paymentIssue?.field === 'customer' && <p id={paymentErrorId} role="alert" className="pos-operation-error">{paymentIssue.message}</p>}
-      {customer && !choosingCustomer ? <div className="pos-customer-chosen">
-        <span className="pos-customer-icon" aria-hidden="true">👤</span>
-        <div><strong>{customer.name}</strong>
-          <small>{[customer.document && 'DNI ' + customer.document, customer.phone].filter(Boolean).join(' · ') || 'Sin DNI cargado'}</small></div>
-        <button type="button" className="pos-secondary" disabled={locked} onClick={() => setChoosingCustomer(true)}>Cambiar</button>
-        <button type="button" className="pos-secondary" disabled={locked} aria-label="Quitar cliente de la venta" onClick={() => setCustomer(null)}>×</button>
-      </div> : choosingCustomer || (onCredit && paymentVisible) ? <div className="pos-customer-picker">
-        <div className="pos-customer-head"><strong>{onCredit && paymentVisible ? 'Cliente del fiado' : 'Cliente de la venta'}</strong>
-          {choosingCustomer && <button type="button" className="pos-secondary" onClick={() => setChoosingCustomer(false)}>Cancelar</button>}</div>
-        <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Buscar o registrar cliente" onSelect={(selected) => {
-          setCustomer(selected); setChoosingCustomer(false); setPaymentIssue(null);
-        }} />
-      </div> : <button type="button" className="pos-customer-add" disabled={locked} onClick={() => setChoosingCustomer(true)}>
-        <span aria-hidden="true">👤</span> Agregar cliente <small>opcional · sale con nombre y DNI en el ticket</small></button>}
-    </div>);
+  const methodName = (entry: CheckoutMethod) => entry === 'mixed' ? 'Varios medios' : entry === 'creditSale' ? 'Fiado' : paymentLabels[entry];
   const allocation = checkoutOpen ? allocationOverview() : null;
   const difference = allocation ? due - allocation.paid : null;
   const cash = paymentVisible ? cashOverview(allocation?.payments.find((payment) => payment.method === 'cash')?.amount) : null;
   const cashIssue = paymentIssue?.field === 'cash' ? paymentIssue : cash instanceof PaymentIssue ? cash : null;
-  const checkoutBlocked = !canSell ? 'Elegí una caja abierta y un depósito vendible.'
-    : cart.some((line) => line.price === null) ? 'Quitá los productos sin precio o volvé a agregarlos cuando tengan precio en la lista activa.'
-    : !cartValid ? 'Corregí las cantidades o descuentos marcados para continuar.'
-    : due < 0n ? 'Revisá el importe de la seña antes de cobrar.'
-    : sellerMissing ? 'Tocá el nombre de quien hizo la venta.' : '';
+  const cashTarget = method === 'cash' ? due : allocation?.payments.find(payment => payment.method === 'cash') ? minorUnits(allocation.payments.find(payment => payment.method === 'cash')!.amount) : null;
+  const bills = cashTarget && cashTarget > 0n ? quickBills(cashTarget) : [];
+  const checkoutBlocked = !canSell ? (sessions.length ? 'Elegí dónde sale la mercadería.' : 'Abrí la caja para cobrar.')
+    : cart.some((line) => line.price === null) ? 'Hay un producto sin precio. Quitalo o cargale precio en Productos.'
+    : !cartValid ? 'Revisá las cantidades marcadas en rojo.'
+    : due < 0n ? 'La seña es mayor que el total.' : '';
+  const confirmBlocked = checkoutBlocked || (sellerMissing ? 'Tocá el nombre de quien vendió.' : '');
   const checkoutBlockId = instanceId + '-checkout-blocked';
   const sessionErrorId = sessionId && !activeSession ? instanceId + '-session-error' : undefined;
   const locationErrorId = locationId && !activeLocation ? instanceId + '-location-error' : undefined;
+  const freeRegisters = registers?.items.filter(item => !item.openSessionId) ?? [];
+  const discountChips = [5, 10, 15, 20];
+  const amountDue = cartValid && due >= 0n ? display(decimalText(due)) : '';
   if (active && [setup.cash, setup.locations].some(read => read.status === 'denied' || read.status === 'session')) {
     return <div role="alert" className="pos-operation-error"><p>{[setup.cash,setup.locations].find(read => read.status === 'session' || read.status === 'denied')?.message}</p>
       <button type="button" className="pos-secondary" onClick={() => setSetupAttempt(value => value + 1)}>Verificar acceso</button></div>;
   }
+  const lines = <ul className="sale-lines" aria-label="Productos del carrito">{cart.map((line) => {
+    const invalidQuantity = !validQuantity(line.quantity);
+    const unauthorizedDiscount = !registers?.canDiscount && Boolean(Number(line.discountPercent));
+    const discountError = unauthorizedDiscount ? 'Tu usuario no puede hacer descuentos.'
+      : !validDiscount(line.discountPercent) ? 'Poné un número entero entre 0 y 80.' : '';
+    const lineErrorId = instanceId + '-line-' + line.id;
+    const editingDiscount = !paymentVisible && (discountLine === line.id || Boolean(discountError));
+    const frozen = paymentVisible || Boolean(reservation);
+    return <li key={line.id} className="sale-line" data-invalid={invalidQuantity || Boolean(discountError) || line.price === null || undefined}>
+      <div className="sale-line-head">
+        <div>
+          <strong>{line.product}</strong>
+          <small>{[line.color, line.size && 'talle ' + line.size].filter(Boolean).join(' · ') || line.sku}
+            {line.price === null ? <b className="sale-warn"> · Sin precio</b> : ' · ' + display(line.price) + ' c/u'}
+            {Number(line.discountPercent) > 0 && validDiscount(line.discountPercent) && <b className="sale-off"> · −{line.discountPercent} %</b>}</small>
+        </div>
+        {!frozen && <button type="button" className="sale-x" disabled={locked} aria-label={'Quitar ' + line.product + ' ' + (line.size ?? line.sku)}
+          onClick={() => setCart((previous) => previous.filter((item) => item.id !== line.id))}>×</button>}
+      </div>
+      <div className="sale-line-foot">
+        {frozen ? <span className="sale-qty-text">{line.quantity} {line.quantity === '1' ? 'unidad' : 'unidades'}</span>
+          : <div className="sale-stepper" role="group" aria-label={'Cantidad de ' + line.product}>
+          <button type="button" aria-label="Una menos" disabled={locked || invalidQuantity || Number(line.quantity) <= 1}
+            onClick={() => changeQuantity(line.id, -1)}>−</button>
+          <input type="number" aria-label={'Cantidad de ' + line.product} inputMode="numeric" value={line.quantity} min={1} max={2147483647} step={1}
+            required disabled={locked} aria-invalid={invalidQuantity} aria-describedby={invalidQuantity ? lineErrorId + '-quantity' : undefined}
+            onChange={(event) => setCart((previous) => previous.map((item) => item.id === line.id ? { ...item, quantity: event.target.value } : item))} />
+          <button type="button" aria-label="Una más" disabled={locked || invalidQuantity || Number(line.quantity) >= 2147483647}
+            onClick={() => changeQuantity(line.id, 1)}>+</button>
+        </div>}
+        {!frozen && registers?.canDiscount && line.price !== null && <button type="button" className="sale-link-small" aria-expanded={editingDiscount}
+          disabled={locked} onClick={() => setDiscountLine(current => current === line.id ? '' : line.id)}>Descontar</button>}
+        <strong className="sale-line-total">{line.price !== null && !invalidQuantity && validDiscount(line.discountPercent) ? display(decimalText(lineTotal(line))) : '—'}</strong>
+      </div>
+      {editingDiscount && <label className="sale-line-discount">Descuento a esta prenda
+        <span><input name={'discount-' + line.id} type="number" inputMode="numeric" min={0} autoFocus max={registers?.canDiscount ? 80 : 0} step={1}
+          value={line.discountPercent ?? ''} placeholder="0" disabled={locked || line.price === null}
+          aria-invalid={Boolean(discountError)} aria-describedby={discountError ? lineErrorId + '-discount' : undefined}
+          onChange={(event) => {
+            const discountPercent = event.target.value;
+            setCart((previous) => previous.map((item) => item.id === line.id ? { ...item, discountPercent } : item));
+            setAllocations({}); setTender('');
+          }}
+          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); if (!discountError) setDiscountLine(''); } }} />%</span>
+      </label>}
+      {invalidQuantity && <p id={lineErrorId + '-quantity'} className="sale-note-error">Poné una cantidad entera, de 1 para arriba.</p>}
+      {discountError && <p id={lineErrorId + '-discount'} className="sale-note-error">{discountError}</p>}
+    </li>;
+  })}</ul>;
+  const customerRow = reservation
+    ? <div className="sale-customer"><span>Cliente: <strong>{reservation.customerName}</strong></span><small>De la reserva</small></div>
+    : customer && !choosingCustomer
+      ? <div className="sale-customer"><span>Cliente: <strong>{customer.name}</strong>{customer.document && <small> · DNI {customer.document}</small>}</span>
+        <span className="sale-customer-actions">
+          <button type="button" className="sale-link" disabled={locked} onClick={() => setChoosingCustomer(true)}>Cambiar</button>
+          <button type="button" className="sale-link" disabled={locked || onCredit && paymentVisible} onClick={() => setCustomer(null)}>Quitar</button>
+        </span></div>
+      : choosingCustomer || (onCredit && paymentVisible) || reserving
+        ? <div className="sale-customer-picker" tabIndex={-1} data-payment-focus="customer">
+          <div className="sale-customer-picker-head"><strong>{onCredit && paymentVisible ? '¿A quién le fiás?' : reserving ? '¿Para quién lo apartás?' : '¿Quién compra?'}</strong>
+            {choosingCustomer && <button type="button" className="sale-link" onClick={() => setChoosingCustomer(false)}>Cancelar</button>}</div>
+          <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Nombre, DNI o teléfono" onSelect={(selected) => {
+            setCustomer(selected); setChoosingCustomer(false); setPaymentIssue(null); setReserveError('');
+          }} />
+        </div>
+        : <div className="sale-customer"><span>Cliente: <strong>Consumidor final</strong></span>
+          <button type="button" className="sale-link" disabled={locked} onClick={() => setChoosingCustomer(true)}>Elegir</button></div>;
+  const totalsBlock = <dl className="sale-totals">
+    {cartValid && listSubtotal !== total && <div><dt>Subtotal</dt><dd>{display(decimalText(listSubtotal))}</dd></div>}
+    {cartValid && totals.list > totals.subtotal && <div className="off"><dt>Descuento en prendas</dt><dd>− {display(decimalText(totals.list - totals.subtotal))}</dd></div>}
+    {cartValid && totals.adjustment !== 0n && <div className={totals.adjustment < 0n ? 'off' : 'up'}>
+      <dt>{totals.adjustment < 0n ? 'Descuento' : 'Recargo'} {Math.abs(adjustmentPercent)} %{adjustmentSource === 'payment' ? ' por ' + methodName(method).toLowerCase() : ''}</dt>
+      <dd>{totals.adjustment < 0n ? '− ' : '+ '}{display(decimalText(adjustmentAbs))}</dd></div>}
+    {reservation?.deposit && <div className="off"><dt>Seña que ya dejó</dt><dd>− {display(reservation.deposit.amount)}</dd></div>}
+    <div className="sale-total"><dt>{paymentVisible || reservation?.deposit ? 'A cobrar' : 'Total'}</dt>
+      <dd>{cartValid && due >= 0n ? display(decimalText(due)) : '—'}</dd></div>
+  </dl>;
   return (
     <>
-        {active && (setup.cash.status === 'loading' || setup.locations.status === 'loading') && <p role="status">Consultando el puesto de venta…</p>}
-        {active && (['cash','locations'] as const).map(resource => setup[resource].status === 'error' && <p className="auxiliary-status" key={resource}>{setup[resource].message} Las operaciones que lo necesitan están bloqueadas hasta verificarlo. <button type="button" onClick={() => setSetupAttempt(value => value + 1)}>Reintentar {resource === 'cash' ? 'cajas' : 'ubicaciones'}</button></p>)}
+      {active && (setup.cash.status === 'loading' || setup.locations.status === 'loading') && !registers && <p role="status" className="sale-loading">Preparando la caja…</p>}
+      {active && (['cash','locations'] as const).map(resource => setup[resource].status === 'error' && <p className="sale-banner" role="alert" key={resource}>{setup[resource].message} <button type="button" className="sale-link" onClick={() => setSetupAttempt(value => value + 1)}>Probar de nuevo</button></p>)}
 
-      <section className="pos-workspace" hidden={view !== 'checkout'} aria-labelledby={instanceId + "-pos-title"}>
-        <h2 id={instanceId + "-pos-title"} className="pos-sr-only">Punto de venta</h2>
-        <p className="pos-sr-only" role="status">
-          {sale && announceSale && `Venta N.º ${sale.number} registrada por ${display(sale.total)}.`}
-        </p>
-        {error && !uncertain && !paymentVisible && <p role="alert" className="pos-operation-error">{error}</p>}
-        <div className="pos-context">
-          {stores.length > 1 && <label>Sucursal de venta
-            <select name="posStore" value={storeId} disabled={locked} onChange={(event) => onStore(event.target.value)}>
-              {stores.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.code})</option>)}
-            </select>
-          </label>}
-          {setup.cash.status === 'ready' && registers && !sessions.length && <p role="status">Abrí una sesión de caja para empezar a vender. <a href="#/finanzas/caja">Ir a Caja</a></p>}
-          {setup.locations.status === 'ready' && !locations.length && <p role="status">Esta sucursal todavía no tiene una ubicación vendible.</p>}
-          {registers && (
-            <>
-              {sessionErrorId && <p role="alert" id={sessionErrorId}>La caja seleccionada ya no está disponible. Elegí otra para continuar.</p>}
-              {locationErrorId && <p role="alert" id={locationErrorId}>La ubicación seleccionada ya no está disponible. Elegí otra para continuar.</p>}
-              <label>Caja
-                <select name="posSession" aria-invalid={Boolean(sessionErrorId)} aria-describedby={sessionErrorId} value={activeSession?.openSessionId ?? ''} disabled={locked || !setupReady || !sessions.length}
-                  onChange={(event) => setSessionId(event.target.value)}>
-                  {!activeSession && <option value="">{setup.cash.status === 'ready' ? 'Sin cajas abiertas' : 'Caja no verificada'}</option>}
-                  {sessions.map((item) => <option key={item.id} value={item.openSessionId ?? ''}>{item.name}</option>)}
-                </select>
-              </label>
-              <label>Salida de stock
-                <select name="posLocation" aria-invalid={Boolean(locationErrorId)} aria-describedby={locationErrorId} value={activeLocation?.id ?? ''} disabled={locked || !setupReady || !locations.length || Boolean(reservation)}
-                  onChange={(event) => setLocationId(event.target.value)}>
-                  {!activeLocation && <option value="">{setup.locations.status === 'ready' ? 'Sin ubicaciones vendibles' : 'Ubicaciones no verificadas'}</option>}
-                  {locations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>
-  
-            </>
-          )}
+      <section className="sale-view" hidden={view !== 'checkout'} aria-labelledby={instanceId + "-pos-title"}>
+        <h2 id={instanceId + "-pos-title"} className="pos-sr-only">Vender</h2>
+        <p className="pos-sr-only" role="status">{sale && announceSale && `Venta N.º ${sale.number} registrada por ${display(sale.total)}.`}</p>
+        <div className="sale-top">
+          <div className="sale-place">
+            {activeSession ? <span className="sale-pill ok">Caja abierta</span> : setup.cash.status === 'ready' && <span className="sale-pill off">Caja cerrada</span>}
+            {stores.length > 1 && <label><span className="pos-sr-only">Sucursal</span>
+              <select name="posStore" value={storeId} disabled={locked || cart.length > 0} onChange={(event) => onStore(event.target.value)}>
+                {stores.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select></label>}
+            {sessions.length > 1 && <label><span className="pos-sr-only">Caja</span>
+              <select name="posSession" aria-invalid={Boolean(sessionErrorId)} value={activeSession?.openSessionId ?? ''} disabled={locked}
+                onChange={(event) => setSessionId(event.target.value)}>
+                {!activeSession && <option value="">Elegí la caja</option>}
+                {sessions.map((item) => <option key={item.id} value={item.openSessionId ?? ''}>{item.name}</option>)}
+              </select></label>}
+            {locations.length > 1 && <label><span className="pos-sr-only">Sale de</span>
+              <select name="posLocation" aria-invalid={Boolean(locationErrorId)} value={activeLocation?.id ?? ''} disabled={locked || Boolean(reservation)}
+                onChange={(event) => setLocationId(event.target.value)}>
+                {!activeLocation && <option value="">Elegí de dónde sale</option>}
+                {locations.map((item) => <option key={item.id} value={item.id}>Sale de {item.name}</option>)}
+              </select></label>}
+          </div>
+          <div className="sale-top-actions">
+            <a className="sale-ghost" href="#/ventas/historial">Cambio<span className="sale-wide"> o devolución</span></a>
+            {registers && <button type="button" className="sale-ghost" aria-expanded={reservationsOpen}
+              onClick={() => { setReservationsOpen(value => !value); setDepositFor(''); }}>Reservas{activeReservations ? ' (' + activeReservations + ')' : ''}</button>}
+          </div>
         </div>
-        {(canSell || cart.length > 0 || reservation) && <div className={paymentVisible ? 'pos-layout pos-layout-checkout' : 'pos-layout'} data-pos-pane={compactPane}>
-          <div className="pos-surface pos-catalog-surface" ref={searchPanel}>
-            <div className="pos-catalog-heading">
-              <h3 className="pos-catalog-title" tabIndex={-1}>Agregar productos</h3>
+        {sessionErrorId && <p role="alert" className="sale-banner">La caja elegida se cerró. Elegí otra para seguir.</p>}
+        {locationErrorId && <p role="alert" className="sale-banner">El lugar de donde salía la mercadería ya no está disponible. Elegí otro.</p>}
+        {setup.locations.status === 'ready' && !locations.length && <p role="status" className="sale-banner">Esta sucursal no tiene un lugar desde donde vender. Configuralo en Productos › Stock.</p>}
+        {error && !uncertain && !paymentVisible && <p role="alert" className="sale-banner">{error}</p>}
+        {toast && <p role="status" className="sale-toast" key={toastKey}>{toast}</p>}
+        {registers && reservationsOpen && <div className="sale-reservations">
+          <Reservations storeId={storeId} locations={locations} registers={registers} revision={historyRevision} depositFor={depositFor}
+            disabled={busy || uncertain || collectionLocked || returnLocked || Boolean(reservation)} onPending={(pending) => { setReservationLocked(pending); onPending(pending); }}
+            onChanged={onSold} onClose={() => { setReservationsOpen(false); setDepositFor(''); }}
+            onCheckout={(item) => { setReservationsOpen(false); void loadReservation(item); }} />
+        </div>}
+        {setup.cash.status === 'ready' && registers && !sessions.length && !cart.length && <div className="sale-closed">
+          <h3>La caja está cerrada</h3>
+          {registers.items.length === 0 ? <p>Todavía no hay ninguna caja creada. <a href="#/finanzas/caja">Crear la caja</a></p> : <>
+            <p>Contá la plata que hay en el cajón y abrila para empezar a vender.</p>
+            <div className="sale-closed-form">
+              {freeRegisters.length > 1 && <label>Caja
+                <select value={tillRegister || freeRegisters[0]?.id} onChange={event => setTillRegister(event.target.value)}>
+                  {freeRegisters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select></label>}
+              <label>Plata en el cajón
+                <input inputMode="decimal" placeholder="0" value={tillCash} maxLength={19} onChange={event => { setTillCash(event.target.value); setTillError(''); }}
+                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void openTill(); } }} /></label>
+              <button type="button" className="sale-primary" disabled={tillBusy || !freeRegisters.length} onClick={() => void openTill()}>
+                {tillBusy ? 'Abriendo…' : 'Abrir caja y seguir'}</button>
             </div>
-            {canSell && !reservation && <InventoryVariantPicker forSale storeId={storeId} checkoutOpen={paymentVisible} disabled={locked} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={(selected) => {
+            {!freeRegisters.length && <p>Todas las cajas están en uso.</p>}
+            {tillError && <p role="alert" className="sale-note-error">{tillError}</p>}
+          </>}
+        </div>}
+        {(canSell || cart.length > 0 || reservation || sale) && <div className="sale-layout" data-pane={compactPane} data-paying={paymentVisible || undefined}>
+          <div className="sale-products">
+            {canSell && !reservation && <SaleProductPicker key={pickerKey} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
               if (!cart.length) setCheckoutOpen(false);
               return add(selected);
             }} />}
-            {reservation && <p>Estás cobrando una reserva.</p>}
+            {reservation && <div className="sale-reservation-note"><strong>Estás entregando la reserva de {reservation.customerName}.</strong>
+              <p>Para sumar otras prendas, primero cobrá esta.</p></div>}
           </div>
-          <div className="pos-surface pos-cart">
-            <div className="pos-cart-heading" hidden={paymentVisible}>
-              <h3 ref={cartHeading} tabIndex={-1}>Carrito{cart.length > 0 ? ' (' + cart.length + ')' : ''}</h3>
-              {!paymentVisible && <button type="button" className="pos-secondary pos-compact-products" onClick={() => showCatalog()}>Ver productos</button>}
-              {cart.length > 0 && !reservation && <button type="button" className="pos-secondary" disabled={locked} onClick={() => {
-                if (window.confirm('¿Vaciar el carrito?')) {
-                  setCart([]);
-                  setCheckoutOpen(false);
-                  setTender('');
-                  setAllocations({});
-                  setMethod('cash');
-                  setCustomer(null);
-                  setSellerId('');
-                  setError('');
-                  showCatalog(true);
-                }
-              }}>Vaciar carrito</button>}
+          <aside className="sale-cart" aria-labelledby={instanceId + '-cart-title'}>
+            {sale && !cart.length ? <div className="sale-done">
+              <span className="sale-done-check" aria-hidden="true">✓</span>
+              <h3 ref={resultHeading} tabIndex={-1} id={instanceId + '-cart-title'}>¡Listo! Venta N.º {sale.number}</h3>
+              {minorUnits(sale.change || '0') > 0n ? <p className="sale-change-big">Vuelto <strong>{display(sale.change)}</strong></p>
+                : <p className="sale-done-total">Cobraste <strong>{display(sale.total)}</strong></p>}
+              <dl className="sale-done-detail"><SalePaymentBreakdown sale={sale} display={display} /></dl>
+              <button type="button" className="sale-primary" onClick={() => { setSale(null); setPickerKey(value => value + 1); showCatalog(true); }}>Nueva venta</button>
+              <button type="button" className="sale-secondary" disabled={ticketBusy} onClick={(event) => void openTicket(sale.id, event.currentTarget)}>
+                {ticketBusy ? 'Preparando…' : 'Imprimir ticket'}</button>
+            </div> : <>
+            <div className="sale-cart-head">
+              {paymentVisible ? <h3 ref={checkoutHeading} tabIndex={-1} id={instanceId + '-cart-title'}>Cobrar{reservation ? ' la reserva' : ''}</h3>
+                : <h3 ref={cartHeading} tabIndex={-1} id={instanceId + '-cart-title'}>Carrito{cartUnits ? ' · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : ''}</h3>}
+              {paymentVisible ? <button type="button" className="sale-link" disabled={locked} onClick={() => { setCheckoutOpen(false); showTransaction(false); }}>← Cambiar algo</button>
+                : <button type="button" className="sale-link sale-only-phone" onClick={() => showCatalog()}>← Productos</button>}
             </div>
-            <p className="pos-sr-only" role="status">
-              {cart.length > 0 && (cartValid
-                ? `Total del carrito: ${display(decimalText(total))}`
-                : 'El total del carrito está pendiente. Revisá las cantidades y los precios.')}
-            </p>
-            {!cart.length && <div className="pos-empty-cart"><h4>El carrito está vacío</h4>
-              <p>Escaneá un código o buscá un producto para empezar.</p>
-            </div>}
-            {cart.length > 0 && <>
-              <div className="pos-cart-body">
-                <form id={instanceId + "-pos-checkout"} aria-label="Cobrar venta" className="inventory-form" onSubmit={submit}
-                  onKeyDown={(event) => {
-                    if (paymentVisible && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
-                  }}>
-                  {reservation && <div className="actions">
-                    <strong>Reserva de {reservation.customerName}</strong>
-                    <button type="button" disabled={locked} onClick={() => {
-                      setReservation(null);
-                      setCart([]);
-                      setMethod('cash');
-                      setCustomer(null);
-                      setTender('');
-                      setAllocations({});
-                      setError('');
-                    }}>Quitar reserva del carrito</button>
-                  </div>}
-                  <ul className="pos-rows" aria-label="Productos del carrito">{cart.map((line) => {
-                    const invalidQuantity = !validQuantity(line.quantity);
-                    const unauthorizedDiscount = !registers?.canDiscount && Boolean(Number(line.discountPercent));
-                    const discountError = unauthorizedDiscount ? 'Tu usuario no tiene permiso para aplicar descuentos.'
-                      : !validDiscount(line.discountPercent) ? 'Ingresá un porcentaje entero entre 0 y 80.' : '';
-                    const lineErrorId = instanceId + '-line-' + line.id;
-                    const editingDiscount = discountLine === line.id || Boolean(discountError);
-                    return <li key={line.id} className="pos-row" data-invalid={invalidQuantity || Boolean(discountError) || line.price === null || undefined}>
-                    {line.photoURL ? <img className="pos-row-image" src={line.photoURL} alt="" /> : <span className="pos-row-image" aria-hidden="true" />}
-                    <div className="pos-row-main">
-                      <strong className="pos-row-name">{line.product}</strong>
-                      <small className="pos-row-meta">{[line.size, line.color].filter(Boolean).join(' · ') || line.sku}
-                        {line.price === null ? <b className="pos-row-warning"> · Sin precio</b>
-                          : <> · {display(line.price)}{Number(line.discountPercent) > 0 && validDiscount(line.discountPercent) && <b className="pos-row-discount"> −{line.discountPercent} %</b>}</>}
-                      </small>
-                    </div>
-                    <div className="pos-row-qty" role="group" aria-label={'Cantidad de ' + line.sku}>
-                      <button type="button" aria-label={'Restar unidad de ' + line.sku}
-                        disabled={locked || Boolean(reservation) || !validQuantity(line.quantity) || Number(line.quantity) <= 1}
-                        onClick={() => changeQuantity(line.id, -1)}>−</button>
-                      <input type="number" aria-label={'Cantidad de ' + line.sku} inputMode="numeric"
-                        value={line.quantity} min={1} max={2147483647} step={1} required disabled={locked || Boolean(reservation)}
-                        aria-invalid={invalidQuantity} aria-describedby={invalidQuantity ? lineErrorId + '-quantity' : undefined}
-                        onChange={(event) => setCart((previous) => previous.map((item) =>
-                          item.id === line.id ? { ...item, quantity: event.target.value } : item))} />
-                      <button type="button" aria-label={'Sumar unidad de ' + line.sku}
-                        disabled={locked || Boolean(reservation) || !validQuantity(line.quantity) || Number(line.quantity) >= 2147483647}
-                        onClick={() => changeQuantity(line.id, 1)}>+</button>
-                    </div>
-                    <strong className="pos-row-total">
-                      <span className="pos-sr-only">Importe de línea </span>
-                      {line.price !== null && validQuantity(line.quantity) && validDiscount(line.discountPercent) ? display(decimalText(lineTotal(line))) : '—'}
-                    </strong>
-                    <div className="pos-row-tools">
-                      {(registers?.canDiscount || Boolean(line.discountPercent)) && !paymentVisible && line.price !== null &&
-                        <button type="button" className="pos-row-tool" aria-expanded={editingDiscount} disabled={locked}
-                          aria-label={'Descuento de ' + line.sku} title="Descuento de este producto"
-                          onClick={() => setDiscountLine(current => current === line.id ? '' : line.id)}>%</button>}
-                      <button type="button" className="pos-row-tool pos-row-remove" disabled={locked || Boolean(reservation)}
-                        title={'Quitar ' + line.sku} aria-label={'Quitar ' + line.sku}
-                        onClick={() => setCart((previous) => previous.filter((item) => item.id !== line.id))}>×</button>
-                    </div>
-                    {editingDiscount && !paymentVisible && <label className="pos-row-discount-field">
-                      Descuento de este producto
-                      <input name={'discount-' + line.id} type="number" inputMode="numeric" min={0} autoFocus
-                        max={registers?.canDiscount ? 80 : 0} step={1} value={line.discountPercent ?? ''} placeholder="0"
-                        disabled={locked || line.price === null}
-                        aria-invalid={Boolean(discountError)} aria-describedby={discountError ? lineErrorId + '-discount' : undefined}
-                        onChange={(event) => {
-                          const discountPercent = event.target.value;
-                          setCart((previous) => previous.map((item) => item.id === line.id ? { ...item, discountPercent } : item));
-                          setAllocations({});
-                          setTender('');
-                        }}
-                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === 'Escape') { event.preventDefault(); if (!discountError) setDiscountLine(''); } }} />
-                      <span aria-hidden="true">%</span>
-                    </label>}
-                    {(invalidQuantity || discountError) && <div className="pos-line-validation">
-                      {invalidQuantity && <p id={lineErrorId + '-quantity'} className="pos-validation-note">Ingresá una cantidad entera mayor que cero dentro del rango permitido.</p>}
-                      {discountError && <p id={lineErrorId + '-discount'} className="pos-validation-note">{discountError}</p>}
-                    </div>}
-                  </li>;
-                  })}</ul>
-                  {!paymentVisible && reservation?.deposit && <>
-                    <p>Seña aplicada <strong>{display(reservation.deposit.amount)}</strong></p>
-                    {cartValid && (due >= 0n
-                      ? <p>Saldo a cobrar <strong>{display(decimalText(due))}</strong></p>
-                      : <p role="alert">La seña supera el total vigente de la venta.</p>)}
-                  </>}
-                  <div hidden={!paymentVisible} className="pos-payment">
-                    <div className="pos-payment-heading">
-                      <h4 tabIndex={-1} ref={checkoutHeading}>Cobro{reservation ? ' de reserva' : ''}</h4>
-                      <div className="pos-payment-navigation">
-                        <button type="button" className="pos-secondary pos-compact-products" onClick={() => showCatalog()}>Ver productos</button>
-                        <button type="button" className="pos-secondary" disabled={locked} onClick={() => {
-                          setCheckoutOpen(false);
-                          showTransaction(false);
-                        }}>Volver al carrito</button>
-                      </div>
-                    </div>
-                    <details className="pos-payment-summary">
-                      <summary>Resumen de compra · {cartUnits} {cartUnits === 1 ? 'unidad' : 'unidades'}</summary>
-                      <ul className="catalog-items">
-                        {cart.map((line) => <li key={line.id}>
-                          <span>{line.product}<small>{[line.size, line.color, line.sku].filter(Boolean).join(' · ')} · {line.quantity} u.</small></span>
-                          <strong>{line.price === null ? 'Sin precio' : display(decimalText(lineTotal(line)))}</strong>
-                        </li>)}
-                      </ul>
-                    </details>
-                    {discountSummary}
-                    {/* The cart footer already shows «Total a cobrar»; repeat it here only to explain a deposit. */}
-                    {reservation?.deposit && <div className="pos-payment-total">
-                      <strong>Total a cobrar</strong>
-                      <strong>{canCheckout ? display(decimalText(due)) : 'Pendiente'}</strong>
-                      <small>Seña aplicada {display(reservation.deposit.amount)} sobre {display(decimalText(total))}</small>
-                    </div>}
-                    {!prepaid && <>
-                      <div className="pos-method-grid" role="group" aria-label="Medio de pago" tabIndex={-1}
-                        data-payment-focus="method" aria-describedby={paymentIssue?.field === 'method' ? paymentErrorId : undefined}>
-                        {([...paymentMethods, 'mixed', 'creditSale'] as const).map((entry) => {
-                          const percent = (paymentMethods as readonly string[]).includes(entry) ? methodAdjustments[entry as SalePaymentMethod] ?? 0 : 0;
-                          return <button key={entry} type="button" className="pos-method" aria-pressed={method === entry} disabled={locked}
-                            onClick={() => { if (method !== entry) selectPayment(entry); }}>
-                            <span className="pos-method-icon" aria-hidden="true">{methodIcons[entry]}</span>
-                            <span className="pos-method-name">{methodName(entry)}</span>
-                            {percent !== 0 && <small className={'pos-method-badge ' + (percent < 0 ? 'discount' : 'surcharge')}>{percentText(percent)}</small>}
-                          </button>;
-                        })}
-                      </div>
-                      <div className="pos-adjust">
-                        <div className="pos-adjust-head">
-                          <strong>Descuento o recargo a toda la venta</strong>
-                          {!manualAdjustment ? <button type="button" className="pos-link" disabled={locked}
-                            onClick={() => setManualAdjustment({ mode: registers?.canDiscount ? 'discount' : 'surcharge', value: '' })}>Poner a mano</button>
-                            : <button type="button" className="pos-link" disabled={locked} onClick={() => setManualAdjustment(null)}>
-                              {methodPercent ? 'Usar el del medio de pago' : 'Quitar'}</button>}
-                        </div>
-                        {!manualAdjustment && methodPercent !== 0 && <p className="pos-adjust-note">
-                          {(methodPercent < 0 ? 'Descuento' : 'Recargo') + ' por pagar con ' + methodName(method).toLowerCase() + ': ' + percentText(methodPercent) + '.'}</p>}
-                        {manualAdjustment && <div className="pos-adjust-manual">
-                          <div className="pos-adjust-mode" role="group" aria-label="Tipo de ajuste">
-                            <button type="button" aria-pressed={manualAdjustment.mode === 'discount'} disabled={locked || !registers?.canDiscount}
-                              onClick={() => setManualAdjustment({ ...manualAdjustment, mode: 'discount' })}>Descuento</button>
-                            <button type="button" aria-pressed={manualAdjustment.mode === 'surcharge'} disabled={locked}
-                              onClick={() => setManualAdjustment({ ...manualAdjustment, mode: 'surcharge' })}>Recargo</button>
-                          </div>
-                          <label className="pos-adjust-value"><span className="pos-sr-only">Porcentaje para toda la venta</span>
-                            <input name="adjustmentPercent" inputMode="numeric" maxLength={2} value={manualAdjustment.value} placeholder="10" autoFocus
-                              disabled={locked} aria-invalid={Boolean(adjustmentInvalid)}
-                              onChange={(event) => { setManualAdjustment({ ...manualAdjustment, value: event.target.value.replace(/\D/g, '') }); setAllocations({}); }} />
-                            <span aria-hidden="true">%</span>
-                          </label>
-                        </div>}
-                        {adjustmentInvalid && <p className="pos-validation-note" role="alert">{adjustmentInvalid}</p>}
-                      </div>
-                      {paymentIssue?.field === 'method' && <p id={paymentErrorId} role="alert" className="pos-operation-error">{paymentIssue.message}</p>}
-                    </>}
-                    {prepaid && <p className="pos-payment-note">La seña cubre el total de la reserva.</p>}
-                    {!prepaid && advanceFolded && <button type="button" className="pos-link pos-advance-toggle" disabled={locked}
-                      onClick={() => setAdvanceOpen(true)}>+ Registrar un anticipo (opcional)</button>}
-                    {!prepaid && splitPayments && !advanceFolded && <fieldset className="pos-payment-allocations" tabIndex={-1} data-payment-focus="allocations"
-                      aria-describedby={paymentIssue?.field === 'allocations' ? paymentErrorId : undefined}>
-                      <legend>{onCredit ? 'Anticipo (opcional)' : 'Importes por medio de pago'}</legend>
-                      {paymentMethods.map((entry) => <label key={entry}>{paymentLabels[entry]}
-                        <input inputMode="decimal" maxLength={19} disabled={locked} value={allocations[entry] ?? ''}
-                          data-payment-focus={entry === 'cash' ? 'allocation-cash' : entry}
-                          aria-invalid={paymentIssue?.allocationMethod === entry}
-                          aria-describedby={paymentIssue?.allocationMethod === entry ? paymentErrorId : undefined}
-                          onChange={(event) => {
-                            setAllocations((previous) => ({ ...previous, [entry]: event.target.value }));
-                            setPaymentIssue(null);
-                          }} />
-                      </label>)}
-                      {allocation && difference !== null && <dl className="pos-payment-balances">
-                        <div><dt>{onCredit ? 'Anticipo asignado' : 'Total asignado'}</dt><dd>{display(decimalText(allocation.paid))}</dd></div>
-                        <div><dt>{difference < 0n ? 'Excedente' : onCredit ? 'Saldo a fiar' : 'Pendiente'}</dt>
-                          <dd>{display(decimalText(difference < 0n ? -difference : difference))}</dd></div>
-                      </dl>}
-                      {paymentIssue?.field === 'allocations' && <p id={paymentErrorId} role="alert" className="pos-operation-error">{paymentIssue.message}</p>}
-                    </fieldset>}
-                    {showTender && <div className="pos-cash-fields">
-                      <label>Efectivo recibido
-                        <input name="cashReceived" inputMode="decimal" value={tender} maxLength={19} disabled={locked} data-payment-focus="cash"
-                          aria-invalid={Boolean(cashIssue)} aria-describedby={cashIssue ? instanceId + '-cash-error' : undefined}
-                          onChange={(event) => {
-                            setTender(event.target.value);
-                            setPaymentIssue(null);
-                          }} />
-                      </label>
-                      <p className="pos-change">Vuelto estimado <strong>{cash && !(cash instanceof PaymentIssue) ? display(decimalText(cash.difference)) : '—'}</strong></p>
-                      {cashIssue && <p id={instanceId + '-cash-error'} role="alert" className="pos-operation-error">
-                        {cashIssue.message}{cashIssue.missing !== undefined && ' Faltan ' + display(decimalText(cashIssue.missing)) + '.'}
-                      </p>}
-                    </div>}
-                  </div>
-                </form>
-                {customerBlock}
-                {paymentVisible && error && !uncertain && <p role="alert" className="pos-operation-error">{error}</p>}
-                {paymentVisible && rejection && <p ref={rejectionNotice} tabIndex={-1} role="alert" className="pos-operation-error pos-payment-rejection"><strong>Venta rechazada.</strong> {rejection}</p>}
-              </div>
-              <div className="pos-cart-footer">
-                {!paymentVisible && discountSummary}
+            {!cart.length ? <div className="sale-empty">
+              <p><strong>El carrito está vacío.</strong></p>
+              <p>Tocá un producto o pasá el código por el lector.</p>
+            </div> : <form id={instanceId + "-pos-checkout"} aria-label="Cobrar venta" className="sale-form" onSubmit={submit}
+              onKeyDown={(event) => { if (paymentVisible && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
+              {reservation && !paymentVisible && <div className="sale-reservation-bar"><span>Reserva de <strong>{reservation.customerName}</strong></span>
+                <button type="button" className="sale-link" disabled={locked} onClick={() => {
+                  setReservation(null); setCart([]); setMethod('cash'); setCustomer(null); setTender(''); setAllocations({}); setError('');
+                }}>Sacar del carrito</button></div>}
+              {paymentVisible ? <details className="sale-summary"><summary>{cartUnits} {cartUnits === 1 ? 'prenda' : 'prendas'} · ver detalle</summary>{lines}</details> : lines}
+              {customerRow}
+              {paymentIssue?.field === 'customer' && <p id={paymentErrorId} role="alert" className="sale-note-error">{paymentIssue.message}</p>}
+              {!paymentVisible && !reservation && registers?.canDiscount && <div className="sale-discounts" role="group" aria-label="Descuento a toda la venta">
+                <span>Descuento</span>
+                {discountChips.map(percent => {
+                  const on = manualAdjustment?.mode === 'discount' && manualAdjustment.value === String(percent);
+                  return <button key={percent} type="button" aria-pressed={on} disabled={locked}
+                    onClick={() => { setManualAdjustment(on ? null : { mode: 'discount', value: String(percent) }); setAllocations({}); setTender(''); }}>{percent} %</button>;
+                })}
+                <button type="button" aria-pressed={Boolean(manualAdjustment && !discountChips.map(String).includes(manualAdjustment.value))} disabled={locked}
+                  onClick={() => setManualAdjustment(manualAdjustment && !discountChips.map(String).includes(manualAdjustment.value) ? null : { mode: 'discount', value: '' })}>Otro</button>
+              </div>}
+              {!paymentVisible && manualAdjustment && !discountChips.map(String).includes(manualAdjustment.value) && <div className="sale-adjust-other">
+                <div role="group" aria-label="Tipo de ajuste" className="sale-segment">
+                  <button type="button" aria-pressed={manualAdjustment.mode === 'discount'} disabled={locked || !registers?.canDiscount}
+                    onClick={() => setManualAdjustment({ ...manualAdjustment, mode: 'discount' })}>Descuento</button>
+                  <button type="button" aria-pressed={manualAdjustment.mode === 'surcharge'} disabled={locked}
+                    onClick={() => setManualAdjustment({ ...manualAdjustment, mode: 'surcharge' })}>Recargo</button>
+                </div>
+                <label><span className="pos-sr-only">Porcentaje</span>
+                  <input name="adjustmentPercent" inputMode="numeric" maxLength={2} value={manualAdjustment.value} placeholder="%" autoFocus disabled={locked}
+                    aria-invalid={Boolean(adjustmentInvalid)} onChange={(event) => { setManualAdjustment({ ...manualAdjustment, value: event.target.value.replace(/\D/g, '') }); setAllocations({}); }} /> %</label>
+              </div>}
+              {adjustmentInvalid && <p className="sale-note-error" role="alert">{adjustmentInvalid}</p>}
+              {totalsBlock}
+              {paymentVisible && <div className="sale-pay">
                 {sellers.length > 0 && <SellerPicker sellers={sellers} value={sellerId} disabled={locked} missing={sellerMissing}
                   noteId={checkoutBlockId} onChange={(id) => { setSellerId(id); setRejection(''); }} />}
-                <p className="pos-total">{paymentVisible ? 'Total a cobrar' : 'Total'} <strong>{cartValid && (!paymentVisible || due >= 0n) ? display(decimalText(paymentVisible ? due : total)) : 'Pendiente'}</strong></p>
-                {checkoutBlocked && <p id={checkoutBlockId} className="pos-validation-note" role="status">{checkoutBlocked}</p>}
-                <div role="status" className="pos-payment-progress">{busy && confirming.current ? 'Confirmando la venta…' : ''}</div>
-                {!paymentVisible && <button type="button" className="pos-primary" disabled={locked || !canCheckout}
-                  aria-describedby={checkoutBlocked ? checkoutBlockId : undefined} onClick={openCheckout}>Ir a cobrar</button>}
-                {paymentVisible && !uncertain && <div className="actions">
-                  <button type="submit" className="pos-primary" form={instanceId + "-pos-checkout"} disabled={locked || !canCheckout} aria-describedby={checkoutBlocked ? checkoutBlockId : undefined}>Confirmar venta</button>
-                </div>}
-                {uncertain && <div className="pos-retry">
-                  {error && <p role="alert"><strong>Resultado incierto.</strong> {error}</p>}
-                  <button ref={retryButton} type="button" disabled={busy} onClick={() => {
-                    if (attempt.current) void confirm(attempt.current);
-                  }}>Reintentar confirmación</button>
-                </div>}
-              </div>
+                {prepaid ? <p className="sale-paid-note">La seña cubre todo. Solo falta confirmar la entrega.</p> : <>
+                  <fieldset className="sale-methods" tabIndex={-1} data-payment-focus="method" aria-describedby={paymentIssue?.field === 'method' ? paymentErrorId : undefined}>
+                    <legend>¿Cómo paga?</legend>
+                    {([...paymentMethods, 'creditSale', 'mixed'] as const).map((entry) => {
+                      const percent = (paymentMethods as readonly string[]).includes(entry) ? methodAdjustments[entry as SalePaymentMethod] ?? 0 : 0;
+                      return <button key={entry} type="button" className={entry === 'mixed' ? 'sale-method minor' : 'sale-method'} aria-pressed={method === entry} disabled={locked}
+                        onClick={() => { if (method !== entry) selectPayment(entry); }}>
+                        {methodName(entry)}{percent !== 0 && <small data-tone={percent < 0 ? 'off' : 'up'}>{percentText(percent)}</small>}
+                      </button>;
+                    })}
+                  </fieldset>
+                  {paymentIssue?.field === 'method' && <p id={paymentErrorId} role="alert" className="sale-note-error">{paymentIssue.message}</p>}
+                  {advanceFolded && <button type="button" className="sale-link" disabled={locked} onClick={() => setAdvanceOpen(true)}>+ Deja algo a cuenta (opcional)</button>}
+                  {splitPayments && !advanceFolded && <fieldset className="sale-split" tabIndex={-1} data-payment-focus="allocations"
+                    aria-describedby={paymentIssue?.field === 'allocations' ? paymentErrorId : undefined}>
+                    <legend>{onCredit ? 'Lo que deja a cuenta (opcional)' : '¿Cuánto con cada medio?'}</legend>
+                    {paymentMethods.map((entry) => <label key={entry}>{paymentLabels[entry]}
+                      <input inputMode="decimal" maxLength={19} disabled={locked} value={allocations[entry] ?? ''} placeholder="0"
+                        data-payment-focus={entry === 'cash' ? 'allocation-cash' : entry} aria-invalid={paymentIssue?.allocationMethod === entry}
+                        onChange={(event) => { setAllocations((previous) => ({ ...previous, [entry]: event.target.value })); setPaymentIssue(null); }} />
+                    </label>)}
+                    {allocation && difference !== null && <p className="sale-split-balance">
+                      {difference < 0n ? 'Te pasaste ' : onCredit ? 'Queda debiendo ' : difference === 0n ? 'Cubierto ✓ ' : 'Falta asignar '}
+                      {difference !== 0n && <strong>{display(decimalText(difference < 0n ? -difference : difference))}</strong>}</p>}
+                    {paymentIssue?.field === 'allocations' && <p id={paymentErrorId} role="alert" className="sale-note-error">{paymentIssue.message}</p>}
+                  </fieldset>}
+                  {showTender && <div className="sale-cash">
+                    <label>¿Con cuánto paga?
+                      <input name="cashReceived" inputMode="decimal" value={tender} maxLength={19} disabled={locked} data-payment-focus="cash" placeholder="0"
+                        aria-invalid={Boolean(cashIssue)} aria-describedby={cashIssue ? instanceId + '-cash-error' : undefined}
+                        onChange={(event) => { setTender(event.target.value); setPaymentIssue(null); }} />
+                    </label>
+                    {bills.length > 0 && <div className="sale-bills" role="group" aria-label="Billetes">
+                      {bills.map(bill => <button key={bill.toString()} type="button" disabled={locked} aria-pressed={Boolean(tender) && (() => { try { return minorUnits(decimalInput(tender)) === bill; } catch { return false; } })()}
+                        onClick={() => { setTender(decimalText(bill).replace('.', ',')); setPaymentIssue(null); }}>{bill === cashTarget ? 'Justo' : wholeMoney(bill)}</button>)}
+                    </div>}
+                    <p className="sale-change">Vuelto <strong>{cash && !(cash instanceof PaymentIssue) ? display(decimalText(cash.difference)) : '—'}</strong></p>
+                    {cashIssue && <p id={instanceId + '-cash-error'} role="alert" className="sale-note-error">
+                      {cashIssue.message}{cashIssue.missing !== undefined && ' Faltan ' + display(decimalText(cashIssue.missing)) + '.'}</p>}
+                  </div>}
+                  <details className="sale-more-options" open={manualAdjustment !== null && !manualValid || undefined}>
+                    <summary>Descuento o recargo a mano</summary>
+                    <div className="sale-adjust-other">
+                      <div role="group" aria-label="Tipo de ajuste" className="sale-segment">
+                        <button type="button" aria-pressed={manualAdjustment?.mode === 'discount'} disabled={locked || !registers?.canDiscount}
+                          onClick={() => setManualAdjustment({ mode: 'discount', value: manualAdjustment?.value ?? '' })}>Descuento</button>
+                        <button type="button" aria-pressed={manualAdjustment?.mode === 'surcharge'} disabled={locked}
+                          onClick={() => setManualAdjustment({ mode: 'surcharge', value: manualAdjustment?.value ?? '' })}>Recargo</button>
+                        {manualAdjustment && <button type="button" disabled={locked} onClick={() => setManualAdjustment(null)}>{methodPercent ? 'Usar el del medio' : 'Sin ajuste'}</button>}
+                      </div>
+                      {manualAdjustment && <label><span className="pos-sr-only">Porcentaje</span>
+                        <input inputMode="numeric" maxLength={2} value={manualAdjustment.value} placeholder="%" disabled={locked} aria-invalid={Boolean(adjustmentInvalid)}
+                          onChange={(event) => { setManualAdjustment({ ...manualAdjustment, value: event.target.value.replace(/\D/g, '') }); setAllocations({}); }} /> %</label>}
+                    </div>
+                  </details>
+                </>}
+              </div>}
+              {paymentVisible && error && !uncertain && <p role="alert" className="sale-note-error">{error}</p>}
+              {paymentVisible && rejection && <p ref={rejectionNotice} tabIndex={-1} role="alert" className="sale-rejection"><strong>No se pudo cobrar.</strong> {rejection}</p>}
+            </form>}
+            {cart.length > 0 && <div className="sale-cart-foot">
+              {(paymentVisible ? confirmBlocked : checkoutBlocked) && <p id={checkoutBlockId} className="sale-block-note" role="status">{paymentVisible ? confirmBlocked : checkoutBlocked}</p>}
+              <div role="status" className="pos-sr-only">{busy && confirming.current ? 'Cobrando…' : ''}</div>
+              {!paymentVisible && <button type="button" className="sale-primary sale-charge" disabled={locked || !canOpenCheckout}
+                aria-describedby={checkoutBlocked ? checkoutBlockId : undefined} onClick={openCheckout}>Cobrar {amountDue}</button>}
+              {paymentVisible && !uncertain && <button type="submit" className="sale-primary sale-charge" form={instanceId + "-pos-checkout"} disabled={locked || !canCheckout}
+                aria-describedby={confirmBlocked ? checkoutBlockId : undefined}>
+                {busy && confirming.current ? 'Cobrando…' : onCredit ? 'Anotar el fiado de ' + amountDue : prepaid ? 'Entregar la reserva' : 'Cobrar ' + amountDue}</button>}
+              {uncertain && <div className="sale-retry">
+                {error && <p role="alert"><strong>No sabemos si se cobró.</strong> Se cortó la conexión. Tocá el botón: si ya se había registrado, no se cobra dos veces.</p>}
+                <button ref={retryButton} type="button" className="sale-primary" disabled={busy} onClick={() => { if (attempt.current) void confirm(attempt.current); }}>Comprobar y terminar el cobro</button>
+              </div>}
+              {!paymentVisible && !reservation && <div className="sale-cart-actions">
+                {!reserving ? <button type="button" className="sale-link" disabled={locked || !cartValid} onClick={() => { setReserving(true); setReserveError(''); }}>Apartar con seña</button>
+                  : <span />}
+                {confirmClear ? <span className="sale-confirm-clear">¿Vaciar? <button type="button" className="sale-link danger" onClick={clearCart}>Sí, vaciar</button>
+                  <button type="button" className="sale-link" onClick={() => setConfirmClear(false)}>No</button></span>
+                  : <button type="button" className="sale-link danger" disabled={locked} onClick={() => setConfirmClear(true)}>Vaciar carrito</button>}
+              </div>}
+              {reserving && !paymentVisible && <div className="sale-reserve">
+                <strong>Apartar estas prendas</strong>
+                <p>Quedan guardadas a nombre del cliente y no se pueden vender a otro. La seña se cobra en el paso siguiente.</p>
+                {!customer && <p className="sale-note-error">Elegí el cliente arriba.</p>}
+                <label>Hasta cuándo (opcional)<input type="date" value={reserveUntil} min={new Date().toISOString().slice(0, 10)} onChange={event => setReserveUntil(event.target.value)} /></label>
+                {reserveError && <p role="alert" className="sale-note-error">{reserveError}</p>}
+                <div className="sale-reserve-actions">
+                  <button type="button" className="sale-primary" disabled={!customer || reserveBusy || locked} onClick={() => void reserveCart()}>{reserveBusy ? 'Apartando…' : 'Apartar'}</button>
+                  <button type="button" className="sale-link" disabled={reserveBusy} onClick={() => { setReserving(false); setReserveError(''); }}>Cancelar</button>
+                </div>
+              </div>}
+            </div>}
             </>}
-          </div>
-          <div className="pos-compact-access">
-            <button type="button" className="pos-secondary" onClick={() => showTransaction(paymentVisible)}>
-              <span>{uncertain ? 'Resolver cobro' : 'Ver carrito y cobrar'} · {cartUnits} {cartUnits === 1 ? 'unidad' : 'unidades'}</span>
-              <strong>{!cart.length ? display('0.00') : cartValid ? display(decimalText(total)) : 'Total pendiente'}</strong>
+          </aside>
+          {!(sale && !cart.length) && <div className="sale-cart-bar">
+            <button type="button" onClick={() => showTransaction(paymentVisible)} disabled={!cart.length && !uncertain}>
+              <span>{uncertain ? 'Terminar el cobro' : cart.length ? 'Ver carrito · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : 'Carrito vacío'}</span>
+              <strong>{cartTotalLabel}</strong>
             </button>
-          </div>
+          </div>}
         </div>}
-        {sale && <section className="pos-result" aria-label="Resultado de la venta">
-          <h3 ref={resultHeading} tabIndex={-1}>Venta confirmada N.º {sale.number}</h3>
-          <dl className="catalog-data">
-            <dt>Total</dt><dd>{display(sale.total)}</dd>
-            <SalePaymentBreakdown sale={sale} display={display} />
-          </dl>
-          <div className="actions">
-            <button type="button" disabled={ticketBusy} onClick={(event) => void openTicket(sale.id, event.currentTarget)}>Imprimir ticket</button>
-            <button type="button" className="pos-secondary" onClick={() => {
-              setSale(null);
-              showCatalog(true);
-            }}>Nueva venta</button>
-          </div>
-        </section>}
-        {registers && <Reservations storeId={storeId} locations={locations} registers={registers} revision={historyRevision}
-          disabled={busy || uncertain || collectionLocked || returnLocked || Boolean(reservation)} onPending={(pending) => { setReservationLocked(pending); onPending(pending); }}
-          onChanged={onSold} onCheckout={(item) => void loadReservation(item)} />}
       </section>
       <section hidden={view !== 'history'} aria-label="Historial de ventas">
         {!registers && setup.cash.status === 'loading' && <p role="status">Cargando historial…</p>}
