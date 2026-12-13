@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import JsBarcode from 'jsbarcode';
 import { api, type Product, type Variant } from '../../shared/api/client';
 import './labels.css';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { variantLabel } from './quickProduct';
 
 type BarcodeImage = { src: string; widthMm: number };
@@ -115,7 +115,7 @@ export function LabelDialog({ data, returnTo, onClose, additional = [], storeId,
       const [stock, price] = await Promise.allSettled([api.existence(storeId, id), api.resolvePrice(storeId, id)]);
       return [id, {
         stock: stock.status === 'fulfilled' ? stock.value.item.sellable : undefined,
-        price: price.status === 'fulfilled' && price.value.amount !== null ? price.value.currency + ' ' + posPrice(price.value.amount) : undefined,
+        price: price.status === 'fulfilled' && price.value.amount !== null ? currencyLabel(price.value.currency) + ' ' + posPrice(price.value.amount) : undefined,
         priceRead: price.status === 'fulfilled',
       }] as const;
     })).then(result => { if (current) setReads(Object.fromEntries(result)); });

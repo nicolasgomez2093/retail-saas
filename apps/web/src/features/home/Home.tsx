@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { routeHref } from '../../app/routes';
+import { routeHref, type Destination } from '../../app/routes';
+import { MenuIcon } from '../../app/Navigation';
 import { api, ApiError, type Store } from '../../shared/api/client';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { loadSalesWindow } from '../reports/salesWindow';
 import './home.css';
 
@@ -29,7 +30,7 @@ function useRead<T>(storeId: string, load: (storeId: string) => Promise<T>) {
   return { state, retry: () => setAttempt((value) => value + 1) };
 }
 
-const money = (value: string, currency: string) => currency + ' ' + posPrice(value).replace(/,00$/, '');
+const money = (value: string, currency: string) => currencyLabel(currency) + ' ' + posPrice(value).replace(/,00$/, '');
 const plural = (count: number, one: string, many: string) => count + ' ' + (count === 1 ? one : many);
 
 const loadToday = (store: string) => loadSalesWindow(store, 1);
@@ -62,7 +63,7 @@ async function loadStock(store: string) {
   };
 }
 
-type Todo = { key: string; tone: 'warn' | 'info' | 'bad' | 'violet'; title: string; detail: string; href: string; action: string };
+type Todo = { key: string; icon: Destination | 'calendar'; tone: 'warn' | 'info' | 'bad' | 'violet'; title: string; detail: string; href: string; action: string };
 
 function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; total: string } }) {
   const sales = useRead(branch.id, loadToday);
@@ -74,18 +75,18 @@ function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; to
   const hours = cash.state.status === 'ready' ? new Intl.DateTimeFormat('es-AR', { timeZone: cash.state.data.registers.timezone, hour: '2-digit', minute: '2-digit' }) : null;
 
   const todos: Todo[] = [];
-  if (cart && cart.units > 0) todos.push({ key: 'cart', tone: 'info', title: 'Tenés una venta a medio hacer', detail: plural(cart.units, 'prenda', 'prendas') + ' · ' + cart.total, href: routeHref('vender'), action: 'Seguir' });
-  if (cash.state.status === 'ready' && !cash.state.data.open) todos.push({ key: 'cash', tone: 'warn', title: 'La caja está cerrada',
+  if (cart && cart.units > 0) todos.push({ key: 'cart', icon: 'vender', tone: 'info', title: 'Tenés una venta a medio hacer', detail: plural(cart.units, 'prenda', 'prendas') + ' · ' + cart.total, href: routeHref('vender'), action: 'Seguir' });
+  if (cash.state.status === 'ready' && !cash.state.data.open) todos.push({ key: 'cash', icon: 'caja', tone: 'warn', title: 'La caja está cerrada',
     detail: cash.state.data.registers.items.length ? 'Abrila para poder cobrar.' : 'Todavía no hay ninguna caja creada.', href: cash.state.data.registers.items.length ? routeHref('vender') : routeHref('caja'), action: cash.state.data.registers.items.length ? 'Abrir caja' : 'Crear caja' });
-  if (stock.state.status === 'ready' && stock.state.data.missingSellable) todos.push({ key: 'sellable', tone: 'warn', title: 'Falta indicar desde dónde se vende', detail: 'Elegí qué lugar de la sucursal sale a la venta.', href: routeHref('stock'), action: 'Configurar' });
-  if (stock.state.status === 'ready' && stock.state.data.count > 0) todos.push({ key: 'stock', tone: 'warn', title: plural(stock.state.data.count, 'talle para reponer', 'talles para reponer'),
+  if (stock.state.status === 'ready' && stock.state.data.missingSellable) todos.push({ key: 'sellable', icon: 'productos', tone: 'warn', title: 'Falta indicar desde dónde se vende', detail: 'Elegí qué lugar de la sucursal sale a la venta.', href: routeHref('stock'), action: 'Configurar' });
+  if (stock.state.status === 'ready' && stock.state.data.count > 0) todos.push({ key: 'stock', icon: 'productos', tone: 'warn', title: plural(stock.state.data.count, 'talle para reponer', 'talles para reponer'),
     detail: 'Llegaron al mínimo. Ej.: ' + stock.state.data.example + '.', href: stock.state.data.href, action: 'Ver cuáles' });
-  if (purchases.state.status === 'ready' && purchases.state.data.summary.orderCount > 0) todos.push({ key: 'purchases', tone: 'info',
+  if (purchases.state.status === 'ready' && purchases.state.data.summary.orderCount > 0) todos.push({ key: 'purchases', icon: 'compras', tone: 'info',
     title: plural(purchases.state.data.summary.orderCount, 'pedido por recibir', 'pedidos por recibir'), detail: 'Cuando llegue la mercadería, sumala al stock desde Compras.', href: '#/compras/ordenes?vista=pendientes', action: 'Recibir' });
   if (fiados.state.status === 'ready') for (const row of fiados.state.data.summary.filter((entry) => entry.pendingCount > 0)) {
-    todos.push({ key: 'debt-' + row.currency, tone: 'bad', title: 'Te deben ' + money(row.outstanding, row.currency), detail: plural(row.pendingCount, 'venta fiada sin pagar', 'ventas fiadas sin pagar') + '. Anotá los pagos desde la ficha de cada uno.', href: routeHref('clientes', new URLSearchParams({ deben: '1' })), action: 'Ver quiénes' });
+    todos.push({ key: 'debt-' + row.currency, icon: 'clientes', tone: 'bad', title: 'Te deben ' + money(row.outstanding, row.currency), detail: plural(row.pendingCount, 'venta fiada sin pagar', 'ventas fiadas sin pagar') + '. Anotá los pagos desde la ficha de cada uno.', href: routeHref('clientes', new URLSearchParams({ deben: '1' })), action: 'Ver quiénes' });
   }
-  if (reservations.state.status === 'ready' && reservations.state.data.items.length) todos.push({ key: 'reservations', tone: 'violet',
+  if (reservations.state.status === 'ready' && reservations.state.data.items.length) todos.push({ key: 'reservations', icon: 'calendar', tone: 'violet',
     title: plural(reservations.state.data.items.length, 'reserva esperando', 'reservas esperando') + (reservations.state.data.hasMore ? ' o más' : ''),
     detail: reservations.state.data.items.slice(0, 3).map((item) => item.customerName).join(', '), href: routeHref('vender', new URLSearchParams({ reservas: '1' })), action: 'Ver reservas' });
   const failed = [['ventas', sales], ['caja', cash], ['stock', stock], ['fiados', fiados], ['compras', purchases], ['reservas', reservations]]
@@ -126,7 +127,9 @@ function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; to
     <section className="home-todo" aria-labelledby="home-todo-title">
       <h2 id="home-todo-title">Para resolver</h2>
       {todos.length > 0 && <ul>{todos.map((todo) => <li key={todo.key}>
-        <span className="home-todo-mark" data-tone={todo.tone} aria-hidden="true" />
+        <span className="home-todo-mark" data-tone={todo.tone} aria-hidden="true">{todo.icon === 'calendar'
+          ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" /></svg>
+          : <MenuIcon route={todo.icon} />}</span>
         <span className="home-todo-text"><b>{todo.title}</b><small>{todo.detail}</small></span>
         <a className="home-todo-action" href={todo.href}>{todo.action}</a>
       </li>)}</ul>}

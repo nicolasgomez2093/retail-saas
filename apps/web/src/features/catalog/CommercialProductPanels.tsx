@@ -4,7 +4,7 @@ import { api, ApiError, type ExistenceDetail, type LocationPage, type PriceConfi
 import { Adjustments } from '../inventory/Adjustments';
 import type { PriceAccess } from '../pricing/VariantPrice';
 import { commercialStatus } from './commercialStatus';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { routeHref } from '../../app/routes';
 
 type Props = {
@@ -20,7 +20,7 @@ function readError(cause: unknown): Read<never> {
     : 'No pudimos consultar este dato. Podés reintentar.' };
 }
 function money(value: string | null | undefined, currency = 'ARS') {
-  return value == null ? 'Sin precio configurado' : currency + ' ' + posPrice(value);
+  return value == null ? 'Sin precio configurado' : currencyLabel(currency) + ' ' + posPrice(value);
 }
 
 export function CommercialProductPanels(props: Props) {

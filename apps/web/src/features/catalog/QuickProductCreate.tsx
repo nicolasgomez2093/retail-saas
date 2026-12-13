@@ -1,3 +1,4 @@
+import { currencyLabel } from '../pos/priceDisplay';
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react';
 import {
   api, ApiError, type CatalogAttribute, type Classifications, type ClassificationKind, type PriceConfiguration, type QuickProductInput,
@@ -379,7 +380,7 @@ export function QuickProductCreate({ branch, classifications, classificationStat
                 <th scope="row">{variantLabel(item.variant) || 'Producto simple'}</th>
                 <td>{item.variant.sku}</td>
                 <td className="qa-code">{item.variant.barcodes[0] ?? '—'}</td>
-                <td>{item.price === null ? 'Sin precio' : result.currency + ' ' + formatAmount(item.price)}</td>
+                <td>{item.price === null ? 'Sin precio' : currencyLabel(result.currency) + ' ' + formatAmount(item.price)}</td>
                 <td>{item.quantity}</td>
               </tr>)}</tbody>
             </table>
@@ -411,7 +412,7 @@ export function QuickProductCreate({ branch, classifications, classificationStat
   }
 
   const rowIssue = (key: string) => problems[key];
-  const priceHelp = generalPrice && parsePrice(generalPrice) ? currency + ' ' + formatAmount(parsePrice(generalPrice)!) : '';
+  const priceHelp = generalPrice && parsePrice(generalPrice) ? currencyLabel(currency) + ' ' + formatAmount(parsePrice(generalPrice)!) : '';
 
   return <section className="qa-create" aria-labelledby={uid + 'title'}>
     <header className="qa-head">

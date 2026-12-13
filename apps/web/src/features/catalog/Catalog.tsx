@@ -7,7 +7,7 @@ import { type PriceAccess } from '../pricing/VariantPrice';
 import { variantLabel } from './quickProduct';
 import './variants.css';
 import { LabelDialog } from './LabelDialog';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { BulkBar, BulkLabels, BulkPrices, maxSelection, type Selection } from './CatalogBulk';
 import { QuickProductCreate } from './QuickProductCreate';
 import { CatalogCSV } from './CatalogCSV';
@@ -61,7 +61,7 @@ function errorMessage(cause: unknown) {
 function PreviewPrice({ preview }: { preview?: CatalogPreview }) {
   if (!preview?.currency) return <>—</>;
   if (preview.minPrice === null) return <>Sin precio configurado</>;
-  const minimum = preview.currency + '\u00a0' + posPrice(preview.minPrice);
+  const minimum = currencyLabel(preview.currency) + '\u00a0' + posPrice(preview.minPrice);
   const maximum = preview.maxPrice ? posPrice(preview.maxPrice) : undefined;
   return <>{minimum}{preview.minPrice !== preview.maxPrice && maximum && ' a ' + maximum}
     {preview.pricePartial && <small className="catalog-partial-price">Algunas variantes sin precio</small>}

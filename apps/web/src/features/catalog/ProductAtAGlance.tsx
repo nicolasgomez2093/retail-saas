@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, type ExistenceAccess, type ExistenceDetail, type ExistenceRow, type ProductDetail, type Store } from '../../shared/api/client';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 
 const reasons = ['Conté y hay otra cantidad', 'Se dañó o se perdió', 'Llegó sin pedido'] as const;
-const money = (currency: string, value: string) => currency + ' ' + posPrice(value).replace(/,00$/, '');
+const money = (currency: string, value: string) => currencyLabel(currency) + ' ' + posPrice(value).replace(/,00$/, '');
 
 /** «Stock y precio»: what it costs and what is left of each size, with a two-tap correction. */
 export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels, onMovements, onChanged }: {

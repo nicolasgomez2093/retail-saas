@@ -1,40 +1,38 @@
-/* Inicio: the day at a glance, then what needs doing. */
-.commercial-shell .home-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; max-width: 1080px; }
+/* Inicio — measures from the approved prototype (.banner, .kpis, .list, .todo-icon). */
+.commercial-shell .home-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; max-width: 1180px; }
 .commercial-shell .home-view > * { grid-column: 1 / -1; }
-.home-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 14px;
-  background: #e3f1e7; color: #1e5c40; text-decoration: none; }
-.home-banner.off { background: #fdf0e1; color: #7a3d00; }
+.home-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 20px; border-radius: 14px;
+  background: var(--green-soft); color: var(--side); text-decoration: none; font-size: 16px; }
+.home-banner.off { background: var(--warn-soft); color: #5a3300; }
 .home-banner b:last-child { white-space: nowrap; }
-.home-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
-.home-kpi { display: grid; gap: 6px; padding: 18px 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
-  color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s; }
-.home-kpi:hover { border-color: var(--accent); transform: translateY(-1px); }
-.home-kpi > span:first-child { color: var(--muted); font-weight: 600; }
-.home-kpi-value { display: grid; gap: 2px; }
-.home-kpi-value b { font-size: 1.9rem; letter-spacing: -.01em; line-height: 1.15; }
-.home-kpi-value small { color: var(--muted); }
-.home-todo { display: grid; gap: 10px; }
-.home-todo h2 { margin: 6px 0 0; font-size: 1.25rem; }
-.home-todo ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.home-todo li { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-top: 1px solid var(--line); }
-.home-todo li:first-child { border-top: 0; }
-.home-todo-mark { width: 12px; height: 40px; border-radius: 6px; flex: none; background: #c9d6cf; }
-.home-todo-mark[data-tone="warn"] { background: #f2b766; }
-.home-todo-mark[data-tone="info"] { background: #7fa6dd; }
-.home-todo-mark[data-tone="bad"] { background: #e08a84; }
-.home-todo-mark[data-tone="violet"] { background: #ad95dd; }
-.home-todo-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.home-todo-text small { color: var(--muted); }
-.home-todo-action { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 12px;
-  border: 1.5px solid var(--line); background: var(--surface); color: var(--accent); font-weight: 700; text-decoration: none; }
-.home-todo-action:hover { border-color: var(--accent); }
-.home-todo-empty { margin: 0; padding: 16px 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
-.home-todo-empty.ok { background: #e3f1e7; border-color: #cfe5d6; color: #1e5c40; font-weight: 600; }
-.home-todo-error { margin: 0; color: #7a3d00; }
-.commercial-shell .home-todo-error button { min-height: 36px; padding: 0 12px; background: var(--surface); color: var(--accent); border: 1px solid var(--line); }
-@media (max-width: 760px) {
-  .home-kpis { grid-template-columns: 1fr 1fr; }
-  .home-kpi-value b { font-size: 1.35rem; }
-  .home-todo li { flex-wrap: wrap; padding: 12px 14px; }
-  .home-todo-action { margin-left: 26px; }
+.home-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.home-kpi { display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 16px; background: #fff; border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.home-kpi:hover { border-color: var(--green); }
+.home-kpi > span:first-child { color: var(--muted); font-size: 16px; font-weight: 400; }
+.home-kpi-value { display: flex; flex-direction: column; gap: 6px; }
+.home-kpi-value b { font-size: 28px; font-weight: 700; line-height: 1.2; }
+.home-kpi-value small { color: var(--muted); font-size: 14px; }
+.home-todo { display: flex; flex-direction: column; gap: 14px; }
+.home-todo h2 { margin: 0; font-size: 20px; font-weight: 700; }
+.home-todo ul { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.home-todo li { display: flex; align-items: center; gap: 14px; padding: 14px 18px; flex-wrap: wrap; }
+.home-todo li + li { border-top: 1px solid var(--line-soft); }
+.home-todo-mark { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; flex: none; background: var(--green-soft); color: var(--green); }
+.home-todo-mark svg { width: 20px; height: 20px; }
+.home-todo-mark[data-tone="warn"] { background: #fdf1dc; color: #8a4b00; }
+.home-todo-mark[data-tone="info"] { background: #e6eefb; color: #1f4f9a; }
+.home-todo-mark[data-tone="bad"] { background: #fbe7e5; color: #a3241a; }
+.home-todo-mark[data-tone="violet"] { background: #efe9fb; color: #5b3aa3; }
+.home-todo-text { display: flex; flex-direction: column; flex: 1 1 200px; min-width: 0; }
+.home-todo-text b { font-weight: 700; }
+.home-todo-text small { color: var(--muted); font-size: 14px; }
+.home-todo-action { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 18px; border-radius: 12px;
+  border: 1px solid var(--control); background: #fff; color: var(--side); font-size: 15px; font-weight: 600; text-decoration: none; }
+.home-todo-action:hover { border-color: var(--green); }
+.home-todo-empty { margin: 0; padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid var(--line); color: var(--muted); }
+.home-todo-empty.ok { background: var(--green-soft); border: 0; color: var(--ok); }
+.home-todo-error { margin: 0; color: var(--warn); }
+.commercial-shell .home-todo-error button { min-height: 36px; padding: 0 12px; background: #fff; color: var(--green); border: 1px solid var(--control); }
+@media (max-width: 820px) {
+  .home-kpis { grid-template-columns: minmax(0, 1fr); }
 }

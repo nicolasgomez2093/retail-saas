@@ -1,3 +1,4 @@
+import { currencyLabel } from './priceDisplay';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -21,7 +22,7 @@ type Replacement = Picked & { quantity: string; available?: number | null };
 type Attempt = { input: ReturnOperationInput; key: string };
 
 const cents = (amount: string) => minorUnits(amount);
-const show = (currency: string, amount: string | bigint) => currency + ' ' + formatAmount(typeof amount === 'string' ? amount : decimalText(amount));
+const show = (currency: string, amount: string | bigint) => currencyLabel(currency) + ' ' + formatAmount(typeof amount === 'string' ? amount : decimalText(amount));
 function count(raw: string) {
   const text = raw.trim();
   if (text === '') return 0;

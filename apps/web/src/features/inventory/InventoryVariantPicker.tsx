@@ -2,7 +2,7 @@ import { cleanScan, takeScanned } from '../../shared/scanner';
 import { primaryLabel, variantLabel } from '../catalog/quickProduct';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { commercialStatus } from '../catalog/commercialStatus';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { ApiError, api, type CatalogPreview, type ResolvedPrice, type ExistenceDetail, type Product, type ProductPhoto, type Term, type Variant } from '../../shared/api/client';
 
 const barcodePattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
@@ -244,7 +244,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
         return <li key={item.id} className={forSale ? 'pos-variant-option' : undefined}>
           {forSale && <div className="pos-variant-identity"><strong>{variantLabel(item) || 'Sin atributos'}</strong><small>SKU {item.sku}</small></div>}
           {forSale && <div className="pos-variant-quote">
-            <strong>{reading?.price ? reading.price.amount === null ? 'Sin precio' : reading.price.currency + ' ' + posPrice(reading.price.amount) : 'Precio por verificar'}</strong>
+            <strong>{reading?.price ? reading.price.amount === null ? 'Sin precio' : currencyLabel(reading.price.currency) + ' ' + posPrice(reading.price.amount) : 'Precio por verificar'}</strong>
             <small>{reading?.stock ? reading.stock.item.sellable === null ? 'Sin saldo registrado' : reading.stock.item.sellable + ' u. vendibles' : reading?.error ? 'Consulta no disponible' : 'Consultando disponibilidad…'}</small>
             <span className={'commercial-readiness ' + state.tone}>{state.label}</span>
           </div>}
@@ -369,7 +369,7 @@ export function InventoryVariantPicker({ disabled, onSelect, forSale = false, fa
           </span>
           <div className="pos-card-price" data-missing={missingPrice || undefined}>
             {preview?.minPrice == null ? missingPrice ? 'Sin precio' : 'Precio por variante' :
-              preview.currency + ' ' + posPrice(preview.minPrice)
+              currencyLabel(preview.currency) + ' ' + posPrice(preview.minPrice)
               + (preview.maxPrice && preview.maxPrice !== preview.minPrice ? ' a ' + posPrice(preview.maxPrice) : '')}
             {preview?.pricePartial && <small>Algunas variantes sin precio</small>}
           </div>

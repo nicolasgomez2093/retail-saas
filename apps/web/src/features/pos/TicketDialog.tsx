@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import type { SaleTicket } from '../../shared/api/client';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 import { paymentLabels, SalePaymentBreakdown } from './SalePayments';
 import { beforeAdjustment } from './cartMath';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
@@ -14,7 +14,7 @@ function TicketBody({ ticket, paper }: { ticket: SaleTicket; paper: PaperWidth }
   const datetime = new Intl.DateTimeFormat('es-AR', {
     dateStyle: 'short', timeStyle: 'short', timeZone: ticket.timezone,
   }).format(new Date(sale.createdAt));
-  const display = (amount: string) => sale.currency + '\u00a0' + posPrice(amount);
+  const display = (amount: string) => currencyLabel(sale.currency) + '\u00a0' + posPrice(amount);
   const percent = sale.adjustmentPercent ?? 0;
   const before = percent ? beforeAdjustment(sale) : null;
   const adjustment = before ? minorUnits(sale.total) - before.subtotal : 0n;

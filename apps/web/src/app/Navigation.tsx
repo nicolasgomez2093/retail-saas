@@ -123,7 +123,7 @@ const iconPaths: Partial<Record<Destination, string>> = {
   productos: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01',
   stock: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
   clientes: 'M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 20v-1a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8',
-  compras: 'M1 4h13v12H1zM14 8h4l3 3v5h-7M5.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+  compras: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
   caja: 'M3 7h18v12H3zM3 7l2-3h14l2 3M16 13h2',
   reportes: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   tienda: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
@@ -149,8 +149,8 @@ export function SalesShortcut({ branchId, primary = false, label = 'Ir a vender'
   return <a className={primary ? 'primary-link' : 'primary-link workspace-shortcut'} href="#/vender">{icon && <span aria-hidden="true">{icon}</span>}{label}</a>;
 }
 
-export function Navigation({ destination, branchId, user, busy, onLogout, onCurrentLink }: {
-  destination: ReturnType<typeof navigationContext>; branchId?: string; user: string; busy: boolean;
+export function Navigation({ destination, branchId, storeName, user, busy, onLogout, onCurrentLink }: {
+  destination: ReturnType<typeof navigationContext>; branchId?: string; storeName?: string; user: string; busy: boolean;
   onLogout: () => void; onCurrentLink: () => void;
 }) {
   useSyncExternalStore(subscribeNavigationAccess, navigationAccessVersion);
@@ -213,7 +213,8 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
   const initials = user.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase() || 'U';
   return <>
     <aside className="sidebar retail-sidebar reference-sidebar">
-      <div className="brand" aria-label="Retail">retail<span className="commercial-brand-dot">•</span></div>
+      <div className="brand side-brand" aria-label="Retail"><span className="side-brand-mark" aria-hidden="true">{([...(storeName ?? 'R')][0] ?? 'R').toUpperCase()}</span>
+        <span><b>{storeName ?? 'Mi tienda'}</b><small>retail</small></span></div>
       <nav id="retail-navigation" className="retail-navigation" aria-label="Navegación principal">
         {desktopEntries.filter(entry => entryAccess(entry, branchId) !== 'denied').map(entry => renderEntry(entry))}
       </nav>
@@ -222,7 +223,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
         {entryAccess({ label: 'Configuración', route: 'configuracion' }, branchId) !== 'denied' ? renderEntry({ label: 'Configuración', route: 'configuracion' })
           : renderEntry({ label: 'Más opciones', route: 'gestion' })}
         <details className="navigation-account">
-          <summary aria-label={'Cuenta de ' + user}><span aria-hidden="true">{initials}</span><strong>{user}</strong></summary>
+          <summary aria-label={'Cuenta de ' + user}><span aria-hidden="true">{initials}</span><strong>{user}<small>Tocá para salir</small></strong></summary>
           <button type="button" disabled={busy} onClick={onLogout}>Cerrar sesión</button>
         </details>
       </footer>

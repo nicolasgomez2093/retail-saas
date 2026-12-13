@@ -5,12 +5,12 @@ import { api, type CashRegisters, type Receivable, type ReceivablePage, type Rec
 import '../purchases/purchases.css';
 import './customers.css';
 import { CustomersDirectory } from './CustomersDirectory';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 import { ReceivableCollections } from './ReceivableCollections';
 import { paymentLabels } from './SalePayments';
 
 const pageSize = 25;
-const money = (currency: string, value: string) => currency + ' ' + posPrice(value);
+const money = (currency: string, value: string) => currencyLabel(currency) + ' ' + posPrice(value);
 
 export function Receivables({ active, showAccounts, storeId, revision, ticketBusy, registers, disabled, onTicket, onPending, onCollected }: {
   active: boolean; showAccounts: boolean; storeId: string; revision: number; ticketBusy: boolean; registers: CashRegisters; disabled: boolean;

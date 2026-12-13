@@ -1,3 +1,4 @@
+import { currencyLabel } from './priceDisplay';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type Seller, type StockLocation } from '../../shared/api/client';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
@@ -9,7 +10,7 @@ import { beforeAdjustment } from './cartMath';
 import './sales-history.css';
 
 const pageSize = 25;
-const show = (currency: string, amount: string | bigint) => currency + ' ' + formatAmount(typeof amount === 'string' ? amount : decimalText(amount));
+const show = (currency: string, amount: string | bigint) => currencyLabel(currency) + ' ' + formatAmount(typeof amount === 'string' ? amount : decimalText(amount));
 
 export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, locations, registers, disabled, onTicket, onReturnPending, onReturned }: {
   active: boolean; storeId: string; timezone: string; revision: number; ticketBusy: boolean; locations: StockLocation[]; registers: CashRegisters; disabled: boolean;

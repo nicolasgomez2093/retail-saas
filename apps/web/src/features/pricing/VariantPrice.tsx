@@ -1,3 +1,4 @@
+import { currencyLabel } from '../pos/priceDisplay';
 import { useEffect, useId, useState } from 'react';
 import { api, ApiError, type ResolvedPrice, type Store } from '../../shared/api/client';
 
@@ -39,7 +40,7 @@ function PriceRow({ store, variantId, access, secondary = false }: { store: Stor
       }}>Reintentar</button>
     </div> : <div className="catalog-price-reading" role="status">
       {secondary && <span className="pos-sr-only">Precio en {store.name}: </span>}
-      {result && <strong className="catalog-price-amount">{result.amount === null ? '—' : result.currency + ' ' + result.amount.replace('.', ',')}</strong>}
+      {result && <strong className="catalog-price-amount">{result.amount === null ? '—' : currencyLabel(result.currency) + ' ' + result.amount.replace('.', ',')}</strong>}
       <span>{!result ? 'Consultando precio…' : amount === null ? 'Sin precio configurado' : 'Configurado'}</span>
     </div>}
   </div>;

@@ -1,3 +1,4 @@
+import { currencyLabel } from '../pos/priceDisplay';
 import type { PurchaseOrder, PurchaseOrderStatus, RejectionReason } from '../../shared/api/client';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import { formatAmount, parsePrice, primaryLabel, variantLabel } from '../catalog/quickProduct';
@@ -38,10 +39,10 @@ export function sumCents(values: (bigint | null)[]) {
   return values.reduce<bigint>((total, value) => total + (value ?? 0n), 0n);
 }
 export function money(currency: string, cents: bigint) {
-  return currency + ' ' + formatAmount(decimalText(cents));
+  return currencyLabel(currency) + ' ' + formatAmount(decimalText(cents));
 }
 export function moneyText(currency: string, canonical: string | null) {
-  return canonical === null ? 'Sin costo' : currency + ' ' + formatAmount(canonical);
+  return canonical === null ? 'Sin costo' : currencyLabel(currency) + ' ' + formatAmount(canonical);
 }
 /** Accepts "1.500", "1500,50" or "1500.5"; null when empty, undefined when invalid. */
 export const parseCost = parsePrice;

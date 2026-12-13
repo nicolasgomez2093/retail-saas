@@ -1,3 +1,4 @@
+import { currencyLabel } from './priceDisplay';
 import { useEffect, useState } from 'react';
 import { api, type CashRegisters, type Reservation, type ReservationStatus, type StockLocation } from '../../shared/api/client';
 import { ReservationDepositForm } from './ReservationDepositForm';
@@ -87,7 +88,7 @@ export function Reservations({ storeId, registers, revision, disabled, onPending
           <strong>{item.customerName}</strong>
           <small>{item.items.map(line => line.quantity + ' × ' + line.product + (line.size ? ' ' + line.size : '')).join(' · ')}</small>
           <small>{item.expiresAt ? (expired ? 'Venció el ' : 'Hasta el ') + dates.format(new Date(item.expiresAt)) : 'Sin fecha límite'}
-            {item.deposit ? ' · Dejó ' + registers.currency + ' ' + item.deposit.amount.replace('.', ',') + ' (' + paymentLabels[item.deposit.method].toLowerCase() + ')' : ' · Sin seña'}
+            {item.deposit ? ' · Dejó ' + currencyLabel(registers.currency) + ' ' + item.deposit.amount.replace('.', ',') + ' (' + paymentLabels[item.deposit.method].toLowerCase() + ')' : ' · Sin seña'}
             {item.deposit && (item.status === 'CANCELLED' || item.status === 'EXPIRED') && ' · Seña por devolver'}</small>
         </div>
         {item.status === 'ACTIVE' && <div className="sale-reservation-actions">

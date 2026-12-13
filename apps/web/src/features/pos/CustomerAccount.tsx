@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type CashRegisters, type Customer, type ReceivablePage, type ReceivableStatus, type SaleHistoryPage } from '../../shared/api/client';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 import { ReceivableCollections } from './ReceivableCollections';
 import './customer-account.css';
 
@@ -48,7 +48,7 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
   return <div className="customer-account">
     {!compact && <dl className="customer-account-cards">
       <div className={owes.length ? 'owes' : ''}><dt>Debe</dt>
-        <dd>{!currentDebts ? '…' : owes.length ? owes.map((entry) => entry.currency + ' ' + posPrice(entry.outstanding)).join(' · ') : 'Nada'}</dd></div>
+        <dd>{!currentDebts ? '…' : owes.length ? owes.map((entry) => currencyLabel(entry.currency) + ' ' + posPrice(entry.outstanding)).join(' · ') : 'Nada'}</dd></div>
       <div><dt>Fiados pendientes</dt><dd>{!currentDebts ? '…' : summary.reduce((total, entry) => total + entry.pendingCount, 0)}</dd></div>
       <div><dt>Última compra</dt><dd>{!currentSales ? '…' : lastSale ? dates.format(new Date(lastSale.createdAt)) : 'Sin compras'}</dd></div>
     </dl>}
@@ -69,8 +69,8 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
         : <ul className="customer-account-list">{currentDebts.page.items.map((item) => <li key={item.id} className={open === item.id ? 'open' : ''}>
           <div className="customer-account-row">
             <div><b>V-{item.saleNumber}{item.fromExchange && <span className="receivable-origin"> · por cambio</span>}</b>
-              <small>{dates.format(new Date(item.createdAt))} · fiado {item.currency} {posPrice(item.originalAmount)}</small></div>
-            <strong>{Number(item.outstandingAmount) > 0 ? 'Debe ' + item.currency + ' ' + posPrice(item.outstandingAmount) : 'Saldado'}</strong>
+              <small>{dates.format(new Date(item.createdAt))} · fiado {currencyLabel(item.currency)} {posPrice(item.originalAmount)}</small></div>
+            <strong>{Number(item.outstandingAmount) > 0 ? 'Debe ' + currencyLabel(item.currency) + ' ' + posPrice(item.outstandingAmount) : 'Saldado'}</strong>
             <div className="customer-account-actions">
               <button type="button" className="button-secondary" disabled={ticketBusy} onClick={(event) => onTicket(item.saleId, event.currentTarget)}
                 aria-label={'Ticket de la venta ' + item.saleNumber}>Ticket</button>
@@ -94,7 +94,7 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
           <div className="customer-account-row">
             <div><b>V-{sale.number}{sale.onCredit ? <span className="receivable-origin"> · fiado</span> : null}</b>
               <small>{dates.format(new Date(sale.createdAt))}{sale.products ? ' · ' + sale.products : ''}{sale.returns ? ' · ⇄ ' + sale.returns : ''}</small></div>
-            <strong>{sale.currency} {posPrice(sale.total)}</strong>
+            <strong>{currencyLabel(sale.currency)} {posPrice(sale.total)}</strong>
             <div className="customer-account-actions">
               <button type="button" className="button-secondary" disabled={ticketBusy} onClick={(event) => onTicket(sale.id, event.currentTarget)}
                 aria-label={'Ticket de la venta ' + sale.number}>Ticket</button>

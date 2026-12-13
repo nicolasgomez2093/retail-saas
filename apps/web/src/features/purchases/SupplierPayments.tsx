@@ -1,3 +1,4 @@
+import { currencyLabel } from '../pos/priceDisplay';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { api, ApiError, type PurchaseOrder, type SupplierPayment, type SupplierPaymentMethod } from '../../shared/api/client';
@@ -12,7 +13,7 @@ const referenceHints: Record<SupplierPaymentMethod, string> = {
   cash: 'Ej. recibo 0001-2345', transfer: 'Ej. N° de operación', check: 'Ej. Cheque 004512 · Banco Nación', card: 'Ej. últimos 4 dígitos', other: 'Ej. nota de crédito',
 };
 
-const amountText = (currency: string, value: string) => currency + ' ' + formatAmount(value.replace(/^-/, ''));
+const amountText = (currency: string, value: string) => currencyLabel(currency) + ' ' + formatAmount(value.replace(/^-/, ''));
 export const dayText = (day: string) => day.split('-').reverse().join('/');
 const todayIn = (timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
 

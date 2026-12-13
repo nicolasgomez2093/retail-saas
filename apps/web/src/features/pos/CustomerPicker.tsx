@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, type Customer, type CustomerInput, type CustomerPage } from '../../shared/api/client';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 
 const pageSize = 25;
 
@@ -156,7 +156,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
           <td data-label="Última compra">{summary?.lastPurchase && date
             ? <time dateTime={summary.lastPurchase}>{date.format(new Date(summary.lastPurchase))}</time> : <span className="customers-muted">Sin compras</span>}</td>
           <td className="num" data-label="Saldo pendiente">{summary?.balances.length
-            ? <b>{summary.balances.map(({ currency, amount }) => currency + ' ' + posPrice(amount)).join(' · ')}</b>
+            ? <b>{summary.balances.map(({ currency, amount }) => currencyLabel(currency) + ' ' + posPrice(amount)).join(' · ')}</b>
             : <span className="customers-muted">Sin saldo</span>}</td>
           <td className="pu-cell-actions">
             <button type="button" className="pu-btn" aria-label={'Ver ficha de ' + item.name} onClick={() => {

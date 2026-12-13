@@ -4,7 +4,7 @@ import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal'
 import { CustomerAccount } from './CustomerAccount';
 import { CustomerFacts, CustomerFields, readCustomer } from './CustomerPicker';
 import { paymentLabels, paymentMethods } from './SalePayments';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 
 type Row = { id: string; name: string; phone: string; owes: string; customer?: Customer };
 type Shared = {
@@ -12,7 +12,7 @@ type Shared = {
   onTicket: (id: string, opener: HTMLButtonElement) => void; onPending: (locked: boolean) => void; onCollected: () => void;
 };
 
-const money = (currency: string, cents: bigint) => currency + ' ' + posPrice(decimalText(cents)).replace(/,00$/, '');
+const money = (currency: string, cents: bigint) => currencyLabel(currency) + ' ' + posPrice(decimalText(cents)).replace(/,00$/, '');
 const initials = (name: string) => name.trim().split(/\s+/).map((word) => word[0] ?? '').join('').slice(0, 2).toUpperCase();
 
 /** Clientes: who they are on the left, the chosen one (with what they owe and a way to pay it) on the right. */

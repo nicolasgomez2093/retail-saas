@@ -1,0 +1,74 @@
+/* Redesign layer: the approved prototype (~/retail-rediseno) tokens, type and shell.
+   Loaded last so it wins over the earlier look; feature styles below refine each screen. */
+main.app-shell.commercial-shell {
+  --green: #0a6b5c; --green-dark: #064c41; --green-soft: #e3f1ea; --side: #123d33;
+  --ink: #15302a; --muted: #5b6b66; --line: #dbe3df; --line-soft: #e6ece9; --bg: #f4f6f5; --control: #c9d6d0;
+  --warn: #8a4b00; --warn-soft: #fdf1dc; --bad: #a3241a; --bad-soft: #fbe7e5; --ok: #155c40;
+  --accent: var(--green); --brand-primary: var(--green); --canvas: var(--bg); --surface: #fff; --selection: var(--green-soft);
+  font-family: Inter, system-ui, sans-serif; font-size: 16px; color: var(--ink); background: var(--bg);
+  grid-template-columns: 240px minmax(0, 1fr);
+  -webkit-font-smoothing: antialiased;
+}
+main.app-shell.commercial-shell :is(button, input, select, textarea) { font-family: inherit; }
+main.app-shell.commercial-shell :focus-visible { outline: 3px solid #7cc4ae; outline-offset: 2px; }
+
+/* Sidebar */
+main.app-shell.commercial-shell > .reference-sidebar { background: var(--side); color: #d9e8e2; padding: 20px 14px; gap: 22px; width: auto; }
+main.app-shell.commercial-shell .side-brand { display: flex; align-items: center; gap: 10px; margin: 0; padding: 4px 10px; font-size: 16px; letter-spacing: 0; font-weight: 400; }
+.side-brand-mark { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #b9e27a; color: var(--side, #123d33); font-weight: 800; font-size: 18px; flex: none; }
+.side-brand > span:last-child { display: grid; min-width: 0; }
+.side-brand b { color: #fff; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-brand small { color: #a9c4ba; font-size: 13px; }
+main.app-shell.commercial-shell .reference-sidebar .retail-navigation { display: flex; flex-direction: column; gap: 4px; }
+main.app-shell.commercial-shell .reference-sidebar .navigation-group {
+  display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 12px; border-radius: 12px;
+  color: #d9e8e2; font-size: 16px; font-weight: 500; box-shadow: none; background: none;
+}
+main.app-shell.commercial-shell .reference-sidebar .navigation-group:hover { background: rgba(255, 255, 255, .08); }
+main.app-shell.commercial-shell .reference-sidebar .navigation-group[aria-current="page"] { background: var(--green-soft); color: var(--side); font-weight: 700; box-shadow: none; }
+main.app-shell.commercial-shell .reference-nav-icon { width: 20px; height: 20px; }
+main.app-shell.commercial-shell .reference-nav-icon svg { width: 20px; height: 20px; }
+main.app-shell.commercial-shell .reference-sidebar-footer { border-top: 1px solid #285446; padding-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+main.app-shell.commercial-shell .reference-sidebar-footer .navigation-account { padding: 8px 0 0; color: #d9e8e2; }
+main.app-shell.commercial-shell .navigation-account summary { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; list-style: none; }
+main.app-shell.commercial-shell .navigation-account summary::-webkit-details-marker { display: none; }
+main.app-shell.commercial-shell .navigation-account summary > span { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f1d9a8; color: #5a3d00; font-weight: 700; font-size: 13px; flex: none; }
+main.app-shell.commercial-shell .navigation-account summary strong { display: grid; color: #fff; font-size: 14px; font-weight: 700; }
+main.app-shell.commercial-shell .navigation-account summary small { color: #a9c4ba; font-size: 13px; font-weight: 400; }
+main.app-shell.commercial-shell .navigation-account button { margin: 8px 10px 0; min-height: 40px; background: transparent; border: 1px solid #285446; color: #fff; border-radius: 10px; font-size: 14px; }
+
+/* Page head: no white bar, the title sits on the page like in the prototype. */
+main.app-shell.commercial-shell .workspace-header { min-height: 0; padding: 28px 32px 0; background: none; border: 0; align-items: center; }
+main.app-shell.commercial-shell .workspace-header h1 { font-size: 30px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+main.app-shell.commercial-shell .workspace-breadcrumb { font-size: 16px; color: var(--muted); margin: 0 0 2px; font-weight: 400; }
+main.app-shell.commercial-shell .workspace-body { padding: 18px 32px 48px; max-width: 1244px; }
+main.app-shell.commercial-shell .workspace-controls .primary-link { min-height: 56px; padding: 0 28px; font-size: 18px; border-radius: 12px; background: var(--green); font-weight: 700; }
+
+/* Controls: the prototype's buttons and fields. */
+main.app-shell.commercial-shell :is(button, .primary-link) { border-radius: 12px; font-weight: 600; font-size: 15px; }
+main.app-shell.commercial-shell button:not(:disabled):hover { filter: none; }
+main.app-shell.commercial-shell :is(input, select, textarea) { border-radius: 12px; border-color: var(--control); font-size: 16px; color: var(--ink); }
+main.app-shell.commercial-shell :is(.button-secondary, .pos-secondary, .pu-btn:not(.primary)) { background: #fff; color: var(--side); border: 1px solid var(--control); }
+
+/* Section tabs: lighter, like the prototype's chips. */
+main.app-shell.commercial-shell .section-tabs { background: #fff; border-color: var(--line); padding: 4px; border-radius: 14px; }
+main.app-shell.commercial-shell .section-tabs > a { font-size: 15px; font-weight: 600; color: var(--muted); min-height: 40px; border-radius: 10px; }
+main.app-shell.commercial-shell .section-tabs > a[aria-current="page"] { background: var(--green); color: #fff; box-shadow: none; }
+
+@media (760px < width < 1200px) {
+  main.app-shell.commercial-shell { grid-template-columns: 220px minmax(0, 1fr); }
+  main.app-shell.commercial-shell .workspace-header { padding: 22px 22px 0; }
+  main.app-shell.commercial-shell .workspace-body { padding: 16px 22px 48px; }
+}
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .workspace-header { padding: 18px 14px 0; }
+  main.app-shell.commercial-shell .workspace-header h1 { font-size: 26px; }
+  main.app-shell.commercial-shell .workspace-body { padding: 14px 14px 150px; }
+  main.app-shell.commercial-shell .reference-bottom { height: 68px; background: #fff; border-top: 1px solid var(--line); }
+  main.app-shell.commercial-shell .reference-bottom > a { font-size: 12px; font-weight: 600; color: var(--muted); background: none; }
+  main.app-shell.commercial-shell .reference-bottom > a[aria-current="page"] { color: var(--green); background: none; }
+}
+main.app-shell.commercial-shell .side-brand .side-brand-mark { display: inline-grid; margin: 0; color: var(--side); font-size: 18px; letter-spacing: 0; }
+main.app-shell.commercial-shell .side-brand > span:last-child { display: grid; margin: 0; color: inherit; font-size: inherit; }
+main.app-shell.commercial-shell .workspace-header { max-width: 1244px; box-sizing: border-box; }
+main.app-shell.commercial-shell[data-view="inicio"] .workspace-controls .primary-link { min-height: 56px; padding: 0 28px; font-size: 18px; }

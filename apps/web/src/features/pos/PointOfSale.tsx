@@ -9,7 +9,7 @@ import { Receivables } from './Receivables';
 import { paymentLabels, paymentMethods, SalePaymentBreakdown } from './SalePayments';
 import { SalesHistory } from './SalesHistory';
 import { SellerPicker } from './SellerPicker';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 import { cartTotals, lineTotal, validAdjustment, validDiscount, validQuantity } from './cartMath';
 import './pos-cart.css';
 import './sale.css';
@@ -280,7 +280,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   }
 
   function display(price: string) {
-    return currency + ' ' + posPrice(price);
+    return currencyLabel(currency) + ' ' + posPrice(price);
   }
 
   async function add(selected: Selected) {

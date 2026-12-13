@@ -1,9 +1,9 @@
 import type { SaleMethodFilter } from '../../shared/api/client';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { paymentLabels } from '../pos/SalePayments';
 
 export function money(currency: string, value: string | null | undefined) {
-  return value === null || value === undefined ? 'No disponible' : currency + ' ' + posPrice(value);
+  return value === null || value === undefined ? 'No disponible' : currencyLabel(currency) + ' ' + posPrice(value);
 }
 
 /** Amount with an explicit minus for refunds; posPrice formats the absolute value. */

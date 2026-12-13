@@ -3,7 +3,7 @@ import {
   api, ApiError, type CashRegister, type CashRegisters, type CashSession, type CashMovement,
   type CashMovementInput, type CashSessionSummary, type Store,
 } from '../../shared/api/client';
-import { posPrice } from '../pos/priceDisplay';
+import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 
 type Retry = { value: string; key: string };
@@ -237,7 +237,7 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
   const [error, setError] = useState('');
   const retry = useRef<Retry | null>(null);
   const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone });
-  const display = (value: string) => currency + '\u00a0' + posPrice(value);
+  const display = (value: string) => currencyLabel(currency) + '\u00a0' + posPrice(value);
 
   useEffect(() => {
     let active = true;

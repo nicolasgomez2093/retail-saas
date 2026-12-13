@@ -3,7 +3,7 @@ import { ApiError, api, type CatalogPreview, type Product, type ProductPhoto, ty
 import { cleanScan, takeScanned } from '../../shared/scanner';
 import { primaryLabel, variantLabel } from '../catalog/quickProduct';
 import type { FavoriteProduct, Selected } from '../inventory/InventoryVariantPicker';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 
 const codePattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/;
 type Option = { variant: Variant; price?: ResolvedPrice; sellable?: number | null; failed?: boolean };
@@ -148,7 +148,7 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest, f
   function card(product: Product) {
     const preview = previews.find(entry => entry.productId === product.id);
     const available = preview?.stockReadable ? preview.available ?? 0 : null;
-    const price = preview?.minPrice == null ? null : preview.currency + ' ' + posPrice(preview.minPrice);
+    const price = preview?.minPrice == null ? null : currencyLabel(preview.currency) + ' ' + posPrice(preview.minPrice);
     const isOpen = opened?.product.id === product.id;
     const soldOut = available === 0;
     const favorite = favorites.some(entry => entry.id === product.id);
@@ -185,7 +185,7 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest, f
               onClick={() => { setOpened(null); void addVariant(target.product, option.variant, target.photo); }}>
               <strong>{label}</strong>
               <small>{option.failed ? 'Sin verificar' : !priced(option) ? 'Sin precio' : left <= 0 ? 'Sin stock' : 'Quedan ' + left}</small>
-              {priced(option) && <small>{option.price!.currency} {posPrice(option.price!.amount!)}</small>}
+              {priced(option) && <small>{currencyLabel(option.price!.currency)} {posPrice(option.price!.amount!)}</small>}
             </button>;
           })}
         </div>}

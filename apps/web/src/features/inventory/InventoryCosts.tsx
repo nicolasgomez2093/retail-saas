@@ -1,3 +1,4 @@
+import { currencyLabel } from '../pos/priceDisplay';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { api, ApiError, type ExistenceAccess, type ExistencePage, type ExistenceRow } from '../../shared/api/client';
@@ -5,7 +6,7 @@ import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import { formatAmount, parsePrice } from '../catalog/quickProduct';
 import { Modal } from '../purchases/PurchaseParts';
 
-export const moneyOf = (currency: string, canonical: string) => currency + ' ' + formatAmount(canonical);
+export const moneyOf = (currency: string, canonical: string) => currencyLabel(currency) + ' ' + formatAmount(canonical);
 const units = (value: number) => value.toLocaleString('es-AR') + (value === 1 ? ' unidad' : ' unidades');
 
 /**

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type CashRegisters, type Receivable, type ReceivablePaymentInput, type ReceivablePaymentPage, type SalePaymentMethod } from '../../shared/api/client';
 import { decimalInput, minorUnits } from '../../shared/lib/decimal';
 import { paymentLabels, paymentMethods } from './SalePayments';
-import { posPrice } from './priceDisplay';
+import { currencyLabel, posPrice } from './priceDisplay';
 
 const pageSize = 25;
 type Attempt = { input: ReceivablePaymentInput; key: string };
@@ -26,7 +26,7 @@ export function ReceivableCollections({ item, storeId, registers, revision, disa
   const current = history?.key === key ? history : null;
   const sessions = registers.items.filter((register) => register.openSessionId);
   const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: registers.timezone });
-  const display = (value: string) => item.currency + '\u00a0' + posPrice(value);
+  const display = (value: string) => currencyLabel(item.currency) + '\u00a0' + posPrice(value);
 
   useEffect(() => {
     let active = true;
