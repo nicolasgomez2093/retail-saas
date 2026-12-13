@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { HeadSlot } from '../../shared/ui/HeadSlot';
 import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
-import type { FavoriteProduct, Selected } from '../inventory/InventoryVariantPicker';
+import type { Selected } from '../inventory/InventoryVariantPicker';
 import { SaleProductPicker } from './SaleProductPicker';
 import { CustomerPicker } from './CustomerPicker';
 import { Reservations } from './Reservations';
@@ -54,17 +54,6 @@ function readCash(raw: string, required: bigint, shortfallMessage: string) {
 type SaleAttempt = { input: SaleInput; key: string };
 type CheckoutMethod = SalePaymentMethod | 'mixed' | 'creditSale';
 
-function readFavorites(key: string): FavoriteProduct[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(value) ? value.filter((item): item is FavoriteProduct =>
-      item !== null && typeof item === 'object' && typeof item.id === 'string' && typeof item.name === 'string',
-    ) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function PointOfSale({ stores, settingsRevision, historyRevision, onSold, onOperationPending, view, favoriteScope, customerAccounts, onCartChanged, active = true }: {
   active?: boolean;
   onCartChanged: (storeId: string, summary: { units: number; total: string }) => void;
@@ -79,8 +68,8 @@ export function PointOfSale({ stores, settingsRevision, historyRevision, onSold,
   const storeId = pending && selected ? selected : picked;
   if (!storeId) return null;
 
-  const favoriteKey = 'retail:pos-favorites:v1:' + JSON.stringify([...favoriteScope, storeId]);
-  return <StorePOS key={favoriteKey} favoriteKey={favoriteKey} storeId={storeId} stores={stores} onStore={setSelected} onSold={onSold}
+  const storeKey = 'retail:pos-favorites:v1:' + JSON.stringify([...favoriteScope, storeId]);
+  return <StorePOS key={storeKey} storeId={storeId} stores={stores} onStore={setSelected} onSold={onSold}
     settingsRevision={settingsRevision} historyRevision={historyRevision} view={view} active={active} customerAccounts={customerAccounts} onCartChanged={onCartChanged}
     onPending={(locked, origin = 'vender') => {
       setSelected(storeId);
@@ -89,11 +78,11 @@ export function PointOfSale({ stores, settingsRevision, historyRevision, onSold,
     }} />;
 }
 
-function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, favoriteKey, customerAccounts, onCartChanged, active }: {
+function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, customerAccounts, onCartChanged, active }: {
   active: boolean;
   onCartChanged: (storeId: string, summary: { units: number; total: string }) => void;
   customerAccounts: boolean;
-  favoriteKey: string; storeId: string; stores: Store[]; onStore: (id: string) => void; onSold: () => void;
+  storeId: string; stores: Store[]; onStore: (id: string) => void; onSold: () => void;
   settingsRevision: number; historyRevision: number; view: 'checkout' | 'history' | 'customers';
   onPending: (pending: boolean, origin?: 'vender' | 'ventas' | 'clientes') => void;
 }) {
@@ -108,19 +97,6 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const checkoutHeading = useRef<HTMLHeadingElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const cartHeading = useRef<HTMLHeadingElement>(null);
-  const [favorites, setFavorites] = useState(() => readFavorites(favoriteKey));
-  function toggleFavorite(product: FavoriteProduct) {
-    const next = favorites.some(({ id }) => id === product.id)
-      ? favorites.filter(({ id }) => id !== product.id)
-      : [...favorites, { id: product.id, name: product.name }];
-    setFavorites(next);
-    try {
-      if (next.length) localStorage.setItem(favoriteKey, JSON.stringify(next));
-      else localStorage.removeItem(favoriteKey);
-    } catch {
-      // Keep the current session usable when browser storage is unavailable.
-    }
-  }
   const [cart, setCart] = useState<CartLine[]>([]);
   const [searchFocus, setSearchFocus] = useState(1);
   const [pickerKey, setPickerKey] = useState(0);
@@ -827,7 +803,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
         {(setupReady && activeLocation || cart.length > 0 || reservation || sale) && <div className="sale-layout" data-pane={compactPane} data-paying={paymentVisible || undefined}>
           <div className="sale-products">
             <div ref={setPaySlot} className="sale-pay-slot" />
-            {setupReady && activeLocation && !reservation && <SaleProductPicker key={pickerKey} favorites={favorites} onToggleFavorite={toggleFavorite} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
+            {setupReady && activeLocation && !reservation && <SaleProductPicker key={pickerKey} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
               if (!cart.length) setCheckoutOpen(false);
               return add(selected);
             }} />}

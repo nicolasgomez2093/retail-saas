@@ -411,3 +411,25 @@
   .commercial-shell .sale-grid { display: flex; }
   .commercial-shell .sale-view .sale-grid > li > .sale-card { padding: 12px 48px 12px 14px; }
 }
+
+/* No favorites star; a photo when the product has one; a roomier cart. */
+.commercial-shell .sale-view .sale-grid > li > .sale-card { padding-right: 18px; }
+.commercial-shell .sale-view .sale-grid > li[data-photo] > .sale-card { grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "photo name price" "photo left price"; column-gap: 14px; }
+.sale-card-photo { grid-area: photo; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: var(--bg); }
+.commercial-shell .sale-layout { grid-template-columns: minmax(0, 1fr) minmax(380px, 430px); gap: 24px; }
+.commercial-shell .sale-cart { padding: 24px; gap: 16px; }
+.commercial-shell .sale-line { padding: 14px 0; gap: 10px; }
+.commercial-shell .sale-line-head strong { font-size: 17px; }
+.commercial-shell .sale-line-foot { gap: 12px; }
+.commercial-shell .sale-view .sale-stepper button { width: 44px; height: 44px; min-height: 44px; }
+.commercial-shell .sale-view .sale-stepper input { width: 40px; min-height: 44px; font-size: 17px; }
+.commercial-shell .sale-line-total { font-size: 17px; }
+.commercial-shell .sale-meta { padding: 14px 16px; }
+@media (max-width: 1200px) {
+  .commercial-shell .sale-layout { grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); gap: 20px; }
+}
+@media (max-width: 1000px) {
+  .commercial-shell .sale-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.commercial-shell .sale-view .sale-grid > li > .sale-card { grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "photo name price" "photo left price"; column-gap: 14px; }
+.sale-card-photo.none { display: inline-grid; place-items: center; color: #9fb0a9; }
