@@ -74,3 +74,13 @@ main.app-shell.commercial-shell .workspace-header { max-width: 1244px; box-sizin
 main.app-shell.commercial-shell[data-view="inicio"] .workspace-controls .primary-link { min-height: 56px; padding: 0 28px; font-size: 18px; }
 /* Headings that receive focus by code (after a step changes) do not show a ring. */
 main.app-shell.commercial-shell [tabindex="-1"]:focus:not(:focus-visible), main.app-shell.commercial-shell :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; }
+
+/* Text fields: one look everywhere. Hover darkens the border; focus is a green border with a soft halo, never a second ring inside. */
+main.app-shell.commercial-shell :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { transition: border-color .12s, box-shadow .12s; }
+main.app-shell.commercial-shell :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea):hover:not(:disabled, :focus) { border-color: #9fb4ab; }
+main.app-shell.commercial-shell :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea):focus-visible { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px #d5ebe2; }
+/* Vender: the frame is the label, the input inside has no border of its own. */
+main.app-shell.commercial-shell .sale-search input:is(:hover, :focus-visible) { box-shadow: none; outline: none; }
+main.app-shell.commercial-shell .sale-search label { transition: border-color .12s, box-shadow .12s; }
+main.app-shell.commercial-shell .sale-search label:hover { border-color: var(--green-dark); }
+main.app-shell.commercial-shell .sale-search label:focus-within { border-color: var(--green); box-shadow: 0 0 0 4px #d5ebe2; }
