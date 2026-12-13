@@ -37,9 +37,6 @@ const periods: { id: Period; label: string }[] = [
   { id: 'month30', label: '30 días' }, { id: 'month', label: 'Este mes' }, { id: 'custom', label: 'Elegir fechas' },
 ];
 const methodOrder: SalePaymentMethod[] = ['cash', 'debit', 'credit', 'transfer', 'qr'];
-const statuses: { id: ReceivableStatus; label: string }[] = [
-  { id: 'pending', label: 'Pendientes' }, { id: 'partial', label: 'Con abonos' }, { id: 'settled', label: 'Saldados' },
-];
 
 function range(period: Period, today: string, custom: { fromDate: string; toDate: string }) {
   switch (period) {
@@ -70,7 +67,7 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
   const [queryDraft, setQueryDraft] = useState('');
   const [customDraft, setCustomDraft] = useState({ fromDate: '', toDate: '' });
   const [method, setMethod] = useState<SaleMethodFilter>('');
-  const [status, setStatus] = useState<ReceivableStatus>('pending');
+  const status: ReceivableStatus = 'pending';
   const purchasesDenied = navigationAccess(navigationAccessKey('/purchase-orders', store.id)) === 'denied';
   // Commissions are for whoever administers the commerce (the same permission that manages sellers).
   const [sellersAllowed, setSellersAllowed] = useState(false);
@@ -104,7 +101,7 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
   const selection = [views.find((entry) => entry.id === currentView)?.label, currentView === 'sellers' ? '' : periodLabel,
     currentView === 'sales' && method ? methodLabel(method) : '',
     currentView === 'collections' && collectionFilters.method ? methodLabel(collectionFilters.method) : '',
-    currentView === 'receivables' ? statuses.find((entry) => entry.id === status)?.label : '',
+    '',
     (currentView === 'sales' || currentView === 'best') && query ? `«${query}»` : ''].filter(Boolean).join(' · ');
   const methodChoices: SaleMethodFilter[] = currentView === 'sales' ? ['', ...methodOrder, 'on_credit'] : ['', ...methodOrder];
   const selectedMethod = currentView === 'sales' ? method : collectionFilters.method;
@@ -139,8 +136,6 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
           onChange={(value) => setMethod(value as SaleMethodFilter)}>
           {methodChoices.map((entry) => <option key={entry || 'all'} value={entry}>{entry ? methodLabel(entry) : 'Todos'}</option>)}
         </FilterSelect>}
-        {currentView === 'receivables' && <FilterChips label="Estado del fiado" value={status} onChange={setStatus}
-          options={statuses.map((entry) => ({ value: entry.id, label: entry.label }))} />}
         {query && (currentView === 'sales' || currentView === 'best') && <FilterClear onClear={() => { setQueryDraft(''); setQuery(''); }} />}
       </FilterRow>
     </FilterBar>)}

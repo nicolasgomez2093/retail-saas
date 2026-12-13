@@ -1,7 +1,7 @@
 import './commercial.css';
 import './tabs.css';
 import { resolveRoute, routeHref, type Destination } from './routes';
-import { ContextLinks, ManagementHub, Navigation, SalesShortcut, navigationContext, useRouteAccess } from './Navigation';
+import { ManagementHub, Navigation, SalesShortcut, navigationContext, useRouteAccess } from './Navigation';
 import { resetNavigationAccess } from '../shared/api/navigationAccess';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Configuration, configurationViews } from '../features/settings/Configuration';
@@ -318,8 +318,7 @@ export function App() {
                     {stores?.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}
                   </select>
                 </label>}
-                {destination === 'inicio' ? <SalesShortcut branchId={branch?.id} primary label="＋ Nueva venta" />
-                  : destination === 'caja' && <SalesShortcut branchId={branch?.id} />}
+                {destination === 'inicio' && <SalesShortcut branchId={branch?.id} primary label="＋ Nueva venta" />}
               </div>
             </header>
             <div className="workspace-body">
@@ -387,7 +386,6 @@ export function App() {
                     {visitedViews.has('reportes') && <div className="feature-panel" hidden={destination !== 'reportes'}>
                       <SalesMarginReport key={'sales-margin-' + identity.userId} stores={[store]} revision={salesRevision}
                         active={destination === 'reportes' && branch?.id === store.id} reportDay={reportDay} />
-                      {destination === 'reportes' && <ContextLinks branchId={store.id} />}
                     </div>}
                     {visitedStock && <div className="feature-panel" hidden={!legacyStockView}>
                       <Inventory key={'inventory-' + identity.userId} stores={[store]} stockRevision={salesRevision + stockRevision} view={legacyStockView ?? 'stock'} active={Boolean(legacyStockView && branch?.id === store.id)}

@@ -55,24 +55,6 @@ export function useRouteAccess(context: ReturnType<typeof navigationContext>, br
   return entryAccess(context.entry, branchId);
 }
 
-const reportLinks: Entry[] = [
-  { label: 'Valuación de inventario', route: 'stock/valuacion', access: 'stock' },
-  { label: 'Consultar órdenes de compra', route: 'compras', access: 'purchases' },
-  { label: 'Consultar fiados y abonos', route: 'fiados', access: 'cash' },
-];
-
-export function ContextLinks({ branchId }: { branchId?: string }) {
-  useSyncExternalStore(subscribeNavigationAccess, navigationAccessVersion);
-  useEffect(() => {
-    for (const { access } of reportLinks) if (access) probe(access, branchId);
-  }, [branchId]);
-  const links = reportLinks.filter((entry) => entryAccess(entry, branchId) === 'allowed');
-  if (!links.length) return null;
-  return <nav className="report-links" aria-label="Consultas relacionadas">
-    {links.map((entry) => <a key={entry.route} href={routeHref(entry.route)}>{entry.label}</a>)}
-  </nav>;
-}
-
 function accessKey(resource: AccessResource, branchId?: string) {
   switch (resource) {
     case 'cash': return navigationAccessKey('/cash-registers', branchId);
@@ -253,6 +235,10 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
 
 export function ManagementHub({ branchId }: { branchId?: string }) {
   useSyncExternalStore(subscribeNavigationAccess, navigationAccessVersion);
+  // Only what the menu on screen does not already show.
+  const hubSkip: Destination[] = (window.matchMedia('(max-width: 760px)').matches
+    ? mobileEntries.filter(entry => entryAccess(entry, branchId) !== 'denied').slice(0, 4)
+    : desktopEntries.filter(entry => entryAccess(entry, branchId) !== 'denied')).map(entry => entry.route);
   const cards: (Entry & { description: string })[] = [
     { route: 'caja', access: 'cash', label: 'Caja y movimientos', description: 'Apertura, cierre y arqueo' },
     { route: 'compras', access: 'purchases', label: 'Compras y proveedores', description: 'Pedidos y recepción' },
@@ -264,7 +250,7 @@ export function ManagementHub({ branchId }: { branchId?: string }) {
   return <>
     <p className="reference-management-intro">Herramientas para operar y administrar tu comercio.</p>
     <nav className="commercial-management reference-management" aria-label="Operaciones de gestión">
-      {cards.filter(card => entryAccess(card, branchId) !== 'denied').map(card => {
+      {cards.filter(card => entryAccess(card, branchId) !== 'denied' && !hubSkip.includes(card.route)).map(card => {
         const access = entryAccess(card, branchId);
         return <a key={card.route} href={routeHref(card.route)} aria-disabled={access !== 'allowed' || undefined}
           onClick={event => {

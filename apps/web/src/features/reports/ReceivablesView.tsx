@@ -7,10 +7,6 @@ import { amount, money, plural } from './format';
 type Period = { fromDate: string; toDate: string };
 type Flow = { granted: string; grantedCount: number; collected: string; collectedCount: number; currency: string };
 
-const emptyText: Record<ReceivableStatus, string> = {
-  pending: 'No hay fiados pendientes.', partial: 'No hay fiados con abonos pendientes de saldar.', settled: 'No hay fiados saldados.',
-};
-
 export function ReceivablesView({ store, filters, status, revision, active }: {
   store: Store; filters: Period; status: ReceivableStatus; revision: number; active: boolean;
 }) {
@@ -67,7 +63,6 @@ export function ReceivablesView({ store, filters, status, revision, active }: {
   const loading = active && !currentList;
   const summary = page?.summary[0];
   const currency = summary?.currency ?? currentFlow?.value?.currency ?? 'ARS';
-  const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short' });
   const error = currentList?.error ?? currentFlow?.error;
 
   return <div className="rp-body" aria-busy={loading} data-stale={(loading && Boolean(page)) || undefined}>
@@ -96,25 +91,6 @@ export function ReceivablesView({ store, filters, status, revision, active }: {
       </div>
 
       <div className="sr-grid">
-        <div className="pu-card sr-block rp-flush">
-          <div className="pu-panelhead"><div><h3>{status === 'pending' ? 'Fiados pendientes' : status === 'partial' ? 'Fiados con abonos' : 'Fiados saldados'}</h3>
-            <p>{status === 'partial' ? 'Todavía deben, pero ya pagaron una parte.' : 'Por número de venta, del más reciente al más antiguo.'}</p></div>
-            <a className="pu-btn" href={routeHref('fiados')}>Registrar abonos →</a></div>
-          {page.items.length === 0 ? <p className="pu-status">{emptyText[status]}</p> : <div className="pu-table-wrap"><table className="pu-table rp-table">
-            <thead><tr><th scope="col">Cliente</th><th scope="col">Venta</th><th scope="col" className="num">Fiado</th><th scope="col" className="num">Saldo</th></tr></thead>
-            <tbody>{page.items.map((item) => <tr key={item.id}>
-              <td><b>{item.customerName}</b></td>
-              <td>V-{item.saleNumber}<small>{dates.format(new Date(item.createdAt))}</small></td>
-              <td className="num" data-label="Fiado">{money(item.currency, item.originalAmount)}</td>
-              <td className="num" data-label="Saldo"><b>{money(item.currency, item.outstandingAmount)}</b>
-                {item.outstandingAmount !== item.originalAmount && Number(item.outstandingAmount) > 0 && <small>{Math.round((1 - amount(item.outstandingAmount) / amount(item.originalAmount)) * 100)} % pagado</small>}</td>
-            </tr>)}</tbody>
-          </table></div>}
-          {(offset > 0 || page.hasMore) && <nav className="pu-pager sr-pager" aria-label="Páginas de fiados">
-            <button type="button" className="pu-btn" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 25))}>← Anterior</button>
-            <button type="button" className="pu-btn" disabled={!currentList?.page?.hasMore} onClick={() => setOffset(offset + 25)}>Siguiente →</button>
-          </nav>}
-        </div>
         <div className="pu-card pu-panelbody">
           <h3>Clientes que más deben</h3>
           <BarList label="Clientes que más deben" emptyText="Ningún cliente tiene saldo pendiente."
@@ -122,7 +98,7 @@ export function ReceivablesView({ store, filters, status, revision, active }: {
               key: row.customerId, label: row.customerName, value: amount(row.outstanding), display: money(currency, row.outstanding),
               sub: plural(row.pendingCount, 'fiado', 'fiados'),
             }))} />
-          <p className="pu-hint">Saldo actual de cada cliente en esta sucursal.</p>
+          <p className="pu-hint">Saldo actual de cada cliente en esta sucursal. <a href={routeHref('fiados')}>Ver cada fiado y cobrar →</a></p>
         </div>
       </div>
     </>}

@@ -112,13 +112,6 @@ export function Receivables({ active, showAccounts, storeId, revision, ticketBus
         {exporting ? 'Preparando CSV…' : 'Descargar CSV'}
       </button>
     </div>
-    <details className="customers-directory">
-      <summary>Buscar o registrar un cliente</summary>
-      <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Buscar por nombre o teléfono"
-        onSelect={(person) => {
-          if (person) viewCustomer(person.id, person.name);
-        }} />
-    </details>
     <FilterBar label="Filtros de fiados" className="fb-card receivables-fb">
       <FilterSearch label="Cliente o número de venta" value={searchText} onChange={setSearchText} disabled={locked}
         onSearch={() => applySearch(searchText)} placeholder="Buscá por cliente o número de venta" />
