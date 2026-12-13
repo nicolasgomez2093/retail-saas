@@ -11,6 +11,7 @@ import { posPrice } from '../pos/priceDisplay';
 import { BulkBar, BulkLabels, BulkPrices, maxSelection, type Selection } from './CatalogBulk';
 import { QuickProductCreate } from './QuickProductCreate';
 import { CatalogCSV } from './CatalogCSV';
+import { SizeChips } from './SizeChips';
 import { ProductQuickView } from './ProductQuickView';
 import { AttributePicker, CatalogAttributeTools, useCatalogAttributes } from './CatalogAttributes';
 import { CatalogIdentifierSettings, IdentifierHistory, VariantSKU } from './CatalogIdentifiers';
@@ -858,7 +859,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
                   aria-label="Seleccionar los productos de esta página"
                   checked={page.items.length > 0 && page.items.every((product) => selection.has(product.id))}
                   onChange={(event) => { for (const product of page.items) toggleSelected(product.id, product.name, event.target.checked); }} /></label>
-                Producto</div></th><th role="columnheader" scope="col">Categoría y marca</th><th role="columnheader" scope="col">{branch ? 'Precio · ' + branch.name : 'Precio'}</th><th role="columnheader" scope="col">Stock vendible</th><th role="columnheader" scope="col"><span className="pos-sr-only">Variantes</span></th></tr></thead>
+                Producto</div></th><th role="columnheader" scope="col">{authorizedBranch ? 'Talles que quedan' : 'Categoría y marca'}</th><th role="columnheader" scope="col">{branch ? 'Precio · ' + branch.name : 'Precio'}</th><th role="columnheader" scope="col">En total</th><th role="columnheader" scope="col"><span className="pos-sr-only">Variantes</span></th></tr></thead>
               <tbody role="rowgroup">{page.items.map((product) => {
                 const category = classificationName(classifications.categories, product.categoryId);
                 const brand = classificationName(classifications.brands, product.brandId);
@@ -871,10 +872,11 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
                     <button type="button" className="catalog-link" title={product.name} disabled={busy} onClick={(event) => {
                     listOrigin.current = event.currentTarget;
                     openProduct(product.id);
-                  }}><span>{product.name}</span></button>{product.status !== 'active' && <span className="products-status inactive">Inactivo</span>}</div></th>
-                  <td role="cell" data-label="Clasificación">{[category, brand].filter(Boolean).join(' · ') || (terms ? 'Sin clasificación' : 'Clasificación no disponible')}</td>
+                  }}><span>{product.name}</span>{authorizedBranch && (category || brand) && <small className="catalog-product-kind">{[category, brand].filter(Boolean).join(' · ')}</small>}</button>{product.status !== 'active' && <span className="products-status inactive">Inactivo</span>}</div></th>
+                  {authorizedBranch ? <td role="cell" data-label="Talles"><SizeChips storeId={authorizedBranch.id} productId={product.id} productName={product.name} revision={stockRevision} /></td>
+                    : <td role="cell" data-label="Clasificación">{[category, brand].filter(Boolean).join(' · ') || (terms ? 'Sin clasificación' : 'Clasificación no disponible')}</td>}
                   <td role="cell" data-label="Precio" data-store={branch?.name}><PreviewPrice preview={preview} /></td>
-                  <td role="cell" data-label="Stock vendible">{preview?.stockReadable ? preview.available ?? 'Sin saldo' : '—'}</td>
+                  <td role="cell" data-label="En total">{preview?.stockReadable ? preview.available || 'Sin stock' : '—'}</td>
                   <td role="cell" className="product-quick-action"><button type="button" className="button-secondary"
                     aria-expanded={quickProduct?.id === product.id && quickProduct.open}
                     aria-controls={quickProduct?.id === product.id ? 'catalog-variants-' + product.id : undefined}

@@ -26,3 +26,11 @@
   .variant-table td[data-label]::before{content:attr(data-label) ' ';color:var(--muted,#64756e);font-size:11px;font-family:system-ui,sans-serif;font-weight:600}
   .variant-table .variant-actions{grid-column:2;grid-row:1 / span 4;align-self:center}
 }
+
+/* Product list: one chip per size with what is left. */
+.size-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.size-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 99px; background: #eef3f0; color: var(--ink, #20342d); font-size: .82rem; font-weight: 650; white-space: nowrap; }
+.size-chip.low { background: #fdf0e1; color: #8a4b00; }
+.size-chip.out { background: #f1f1f0; color: #8a948f; text-decoration: line-through; }
+.size-chips-none, .size-chips-loading { color: var(--muted, #6b7a74); font-size: .88rem; }
+.catalog-product-kind { display: block; color: var(--muted, #6b7a74); font-weight: 500; font-size: .8rem; text-decoration: none; }

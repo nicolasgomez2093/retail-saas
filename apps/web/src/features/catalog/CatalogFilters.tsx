@@ -10,7 +10,7 @@ export function localToday() {
 
 const stockOptions = [
   { value: '', label: 'Todos' }, { value: 'in', label: 'Con stock' },
-  { value: 'low', label: 'Pocas unidades', title: 'Algún talle o color con 3 unidades o menos' }, { value: 'out', label: 'Sin stock' },
+  { value: 'low', label: 'Para reponer', title: 'Algún talle o color con 3 unidades o menos' }, { value: 'out', label: 'Sin stock' },
 ];
 
 /** Stock chips: the first thing to look at. They need a branch, because stock is per branch. */
