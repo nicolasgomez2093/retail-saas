@@ -130,3 +130,16 @@ main.app-shell.commercial-shell .pg-size-name { font-size: 26px; font-weight: 70
 main.app-shell.commercial-shell .pg-size .pg-left { font-size: 16px; font-weight: 700; }
 main.app-shell.commercial-shell .pg-size button { width: 100%; min-height: 40px; margin-top: 6px; border-radius: 10px; border: 1px solid var(--control); color: var(--side); font-size: 15px; font-weight: 600; }
 main.app-shell.commercial-shell .pg-size[aria-current] { border: 2px solid var(--green); box-shadow: none; }
+@media (max-width: 1000px) {
+  main.app-shell.commercial-shell .products-table { background: none; border: 0; border-radius: 0; overflow: visible; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name name action" "sizes sizes sizes" "price total total";
+    gap: 8px 12px; align-items: center; margin: 0 0 10px; padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row :is(th, td) { padding: 0; border: 0; font-size: 15px; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > th { grid-area: name; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > [data-label="Talles"], main.app-shell.commercial-shell .products-table .catalog-product-row > [data-label="Clasificación"] { grid-area: sizes; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > [data-label="Precio"] { grid-area: price; text-align: left; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > [data-label="En total"] { grid-area: total; text-align: right; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > [data-label="En total"]::before { content: "En total "; font-weight: 400; color: var(--muted); }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > .product-quick-action { grid-area: action; width: auto; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row td[data-label="Precio"]::before { content: none; }
+}

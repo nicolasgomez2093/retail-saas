@@ -75,3 +75,8 @@ main.app-shell.commercial-shell .products-view .catalog-search .fb-query { flex:
 main.app-shell.commercial-shell .products-view .catalog-search .fb-query input[type="search"] { flex: 1 1 auto; width: auto; }
 main.app-shell.commercial-shell .products-view .catalog-search .fb-query .fb-select { flex: none; min-height: 50px; white-space: nowrap; }
 main.app-shell.commercial-shell .products-view .catalog-search .fb-go { flex: none; white-space: nowrap; }
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .products-view .catalog-search .fb-query { flex-wrap: wrap; }
+  main.app-shell.commercial-shell .products-view .catalog-search .fb-query input[type="search"] { flex: 1 1 100%; }
+  main.app-shell.commercial-shell .products-view .catalog-search .fb-query .fb-select { flex: 1 1 auto; }
+}

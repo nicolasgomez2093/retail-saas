@@ -175,3 +175,11 @@ main.app-shell.commercial-shell .sales-report .pu-metric > :first-child { font-s
 main.app-shell.commercial-shell .sales-report .pu-metric strong { font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
 main.app-shell.commercial-shell .sales-report .pu-metric :is(small, p) { font-size: 14px; }
 main.app-shell.commercial-shell .sales-report .pu-card { border-radius: 16px; border: 1px solid var(--line); }
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .sales-report .pu-metric strong { font-size: 22px; white-space: nowrap; }
+  main.app-shell.commercial-shell .rp-views { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .sales-report .pu-metric strong.sr-money, main.app-shell.commercial-shell .sales-report .pu-metric strong { font-size: 21px; white-space: nowrap; letter-spacing: -.01em; }
+  main.app-shell.commercial-shell .sales-report .pu-metric { padding: 16px; }
+}

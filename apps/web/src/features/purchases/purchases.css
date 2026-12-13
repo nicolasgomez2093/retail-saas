@@ -397,3 +397,6 @@ main.app-shell.commercial-shell .pu-pill { font-size: 13px; padding: 4px 10px; b
 main.app-shell.commercial-shell .pu-rows .pu-btn { min-height: 44px; padding: 0 16px; border-radius: 12px; font-size: 15px; font-weight: 600; border: 1px solid var(--control); color: var(--side); }
 main.app-shell.commercial-shell .pu-note { font-size: 14px; color: var(--muted); }
 main.app-shell.commercial-shell .pc-incoming li { margin: 0; }
+@media (max-width: 900px) {
+  main.app-shell.commercial-shell .pc-top { grid-template-columns: minmax(0, 1fr); }
+}
