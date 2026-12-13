@@ -1,3 +1,4 @@
+import { HeadSlot } from '../../shared/ui/HeadSlot';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type CashRegisters, type Customer, type Receivable, type SalePaymentMethod } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
@@ -107,7 +108,7 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
       <div className="cd-side-head">
         <label className="cd-search"><span className="pos-sr-only">Buscar cliente</span>
           <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nombre, teléfono o DNI" disabled={locked} /></label>
-        <button type="button" className="cd-new" disabled={locked || disabled} onClick={() => { setAdding(true); setSelected(null); setFormError(''); }}>+ Cliente nuevo</button>
+        <HeadSlot id="workspace-head-actions" show={active}><button type="button" className="cd-new" disabled={locked || disabled} onClick={() => { setAdding(true); setSelected(null); setFormError(''); }}>+ Cliente nuevo</button></HeadSlot>
       </div>
       <div className="cd-chips" role="group" aria-label="Qué clientes ver">
         {([['all', 'Todos'], ['owe', 'Te deben']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} disabled={locked}

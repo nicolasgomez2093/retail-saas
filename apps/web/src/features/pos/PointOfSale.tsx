@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
+import { HeadSlot } from '../../shared/ui/HeadSlot';
 import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import type { FavoriteProduct, Selected } from '../inventory/InventoryVariantPicker';
@@ -1017,12 +1018,6 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   );
 }
 
-/** Puts Vender's till status and side trips on the page title line, like the approved design. */
-function HeadSlot({ id, show, children }: { id: string; show: boolean; children: ReactNode }) {
-  const [target, setTarget] = useState<HTMLElement | null>(null);
-  useEffect(() => { setTarget(document.getElementById(id)); }, [id]);
-  return show && target ? createPortal(children, target) : null;
-}
 
 function useWide() {
   const query = '(min-width: 1001px)';

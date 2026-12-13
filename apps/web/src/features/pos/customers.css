@@ -94,3 +94,37 @@
 .cd-card .customer-account { display: grid; gap: 14px; }
 @media (max-width: 900px) { .cd { grid-template-columns: minmax(0, 1fr); } .cd-main > p.cd-card { display: none; } }
 .app-shell.commercial-shell .cd > section.cd-main, .commercial-shell .cd > section.cd-side { border: 0; padding: 0; margin: 0; background: none; min-width: 0; }
+
+/* Redesign: the approved prototype's measures. */
+main.app-shell.commercial-shell .cd { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 20px; }
+main.app-shell.commercial-shell .cd-side { display: flex; flex-direction: column; gap: 14px; }
+main.app-shell.commercial-shell .cd-side-head { display: flex; }
+main.app-shell.commercial-shell .cd-search { flex: 1; margin: 0; }
+main.app-shell.commercial-shell .cd-search input { width: 100%; min-height: 50px; padding: 0 14px 0 44px; border: 1px solid var(--control); border-radius: 12px; font-size: 16px; background: #fff
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2315302a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4-4'/%3E%3C/svg%3E") no-repeat 14px center; }
+.workspace-header .cd-new { min-height: 48px; padding: 0 20px; border-radius: 12px; background: var(--green); color: #fff; border: 0; font-size: 16px; font-weight: 700; }
+main.app-shell.commercial-shell :is(.cd-chips, .cd-pills) { gap: 6px; }
+main.app-shell.commercial-shell :is(.cd-chips, .cd-pills) button { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--control); background: #fff; color: var(--side); font-size: 15px; font-weight: 600; }
+main.app-shell.commercial-shell .cd-chips button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fff; }
+main.app-shell.commercial-shell .cd-pills button { min-height: 48px; }
+main.app-shell.commercial-shell .cd-pills button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); color: var(--side); }
+main.app-shell.commercial-shell .cd-list { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; padding: 0; }
+main.app-shell.commercial-shell .cd-list li + li { border-top: 1px solid var(--line-soft); }
+main.app-shell.commercial-shell .cd-list button { padding: 14px 16px; min-height: 0; border: 0; border-radius: 0; box-shadow: none; flex-wrap: wrap; align-items: center; gap: 12px; }
+main.app-shell.commercial-shell .cd-list button[aria-current] { background: var(--green-soft); box-shadow: none; }
+main.app-shell.commercial-shell .cd-avatar { width: 34px; height: 34px; font-size: 14px; font-weight: 700; }
+main.app-shell.commercial-shell .cd-who b { font-size: 16px; font-weight: 700; }
+main.app-shell.commercial-shell .cd-who small { font-size: 14px; }
+main.app-shell.commercial-shell .cd-owes { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 8px; }
+main.app-shell.commercial-shell .cd-card { padding: 22px; border-radius: 16px; border: 1px solid var(--line); }
+main.app-shell.commercial-shell .cd-card h2 { font-size: 24px; font-weight: 700; }
+main.app-shell.commercial-shell .cd-actions button { min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--control); color: var(--side); font-size: 15px; font-weight: 600; background: #fff; }
+main.app-shell.commercial-shell .cd-pay h3 { font-size: 17px; font-weight: 700; }
+main.app-shell.commercial-shell .cd-primary { min-height: 58px; border-radius: 14px; font-size: 18px; font-weight: 700; }
+main.app-shell.commercial-shell .cd-list { margin: 0; list-style: none; }
+main.app-shell.commercial-shell .cd-list li { margin: 0; }
+main.app-shell.commercial-shell .cd-list .cd-who { flex: 1 1 0; min-width: 0; }
+main.app-shell.commercial-shell .cd-list .cd-owes { margin-left: 46px; }
+main.app-shell.commercial-shell .cd-list button:has(.cd-owes) .cd-who { flex-basis: calc(100% - 46px); }
+main.app-shell.commercial-shell .workspace-header .cd-new { font-size: 16px; }
+main.app-shell.commercial-shell .cd-actions :is(a, button) { color: var(--side); }

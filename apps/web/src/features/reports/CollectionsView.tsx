@@ -124,7 +124,7 @@ export function CollectionsView({ store, filters, revision, active, onTimezone }
           <thead><tr><th scope="col">Fecha</th><th scope="col">Origen</th><th scope="col">Medio</th><th scope="col" className="num">Importe</th></tr></thead>
           <tbody>{report.items.map((item, index) => <tr key={index + item.happenedAt + item.source + item.method}>
             <td>{dates?.format(new Date(item.happenedAt))}</td>
-            <td><b>{sourceLabels[item.source]}</b><small>{[item.saleNumber ? 'V-' + item.saleNumber : '', item.customer ?? ''].filter(Boolean).join(' · ') || '—'}</small></td>
+            <td><b>{sourceLabels[item.source]}</b><small>{[item.saleNumber ? 'Venta N.º ' + item.saleNumber : '', item.customer ?? ''].filter(Boolean).join(' · ') || '—'}</small></td>
             <td data-label="Medio">{paymentLabels[item.method]}</td>
             <td className="num" data-label="Importe" data-negative={item.amount.startsWith('-') || undefined}>{signedMoney(item.currency, item.amount)}</td>
           </tr>)}</tbody>

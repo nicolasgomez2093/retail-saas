@@ -68,7 +68,7 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
         ? <p className="customers-muted">{status === 'pending' ? (compact ? 'No hay fiados sin pagar.' : 'No debe nada.') : 'Todavía no saldó ningún fiado.'}</p>
         : <ul className="customer-account-list">{currentDebts.page.items.map((item) => <li key={item.id} className={open === item.id ? 'open' : ''}>
           <div className="customer-account-row">
-            <div><b>V-{item.saleNumber}{item.fromExchange && <span className="receivable-origin"> · por cambio</span>}</b>
+            <div><b>Venta N.º {item.saleNumber}{item.fromExchange && <span className="receivable-origin"> · por cambio</span>}</b>
               <small>{dates.format(new Date(item.createdAt))} · fiado {currencyLabel(item.currency)} {posPrice(item.originalAmount)}</small></div>
             <strong>{Number(item.outstandingAmount) > 0 ? 'Debe ' + currencyLabel(item.currency) + ' ' + posPrice(item.outstandingAmount) : 'Saldado'}</strong>
             <div className="customer-account-actions">
@@ -92,7 +92,7 @@ export function CustomerAccount({ customer, storeId, registers, revision, disabl
       {currentSales?.page && (currentSales.page.items.length === 0 ? <p className="customers-muted">Todavía no tiene compras a su nombre.</p>
         : <ul className="customer-account-list">{currentSales.page.items.map((sale) => <li key={sale.id}>
           <div className="customer-account-row">
-            <div><b>V-{sale.number}{sale.onCredit ? <span className="receivable-origin"> · fiado</span> : null}</b>
+            <div><b>Venta N.º {sale.number}{sale.onCredit ? <span className="receivable-origin"> · fiado</span> : null}</b>
               <small>{dates.format(new Date(sale.createdAt))}{sale.products ? ' · ' + sale.products : ''}{sale.returns ? ' · ⇄ ' + sale.returns : ''}</small></div>
             <strong>{currencyLabel(sale.currency)} {posPrice(sale.total)}</strong>
             <div className="customer-account-actions">

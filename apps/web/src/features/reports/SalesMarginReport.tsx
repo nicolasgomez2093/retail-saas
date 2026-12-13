@@ -283,7 +283,7 @@ function SalesView({ store, filters, revision, active, onTimezone }: {
           {currentHistory?.page && (currentHistory.page.items.length === 0
             ? <div className="pu-empty sr-empty"><p>No hay ventas para analizar en este período.</p></div>
             : <ul className="sr-list">{currentHistory.page.items.map((sale) => <li key={sale.id} className="pu-statrow">
-              <div><b>V-{sale.number}</b>
+              <div><b>Venta N.º {sale.number}</b>
                 <span className="sub">{units(sale.units ?? 0)} · {[...(sale.payments ?? []).map((entry) => paymentLabels[entry]), ...(sale.onCredit ? ['Fiado'] : [])].join(' + ') || 'Sin pago'}
                   {sale.returns ? ` · ${sale.returns} ${sale.returns === 1 ? 'cambio o devolución' : 'cambios o devoluciones'}` : ''}</span></div>
               <div className="sr-amount"><b>{money(sale.currency, sale.total)}</b><span className="sub">{dates?.format(new Date(sale.createdAt))}</span></div>
@@ -366,7 +366,7 @@ function SalesView({ store, filters, revision, active, onTimezone }: {
           <thead><tr><th scope="col">Venta</th><th scope="col">Producto</th><th scope="col" className="num">Unidades</th><th scope="col" className="num">Importe</th>
             <th scope="col" className="num">Costo</th><th scope="col" className="num">Ganancia</th><th scope="col" className="num">Margen</th></tr></thead>
           <tbody>{page.items.map((line) => <tr key={line.saleId + line.variantId}>
-            <td><b>V-{line.saleNumber}</b><small>{dates?.format(new Date(line.soldAt))}</small></td>
+            <td><b>Venta N.º {line.saleNumber}</b><small>{dates?.format(new Date(line.soldAt))}</small></td>
             <td>{line.product}<small>SKU {line.sku}</small></td>
             <td className="num" data-label="Unidades">{line.quantity}</td>
             <td className="num" data-label="Importe">{money(line.currency, line.netSales)}</td>

@@ -269,10 +269,10 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
     ? cents(original.total) - cents(data.history.outstandingDebt) - credited
     : original.payments.reduce((total, payment) => total + cents(payment.amount), 0n);
   return <section className="pu" aria-labelledby={uid + 'title'} id={uid}>
-    <nav className="pu-breadcrumb" aria-label="Ruta"><button type="button" className="pu-link" disabled={locked} onClick={onClose}>Historial de ventas</button> / V-{sale.number} / Cambio o devolución</nav>
+    <nav className="pu-breadcrumb" aria-label="Ruta"><button type="button" className="pu-link" disabled={locked} onClick={onClose}>Historial de ventas</button> / Venta N.º {sale.number} / Cambio o devolución</nav>
     <header className="pu-head">
       <div><h2 id={uid + 'title'} tabIndex={-1} ref={heading}>Cambio o devolución</h2>
-        <p>Venta V-{sale.number} · los importes se calculan con lo que el cliente pagó, no con el precio de hoy.</p></div>
+        <p>Venta N.º {sale.number} · los importes se calculan con lo que el cliente pagó, no con el precio de hoy.</p></div>
     </header>
     {error && <p className={'pu-alert' + (phase === 'uncertain' ? ' warn' : '')} role="alert">{error}</p>}
     {!loaded && <p className="pu-status" role="status">Consultando la venta…</p>}
@@ -450,7 +450,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
         <button type="button" className="pu-btn primary" disabled={phase === 'saving'} onClick={confirm}>
           {phase === 'saving' ? 'Registrando…' : phase === 'uncertain' ? 'Reintentar la misma operación' : 'Confirmar'}</button>
       </>}>
-      <p><b>V-{sale.number}</b> · {reason}</p>
+      <p><b>Venta N.º {sale.number}</b> · {reason}</p>
       {phase === 'uncertain' && <p className="pu-alert warn" role="alert">{error}</p>}
       {chosen.map((line) => <div key={line.item.variantId} className="pu-statrow"><div><b>Vuelve: {line.item.product}</b>
         <span className="sub">{itemLabel(line.item)} · {line.quantity} u. · {line.row.condition === 'sellable' ? 'apto para la venta' : 'a revisión, fuera del stock vendible'}</span></div>
@@ -516,11 +516,11 @@ function OperationResult({ result, data, timezone, onFinish }: {
     </section>
   </article>;
   return <section className="pu" aria-labelledby={uid}>
-    <nav className="pu-breadcrumb" aria-label="Ruta"><button type="button" className="pu-link" onClick={onFinish}>Historial de ventas</button> / V-{data.history.number} / Operación registrada</nav>
+    <nav className="pu-breadcrumb" aria-label="Ruta"><button type="button" className="pu-link" onClick={onFinish}>Historial de ventas</button> / Venta N.º {data.history.number} / Operación registrada</nav>
     <div className="pu-card">
       <div className="pu-panelhead"><div className="pu-success"><span aria-hidden="true">✓</span>
         <div><h2 id={uid} tabIndex={-1} ref={heading}>{exchange ? 'Cambio registrado' : 'Devolución registrada'}</h2>
-          <p>{code} · venta original V-{data.history.number} · {when} · {data.ticket.storeName}</p></div></div>
+          <p>{code} · venta original N.º {data.history.number} · {when} · {data.ticket.storeName}</p></div></div>
         <span className="pu-pill">Confirmada</span></div>
       <div className="pu-panelbody">
         <dl className="pu-facts">
