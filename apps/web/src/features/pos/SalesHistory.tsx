@@ -138,7 +138,7 @@ function SaleDetail({ id, sale, storeId, timezone }: { id: string; sale: SaleSum
   return <div id={id} className="sale-detail" role="region" aria-label={'Detalle de la venta ' + sale.number}>
     <div className="sale-detail-grid">
       <section aria-label="Venta">
-        <h4>Venta V-{detail.number} <small>{dates.format(new Date(detail.createdAt))}</small></h4>
+        <h4>Venta N.º {detail.number} <small>{dates.format(new Date(detail.createdAt))}</small></h4>
         {(detail.customer || detail.credit) && <p className="sale-detail-customer">👤 {detail.customer?.name ?? detail.credit?.customerName}
           {detail.customer?.document && <small> · DNI {detail.customer.document}</small>}</p>}
         <ul className="sale-detail-lines">{detail.items.map((line, index) => <li key={line.variantId}>

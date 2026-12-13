@@ -59,3 +59,24 @@
   .vh-side { position: static; }
   .vh-table th:nth-child(3), .vh-table td:nth-child(3) { display: none; }
 }
+
+/* Redesign: the prototype's table and side card. */
+.commercial-shell .vh { gap: 16px; }
+.commercial-shell .vh-cols { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 20px; }
+.commercial-shell .vh-table th { font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--muted); padding: 14px 16px; border-bottom: 1px solid var(--line-soft); }
+.commercial-shell .vh-table td { padding: 14px 16px; vertical-align: middle; border-bottom: 1px solid var(--line-soft); font-size: 15px; }
+.commercial-shell .vh-table tbody tr[aria-current] { background: var(--green-soft); box-shadow: none; }
+.commercial-shell .vh-table small { font-size: 14px; }
+.commercial-shell .vh-table .vh-pick b, .commercial-shell .vh-table .num b { font-weight: 700; }
+.commercial-shell .vh-side { padding: 22px; gap: 12px; }
+.commercial-shell .vh-side .sale-detail h4 { font-size: 20px; font-weight: 700; display: grid; gap: 2px; margin: 0 0 6px; }
+.commercial-shell .vh-side .sale-detail h4 small { font-size: 15px; font-weight: 400; color: var(--muted); }
+.commercial-shell .vh-side .sale-detail-lines li { font-size: 15px; }
+.commercial-shell .vh-side .sale-detail-totals { font-size: 15px; }
+.commercial-shell .vh-primary { min-height: 52px; font-size: 17px; font-weight: 700; background: var(--green); }
+.commercial-shell .vh-secondary { min-height: 48px; font-size: 15px; font-weight: 600; color: var(--side); border: 1px solid var(--control); }
+.commercial-shell .vh-table .vh-pick { padding: 0; margin: 0; min-height: 0; background: none; border: 0; }
+.commercial-shell .vh-side .sale-detail h4 small { padding: 0; margin: 0; }
+.commercial-shell .vh-side .sale-detail section + section h4 { font-size: 16px; margin-bottom: 4px; }
+.commercial-shell .vh-side .sale-detail .pu-hint { font-size: 14px; color: var(--muted); }
+.commercial-shell .vh-side .sale-detail section + section { border-top: 1px solid var(--line-soft); padding-top: 12px; }
