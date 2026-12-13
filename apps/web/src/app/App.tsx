@@ -33,6 +33,17 @@ function readReportDay(query: string) {
     !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : '';
 }
 
+function todayLabel() {
+  const text = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function greeting(name: string) {
+  const hour = new Date().getHours();
+  const first = name.trim().split(/\s+/)[0] ?? '';
+  return (hour < 13 ? 'Buen día' : hour < 20 ? 'Buenas tardes' : 'Buenas noches') + (first ? ', ' + first : '');
+}
+
 export function App() {
   const [{ destination, query: routeQuery, existencesHash, movementHash, lastPurchase, visitedViews, catalogHash }, setNavigation] = useState(() => {
     const hash = window.location.hash;
@@ -308,7 +319,8 @@ export function App() {
           <div className="workspace" id="workspace">
             <header className="workspace-header">
               <div>
-                <h1 ref={heading} tabIndex={-1}>{stockView || destination === 'configuracion/precios' ? 'Productos' : destination === 'fiados' ? 'Clientes' : destination === 'proveedores' || destination === 'compras/pendientes' ? 'Compras' : activeNavigation.label}</h1>
+                {destination === 'inicio' && <p className="workspace-breadcrumb">{todayLabel()}</p>}
+                <h1 ref={heading} tabIndex={-1}>{destination === 'inicio' ? greeting(identity.name) : stockView || destination === 'configuracion/precios' ? 'Productos' : destination === 'fiados' ? 'Clientes' : destination === 'proveedores' || destination === 'compras/pendientes' ? 'Compras' : activeNavigation.label}</h1>
               </div>
               <div className="workspace-controls">
                 {(stores?.length ?? 0) > 1 && <label>Sucursal

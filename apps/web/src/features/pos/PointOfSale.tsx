@@ -139,6 +139,13 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const [reservationsOpen, setReservationsOpen] = useState(false);
   const [depositFor, setDepositFor] = useState('');
   const [activeReservations, setActiveReservations] = useState(0);
+  // «Ver reservas» from Inicio lands here with the panel open.
+  useEffect(() => {
+    if (active && view === 'checkout' && /[?&]reservas=1/.test(window.location.hash)) {
+      setReservationsOpen(true);
+      window.history.replaceState(window.history.state, '', window.location.hash.replace(/[?&]reservas=1/, ''));
+    }
+  }, [active, view]);
   useEffect(() => {
     if (!active) return;
     let current = true;

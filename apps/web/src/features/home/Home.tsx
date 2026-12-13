@@ -1,7 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { decimalText, minorUnits } from '../../shared/lib/decimal';
+import { useEffect, useState } from 'react';
 import { routeHref } from '../../app/routes';
-import { SalesShortcut } from '../../app/Navigation';
 import { api, ApiError, type Store } from '../../shared/api/client';
 import { posPrice } from '../pos/priceDisplay';
 import { loadSalesWindow } from '../reports/salesWindow';
@@ -23,9 +21,7 @@ function useRead<T>(storeId: string, load: (storeId: string) => Promise<T>) {
     void load(storeId).then((data) => save({ status: 'ready', data })).catch((cause: unknown) => {
       const status = cause instanceof ApiError ? cause.status : undefined;
       if (status === 403) save({ status: 'denied' });
-      else save({ status: 'error', message: status === 401 ? 'Volvé a iniciar sesión para consultar este dato.'
-        : status === 404 ? 'El dato no está disponible para esta sucursal.'
-        : status === 0 ? 'No pudimos establecer la conexión.' : 'No pudimos cargar este dato.' });
+      else save({ status: 'error', message: status === 401 ? 'Volvé a iniciar sesión.' : status === 0 ? 'Sin conexión.' : 'No pudimos cargar este dato.' });
     });
     return () => { active = false; };
   }, [attempt, load, storeId]);
@@ -33,35 +29,21 @@ function useRead<T>(storeId: string, load: (storeId: string) => Promise<T>) {
   return { state, retry: () => setAttempt((value) => value + 1) };
 }
 
-function Section<T>({ name, read, className = '', errorDetail, children }: {
-  name: string; read: ReturnType<typeof useRead<T>>; className?: string; errorDetail?: string; children: (data: T) => ReactNode;
-}) {
-  const { state, retry } = read;
-  return <section className={'home-panel ' + className} aria-label={name} aria-busy={state.status === 'loading'}>
-    <h2>{name}</h2>
-    {state.status === 'loading' && <p role="status">Cargando…</p>}
-    {state.status === 'denied' && <p>Sin permiso para consultar este dato.</p>}
-    {state.status === 'error' && <>
-      <p role="status">{state.message}{errorDetail && ' ' + errorDetail}</p>
-      <button type="button" aria-label={'Reintentar ' + name} onClick={retry}>Reintentar</button>
-    </>}
-    {state.status === 'ready' && children(state.data)}
-  </section>;
-}
-
-function amount(value: string, currency: string) {
-  return currency + ' ' + posPrice(value);
-}
-
-function Metric({ value, detail }: { value: string; detail?: string }) {
-  return <p className="home-value"><strong>{value}</strong>{detail && <span>{detail}</span>}</p>;
-}
+const money = (value: string, currency: string) => currency + ' ' + posPrice(value).replace(/,00$/, '');
+const plural = (count: number, one: string, many: string) => count + ' ' + (count === 1 ? one : many);
 
 const loadToday = (store: string) => loadSalesWindow(store, 1);
-const loadCash = (store: string) => api.cashRegisters(store);
 const loadCredit = (store: string) => api.receivables(store, { status: 'pending', query: '' }, 0);
 const loadPurchases = (store: string) => api.purchaseOrders(store, 0, { status: 'pending', query: '', fromDate: '', toDate: '' });
-const loadRecent = (store: string) => api.saleHistory(store, '', 0, 5);
+const loadReservations = (store: string) => api.reservations(store, 'ACTIVE', 0);
+
+/** The open till (if any) with what should be in the drawer. */
+async function loadCash(store: string) {
+  const registers = await api.cashRegisters(store);
+  const open = registers.items.find((item) => item.openSessionId);
+  const session = open?.openSessionId ? await api.cashSession(store, open.openSessionId).catch(() => null) : null;
+  return { registers, open, session };
+}
 
 async function loadStock(store: string) {
   const [{ items: locations, canManage }, { items }] = await Promise.all([
@@ -75,11 +57,12 @@ async function loadStock(store: string) {
   return {
     href: '#/inventario/existencias?' + params,
     count: new Set(alerts.map((row) => row.variantId)).size,
-    locationCount: affectedLocations.length,
-    hasLocations: locations.length > 0,
+    example: alerts[0] ? alerts[0].product + ' (' + alerts[0].sku + '), quedan ' + alerts[0].available : '',
     missingSellable: canManage && !locations.some((location) => location.isSellable),
   };
 }
+
+type Todo = { key: string; tone: 'warn' | 'info' | 'bad' | 'violet'; title: string; detail: string; href: string; action: string };
 
 function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; total: string } }) {
   const sales = useRead(branch.id, loadToday);
@@ -87,85 +70,75 @@ function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; to
   const fiados = useRead(branch.id, loadCredit);
   const stock = useRead(branch.id, loadStock);
   const purchases = useRead(branch.id, loadPurchases);
-  const recent = useRead(branch.id, loadRecent);
-  const [recentTimezone, setRecentTimezone] = useState<string>();
-  useEffect(() => {
-    if (cash.state.status === 'loading') return;
-    setRecentTimezone(current => current ?? (cash.state.status === 'ready' ? cash.state.data.timezone : 'UTC'));
-  }, [cash.state]);
-  const dates = recentTimezone && new Intl.DateTimeFormat('es-AR', {
-    timeZone: recentTimezone, dateStyle: 'short', timeStyle: 'short',
-  });
-  const attentionKnown = [stock, fiados, purchases].every(read => read.state.status === 'ready' || read.state.status === 'denied');
-  const needsAttention = stock.state.status === 'ready' && (stock.state.data.count > 0 || stock.state.data.missingSellable)
-    || fiados.state.status === 'ready' && fiados.state.data.summary.some(row => row.pendingCount > 0)
-    || purchases.state.status === 'ready' && purchases.state.data.summary.orderCount > 0;
+  const reservations = useRead(branch.id, loadReservations);
+  const hours = cash.state.status === 'ready' ? new Intl.DateTimeFormat('es-AR', { timeZone: cash.state.data.registers.timezone, hour: '2-digit', minute: '2-digit' }) : null;
+
+  const todos: Todo[] = [];
+  if (cart && cart.units > 0) todos.push({ key: 'cart', tone: 'info', title: 'Tenés una venta a medio hacer', detail: plural(cart.units, 'prenda', 'prendas') + ' · ' + cart.total, href: routeHref('vender'), action: 'Seguir' });
+  if (cash.state.status === 'ready' && !cash.state.data.open) todos.push({ key: 'cash', tone: 'warn', title: 'La caja está cerrada',
+    detail: cash.state.data.registers.items.length ? 'Abrila para poder cobrar.' : 'Todavía no hay ninguna caja creada.', href: cash.state.data.registers.items.length ? routeHref('vender') : routeHref('caja'), action: cash.state.data.registers.items.length ? 'Abrir caja' : 'Crear caja' });
+  if (stock.state.status === 'ready' && stock.state.data.missingSellable) todos.push({ key: 'sellable', tone: 'warn', title: 'Falta indicar desde dónde se vende', detail: 'Elegí qué lugar de la sucursal sale a la venta.', href: routeHref('stock'), action: 'Configurar' });
+  if (stock.state.status === 'ready' && stock.state.data.count > 0) todos.push({ key: 'stock', tone: 'warn', title: plural(stock.state.data.count, 'talle para reponer', 'talles para reponer'),
+    detail: 'Llegaron al mínimo. Ej.: ' + stock.state.data.example + '.', href: stock.state.data.href, action: 'Ver cuáles' });
+  if (purchases.state.status === 'ready' && purchases.state.data.summary.orderCount > 0) todos.push({ key: 'purchases', tone: 'info',
+    title: plural(purchases.state.data.summary.orderCount, 'pedido por recibir', 'pedidos por recibir'), detail: 'Cuando llegue la mercadería, sumala al stock desde Compras.', href: '#/compras/ordenes?vista=pendientes', action: 'Recibir' });
+  if (fiados.state.status === 'ready') for (const row of fiados.state.data.summary.filter((entry) => entry.pendingCount > 0)) {
+    todos.push({ key: 'debt-' + row.currency, tone: 'bad', title: 'Te deben ' + money(row.outstanding, row.currency), detail: plural(row.pendingCount, 'venta fiada sin pagar', 'ventas fiadas sin pagar') + '. Anotá los pagos desde Clientes.', href: routeHref('fiados'), action: 'Ver quiénes' });
+  }
+  if (reservations.state.status === 'ready' && reservations.state.data.items.length) todos.push({ key: 'reservations', tone: 'violet',
+    title: plural(reservations.state.data.items.length, 'reserva esperando', 'reservas esperando') + (reservations.state.data.hasMore ? ' o más' : ''),
+    detail: reservations.state.data.items.slice(0, 3).map((item) => item.customerName).join(', '), href: routeHref('vender', new URLSearchParams({ reservas: '1' })), action: 'Ver reservas' });
+  const failed = [['ventas', sales], ['caja', cash], ['stock', stock], ['fiados', fiados], ['compras', purchases], ['reservas', reservations]]
+    .filter(([, read]) => (read as typeof sales).state.status === 'error') as [string, { retry: () => void }][];
+  const loading = [sales, cash, stock, fiados, purchases, reservations].some((read) => read.state.status === 'loading');
+  const session = cash.state.status === 'ready' ? cash.state.data.session : null;
+  const currency = cash.state.status === 'ready' ? cash.state.data.registers.currency : 'ARS';
+
   return <>
-    <div className="home-metrics">
-      <Section name="Ventas de hoy" read={sales} className="home-metric">
-        {({ report, today }) => {
-          const rows = (report.dailyTotals ?? []).filter(entry => entry.date === today);
-          return rows.length ? rows.map(entry => <Metric key={entry.currency} value={amount(entry.netSales, entry.currency)} detail={entry.saleCount + (entry.saleCount === 1 ? ' venta' : ' ventas')} />)
-            : <Metric value="0 ventas" detail="Todavía no hubo ventas hoy" />;
-        }}
-      </Section>
-      <Section name="Cobrado hoy" read={sales} className="home-metric">
-        {({ report }) => {
-          const totals = new Map<string, bigint>();
-          for (const payment of report.paymentTotals ?? []) {
-            if (payment.method === 'on_credit') continue;
-            totals.set(payment.currency, (totals.get(payment.currency) ?? 0n) + minorUnits(payment.amount));
-          }
-          return totals.size ? [...totals].map(([currency,total]) => <Metric key={currency} value={amount(decimalText(total),currency)} detail="Sin contar lo vendido fiado" />)
-            : <Metric value="$ 0" detail="Sin cobros hoy" />;
-        }}
-      </Section>
+    {cash.state.status === 'ready' && <a className={'home-banner' + (cash.state.data.open ? '' : ' off')} href={routeHref('caja')}>
+      <span>{cash.state.data.open
+        ? <><b>Caja abierta</b>{session && hours ? ' desde las ' + hours.format(new Date(session.openedAt)) : ''}{cash.state.data.registers.items.length > 1 ? ' · ' + cash.state.data.open.name : ''}</>
+        : <><b>Caja cerrada</b> · no se puede cobrar hasta abrirla</>}</span><b>Ver caja ›</b></a>}
+    <div className="home-kpis">
+      <a className="home-kpi" href={routeHref('ventas')}>
+        <span>Vendiste hoy</span>
+        {sales.state.status === 'ready' ? (() => {
+          const { report, today } = sales.state.data;
+          const rows = (report.dailyTotals ?? []).filter((entry) => entry.date === today);
+          return rows.length ? rows.map((entry) => <span key={entry.currency} className="home-kpi-value"><b>{money(entry.netSales, entry.currency)}</b>
+            <small>{plural(entry.saleCount, 'venta', 'ventas')}</small></span>) : <span className="home-kpi-value"><b>{currency} 0</b><small>Todavía no hubo ventas</small></span>;
+        })() : <span className="home-kpi-value"><b>…</b><small>{sales.state.status === 'denied' ? 'Sin permiso' : ' '}</small></span>}
+      </a>
+      <a className="home-kpi" href={routeHref('caja')}>
+        <span>Efectivo en caja</span>
+        <span className="home-kpi-value"><b>{session ? money(session.expectedCash, currency) : cash.state.status === 'ready' ? currency + ' 0' : '…'}</b>
+          <small>{session ? 'Empezó con ' + money(session.openingCash, currency) : cash.state.status === 'ready' ? 'Caja cerrada' : ' '}</small></span>
+      </a>
+      {fiados.state.status !== 'denied' && <a className="home-kpi" href={routeHref('fiados')}>
+        <span>Te deben</span>
+        {fiados.state.status === 'ready' ? (() => {
+          const rows = fiados.state.data.summary.filter((row) => row.pendingCount > 0);
+          return rows.length ? rows.map((row) => <span key={row.currency} className="home-kpi-value"><b>{money(row.outstanding, row.currency)}</b>
+            <small>{plural(row.pendingCount, 'venta fiada', 'ventas fiadas')}</small></span>) : <span className="home-kpi-value"><b>{currency} 0</b><small>Nadie te debe</small></span>;
+        })() : <span className="home-kpi-value"><b>…</b><small> </small></span>}
+      </a>}
     </div>
-    {cart && cart.units > 0 && <a className="commercial-resume-cart" href={routeHref('vender')}>
-      <span className="home-resume-icon" aria-hidden="true">🛒</span><span><strong>Venta en curso · {cart.units} {cart.units === 1 ? 'unidad' : 'unidades'}</strong><small>Retomá el carrito donde lo dejaste</small></span>
-      <strong>{cart.total}</strong><span>Continuar →</span>
-    </a>}
-    <div className="commercial-home-columns">
-      <section className="home-panel home-recent-sales" aria-label="Últimas ventas" aria-busy={recent.state.status === 'loading'}>
-        <header className="home-panel-heading"><h2>Últimas ventas</h2><a href={routeHref('ventas')}>Ver historial →</a></header>
-        {recent.state.status === 'loading' && <p role="status">Consultando ventas…</p>}
-        {recent.state.status === 'error' && <p className="home-inline-read">{recent.state.message} <button type="button" onClick={recent.retry}>Reintentar ventas</button></p>}
-        {recent.state.status === 'denied' && <p>Sin permiso para consultar ventas.</p>}
-        {recent.state.status === 'ready' && (recent.state.data.items.length ? <ul>{recent.state.data.items.slice(0,5).map(sale => <li key={sale.id}>
-          <span className="home-activity-icon" aria-hidden="true">✓</span><span className="home-activity-description"><strong>Venta N.º {sale.number}</strong>
-          {dates ? <time dateTime={sale.createdAt}>{dates.format(new Date(sale.createdAt))}{recentTimezone === 'UTC' ? ' UTC' : ''}</time> : <small>Consultando zona horaria…</small>}</span>
-          <strong>{amount(sale.total,sale.currency)}</strong>
-        </li>)}</ul> : <div className="home-compact-empty"><span aria-hidden="true">▤</span><div><strong>Todavía no hay ventas</strong><p>Las operaciones aparecerán acá.</p></div><SalesShortcut branchId={branch.id} label="Vender →" /></div>)}
-      </section>
-      <div className="commercial-home-operations">
-        <section className="home-panel" aria-label="Caja" aria-busy={cash.state.status === 'loading'}>
-          <header className="home-panel-heading"><h2>Caja</h2><a href={routeHref('caja')}>Ver caja →</a></header>
-          {cash.state.status === 'loading' && <p role="status">Consultando caja…</p>}
-          {cash.state.status === 'error' && <p className="home-inline-read">{cash.state.message} <button type="button" onClick={cash.retry}>Reintentar caja</button></p>}
-          {cash.state.status === 'denied' && <p>Sin permiso para consultar caja.</p>}
-          {cash.state.status === 'ready' && <div className="home-cash-status"><span className={'home-status-pill ' + (cash.state.data.items.some(item => item.openSessionId) ? 'open' : 'closed')}>
-            {cash.state.data.items.some(item => item.openSessionId) ? '● Abierta' : '● Cerrada'}</span><span>{cash.state.data.items.some(item => item.openSessionId) ? 'Tenés una sesión disponible.' : cash.state.data.items.length ? 'Abrí una sesión para vender.' : 'Sin cajas configuradas.'}</span></div>}
-        </section>
-        <section className="home-panel home-attention" aria-label="Requiere atención">
-          <header className="home-panel-heading"><h2>Requiere atención</h2></header>
-          {stock.state.status === 'ready' && stock.state.data.missingSellable && <a className="home-attention-row" href={routeHref('stock')}><span aria-hidden="true">!</span><span><strong>Ubicación de venta pendiente</strong><small>Revisá las ubicaciones de esta sucursal</small></span><span>→</span></a>}
-          {stock.state.status === 'ready' && stock.state.data.count > 0 && <a className="home-attention-row" href={stock.state.data.href}><span aria-hidden="true">▤</span><span><strong>{stock.state.data.count} variantes con stock bajo</strong><small>Según los mínimos configurados</small></span><span>→</span></a>}
-          {fiados.state.status === 'ready' && fiados.state.data.summary.filter(row => row.pendingCount > 0).map(row => <a className="home-attention-row" key={row.currency} href={routeHref('fiados')}><span aria-hidden="true">◷</span><span><strong>Fiados pendientes · {amount(row.outstanding,row.currency)}</strong><small>{row.pendingCount} {row.pendingCount === 1 ? 'cuenta por cobrar' : 'cuentas por cobrar'}</small></span><span>→</span></a>)}
-          {purchases.state.status === 'ready' && purchases.state.data.summary.orderCount > 0 && <a className="home-attention-row" href="#/compras/ordenes?vista=pendientes"><span aria-hidden="true">↓</span><span><strong>Compras por recibir</strong><small>{purchases.state.data.summary.orderCount} órdenes pendientes</small></span><span>→</span></a>}
-          {[['stock',stock],['fiados',fiados],['compras',purchases]].map(([label, resource]) => {
-            const read = resource as typeof stock | typeof fiados | typeof purchases;
-            return read.state.status === 'error' ? <p key={label as string} className="home-inline-read">{label as string}: {read.state.message} <button type="button" onClick={read.retry}>Reintentar {label as string}</button></p> : null;
-          })}
-          {!attentionKnown && [stock,fiados,purchases].some(read => read.state.status === 'loading') && <p role="status">Consultando pendientes…</p>}
-          {attentionKnown && !needsAttention && <p className="home-attention-empty">Sin alertas en las consultas disponibles.</p>}
-        </section>
-      </div>
-    </div>
+    <section className="home-todo" aria-labelledby="home-todo-title">
+      <h2 id="home-todo-title">Para resolver</h2>
+      {todos.length > 0 && <ul>{todos.map((todo) => <li key={todo.key}>
+        <span className="home-todo-mark" data-tone={todo.tone} aria-hidden="true" />
+        <span className="home-todo-text"><b>{todo.title}</b><small>{todo.detail}</small></span>
+        <a className="home-todo-action" href={todo.href}>{todo.action}</a>
+      </li>)}</ul>}
+      {failed.map(([label, read]) => <p key={label} className="home-todo-error">No pudimos revisar {label}. <button type="button" onClick={read.retry}>Probar de nuevo</button></p>)}
+      {!todos.length && loading && <p role="status" className="home-todo-empty">Revisando pendientes…</p>}
+      {!todos.length && !loading && !failed.length && <p className="home-todo-empty ok">No hay nada pendiente. ¡Buenas ventas!</p>}
+    </section>
   </>;
 }
 
 export function Home({ branch, loading, cart }: { branch: Store | undefined; loading: boolean; onCreate: () => void; cart?: { units: number; total: string } }) {
-  return <section className="home-view" aria-label="Resumen operativo">
+  return <section className="home-view" aria-label="Resumen del día">
     {loading && <p role="status">Cargando sucursales…</p>}
     {!loading && !branch && <p>No tenés sucursales asignadas.</p>}
     {branch && <Dashboard key={branch.id} branch={branch} cart={cart} />}
