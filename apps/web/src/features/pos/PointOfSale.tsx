@@ -827,7 +827,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
             </div>)}
             {(!paymentVisible || payMoved) && <div className="sale-cart-head">
               <h3 ref={paymentVisible ? undefined : cartHeading} tabIndex={-1} id={instanceId + '-cart-title'}>Carrito{cartUnits ? ' · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : ''}</h3>
-              {!paymentVisible && <button type="button" className="sale-link sale-only-phone" onClick={() => showCatalog()}>← Productos</button>}
+              {!paymentVisible && <button type="button" className="sale-link sale-only-phone" onClick={() => showCatalog()}>‹ Productos</button>}
             </div>}
             {!cart.length ? <div className="sale-empty">
               <p>Tocá una prenda para sumarla<br />o pasá el código por el lector.</p>
@@ -907,7 +907,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                       {bills.map(bill => <button key={bill.toString()} type="button" disabled={locked} aria-pressed={Boolean(tender) && (() => { try { return minorUnits(decimalInput(tender)) === bill; } catch { return false; } })()}
                         onClick={() => { setTender(decimalText(bill).replace('.', ',')); setPaymentIssue(null); }}>{bill === cashTarget ? 'Justo' : wholeMoney(bill)}</button>)}
                     </div>}
-                    <p className="sale-change">Vuelto <strong>{cash && !(cash instanceof PaymentIssue) ? display(decimalText(cash.difference)) : '—'}</strong></p>
+                    {cash && !(cash instanceof PaymentIssue) && <p className="sale-change">Vuelto <strong>{display(decimalText(cash.difference))}</strong></p>}
                     {cashIssue && <p id={instanceId + '-cash-error'} role="alert" className="sale-note-error">
                       {cashIssue.message}{cashIssue.missing !== undefined && ' Faltan ' + display(decimalText(cashIssue.missing)) + '.'}</p>}
                   </div>}
