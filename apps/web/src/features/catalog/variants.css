@@ -143,3 +143,31 @@ main.app-shell.commercial-shell .pg-size[aria-current] { border: 2px solid var(-
   main.app-shell.commercial-shell .products-table .catalog-product-row > .product-quick-action { grid-area: action; width: auto; }
   main.app-shell.commercial-shell .products-table .catalog-product-row td[data-label="Precio"]::before { content: none; }
 }
+/* Desktop: the name gets the whole width and the sizes go on the line below, so many sizes never squeeze the name. */
+@media (min-width: 1001px) {
+  main.app-shell.commercial-shell .products-table :is(table, thead, tbody) { display: block; width: 100%; }
+  main.app-shell.commercial-shell .products-table :is(thead tr, .catalog-product-row) { display: grid; grid-template-columns: minmax(0, 1fr) 160px 110px 64px; column-gap: 0; align-items: center; }
+  main.app-shell.commercial-shell .products-table thead tr { grid-template-areas: "name price total action"; border-bottom: 1px solid var(--line-soft); }
+  main.app-shell.commercial-shell .products-table thead th { border: 0; }
+  main.app-shell.commercial-shell .products-table thead th:nth-child(2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row { grid-template-areas: "name price total action" "sizes price total action"; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+  main.app-shell.commercial-shell .products-table tbody > :last-child { border-bottom: 0; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > :is(th, td) { border: 0; padding-top: 2px; padding-bottom: 2px; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > th { grid-area: name; text-align: left; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > :is([data-label="Talles"], [data-label="Clasificación"]) { grid-area: sizes; padding-left: 46px; padding-top: 6px; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > [data-label="Precio"] { grid-area: price; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > [data-label="En total"] { grid-area: total; }
+  main.app-shell.commercial-shell .products-table .catalog-product-row > .product-quick-action { grid-area: action; width: auto; }
+  main.app-shell.commercial-shell .products-table .catalog-link > span { white-space: normal; overflow: visible; text-overflow: clip; -webkit-line-clamp: unset; display: block; }
+  main.app-shell.commercial-shell .products-table .product-quick-row { display: block; border-bottom: 1px solid var(--line-soft); }
+  main.app-shell.commercial-shell .products-table .product-quick-row[hidden] { display: none; }
+  main.app-shell.commercial-shell .products-table .product-quick-row > td { display: block; }
+}
+@media (min-width: 1001px) {
+  main.app-shell.commercial-shell .products-table thead tr { background: #fbfcfb; }
+  main.app-shell.commercial-shell .products-table thead th { background: transparent; }
+}
+main.app-shell.commercial-shell .size-chips.grouped { display: grid; gap: 6px; }
+main.app-shell.commercial-shell .size-chips-color { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+main.app-shell.commercial-shell .size-chips-color > b { min-width: 96px; font-size: 14px; font-weight: 600; color: var(--muted); }
+@media (max-width: 760px) { main.app-shell.commercial-shell .size-chips-color > b { min-width: 0; width: 100%; } }

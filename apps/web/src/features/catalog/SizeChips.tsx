@@ -24,13 +24,20 @@ export function SizeChips({ storeId, productId, productName, revision }: { store
   if (current.failed || !current.items) return <span className="size-chips-none">—</span>;
   const variants = current.items.filter((row) => row.variantId && row.variantStatus !== 'inactive');
   if (!variants.length) return <span className="size-chips-none">Sin talles cargados</span>;
-  const sizes = variants.map((row) => row.size);
-  const repeated = (size: string) => sizes.filter((value) => value === size).length > 1;
-  return <span className="size-chips">{variants.map((row) => {
+  const chip = (row: ExistenceRow, label: string, full = label) => {
     const left = row.sellable ?? 0;
     const tone = left <= 0 ? 'out' : row.lowStock || left <= 3 ? 'low' : '';
-    // A size repeated in several colors needs the color to tell them apart; nothing at all reads «Único».
-    const label = (row.size && repeated(row.size) ? [row.size, row.color] : [row.size || row.color]).filter(Boolean).join(' ') || 'Único';
-    return <span key={row.variantId} className={'size-chip ' + tone} title={label + ': ' + (left <= 0 ? 'no hay' : 'quedan ' + left)}>{label} · {Math.max(0, left)}</span>;
-  })}</span>;
+    return <span key={row.variantId} className={'size-chip ' + tone} title={full + ': ' + (left <= 0 ? 'no hay' : 'quedan ' + left)}>{label} · {Math.max(0, left)}</span>;
+  };
+  const colors = [...new Set(variants.map((row) => row.color).filter(Boolean))];
+  // Several colors: one line per color with its sizes, so the color is read once instead of on every chip.
+  if (colors.length > 1 && variants.every((row) => row.size)) {
+    return <span className="size-chips grouped">{colors.map((color) => <span key={color} className="size-chips-color">
+      <b>{color}</b>{variants.filter((row) => row.color === color).map((row) => chip(row, row.size, row.size + ' ' + color))}
+    </span>)}</span>;
+  }
+  const sizes = variants.map((row) => row.size);
+  const repeated = (size: string) => sizes.filter((value) => value === size).length > 1;
+  // A size repeated in several colors needs the color to tell them apart; nothing at all reads «Único».
+  return <span className="size-chips">{variants.map((row) => chip(row, (row.size && repeated(row.size) ? [row.size, row.color] : [row.size || row.color]).filter(Boolean).join(' ') || 'Único'))}</span>;
 }
