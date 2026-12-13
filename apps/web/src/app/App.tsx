@@ -410,7 +410,7 @@ export function App() {
                         onStockChanged={() => setStockRevision((revision) => revision + 1)} onLocationsChanged={() => setLocationRevision((revision) => revision + 1)} />
                     </div>}
                     {visitedPurchases && <div className="feature-panel" hidden={destination !== 'compras' && destination !== 'compras/pendientes'}>
-                      <PurchaseOrders key={'purchases-' + identity.userId} stores={[store]} pendingOnly={lastPurchase.destination === 'compras/pendientes'}
+                      <PurchaseOrders key={'purchases-' + identity.userId} active={destination === 'compras' || destination === 'compras/pendientes'} stores={[store]} pendingOnly={lastPurchase.destination === 'compras/pendientes'}
                         supplierId={new URLSearchParams(lastPurchase.query).get('proveedor') ?? ''} supplierName={supplierName}
                         onReceived={() => setStockRevision((value) => value + 1)}
                         onCreateProduct={() => { setCatalogCreateRequest(value => value + 1); window.location.hash = routeHref('productos'); }} />

@@ -328,7 +328,7 @@ main.commercial-shell{display:block;padding-bottom:80px}.commercial-shell .retai
 .home-recent-sales li>strong{font-size:13px;white-space:nowrap}
 .home-cash-status{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:12px;margin-top:3px}
 .home-status-pill{display:inline-flex;gap:6px;border-radius:7px;background:var(--selection);color:#1b6b3f;font-size:12px;font-weight:650;padding:5px 9px}
-.home-status-pill.closed{background:var(--warn,#fff0d5);color:#80540b}
+.home-status-pill.closed{background:var(--warn-soft,#fff0d5);color:#80540b}
 .commercial-shell .home-view .home-attention-row{display:flex;gap:12px;align-items:center;min-height:48px;margin:0;padding:12px 0;text-decoration:none;width:100%;font-size:12px;border-bottom:1px solid var(--line);color:var(--ink)}
 .home-attention-row>span:first-child{width:30px;height:30px;border-radius:8px;background:var(--selection);color:var(--accent);display:grid;place-items:center;flex:none}
 .home-attention-row>span:nth-child(2){flex:1;min-width:0}.home-attention-row small{display:block;color:var(--muted);font-weight:400;margin-top:4px}

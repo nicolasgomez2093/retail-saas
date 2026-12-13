@@ -1,3 +1,4 @@
+import { HeadSlot } from '../../shared/ui/HeadSlot';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { api, ApiError, type PurchaseOrder, type PurchaseOrderFilters, type PurchaseOrderPage, type PurchaseOrderStatusFilter, type PurchaseReceipt, type Store } from '../../shared/api/client';
@@ -15,17 +16,17 @@ const emptyFilters: PurchaseOrderFilters = { status: '', payment: '', query: '',
 
 type Screen = { kind: 'list' } | { kind: 'new' } | { kind: 'receive'; order: PurchaseOrder } | { kind: 'received'; order: PurchaseOrder; receipt: PurchaseReceipt; priceNotice: string };
 
-export function PurchaseOrders({ stores, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct }: {
-  stores: Store[]; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
+export function PurchaseOrders({ stores, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct, active = true }: {
+  active?: boolean; stores: Store[]; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
 }) {
   const store = stores[0];
   if (!store) return null;
   return <PurchaseOrdersForStore key={store.id} store={store} pendingOnly={pendingOnly} supplierId={supplierId} supplierName={supplierName}
-    onReceived={onReceived} onCreateProduct={onCreateProduct} />;
+    onReceived={onReceived} onCreateProduct={onCreateProduct} active={active} />;
 }
 
-function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct }: {
-  store: Store; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
+function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct, active }: {
+  active: boolean; store: Store; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
 }) {
   const uid = useId();
   const [screen, setScreen] = useState<Screen>({ kind: 'list' });
@@ -123,10 +124,10 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
   const canManage = page?.canManage ?? false;
   return <section className="pu" aria-labelledby={uid + 'title'}>
     <header className="pu-head">
-      <div><h2 id={uid + 'title'} ref={listHeading} tabIndex={-1} className="cash-sr-only">Pedidos a proveedores</h2><p>Recibí la mercadería cuando llega y anotá lo que les pagás.</p></div>
-      <div className="pu-head-actions">
-        {canManage && <button type="button" className="pu-btn primary" onClick={() => setScreen({ kind: 'new' })}>＋ Nuevo pedido</button>}
-      </div>
+      <h2 id={uid + 'title'} ref={listHeading} tabIndex={-1} className="cash-sr-only">Pedidos a proveedores</h2>
+      <HeadSlot id="workspace-head-actions" show={active}>
+        {canManage && <button type="button" className="pu-btn primary pc-new" onClick={() => setScreen({ kind: 'new' })}>＋ Nuevo pedido</button>}
+      </HeadSlot>
     </header>
     <div className="pc-top">
       <section className="pc-incoming" aria-label="Por recibir">
