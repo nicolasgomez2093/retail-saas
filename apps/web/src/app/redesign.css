@@ -45,9 +45,9 @@ main.app-shell.commercial-shell .workspace-body { padding: 18px 32px 48px; max-w
 main.app-shell.commercial-shell .workspace-controls .primary-link { min-height: 56px; padding: 0 28px; font-size: 18px; border-radius: 12px; background: var(--green); font-weight: 700; }
 
 /* Controls: the prototype's buttons and fields. */
-main.app-shell.commercial-shell :is(button, .primary-link) { border-radius: 12px; font-weight: 600; font-size: 15px; }
+main.app-shell.commercial-shell :where(button, .primary-link) { border-radius: 12px; font-weight: 600; }
 main.app-shell.commercial-shell button:not(:disabled):hover { filter: none; }
-main.app-shell.commercial-shell :is(input, select, textarea) { border-radius: 12px; border-color: var(--control); font-size: 16px; color: var(--ink); }
+main.app-shell.commercial-shell :where(input, select, textarea) { border-radius: 12px; border-color: var(--control); color: var(--ink); }
 main.app-shell.commercial-shell :is(.button-secondary, .pos-secondary, .pu-btn:not(.primary)) { background: #fff; color: var(--side); border: 1px solid var(--control); }
 
 /* Section tabs: lighter, like the prototype's chips. */
@@ -72,3 +72,5 @@ main.app-shell.commercial-shell .side-brand .side-brand-mark { display: inline-g
 main.app-shell.commercial-shell .side-brand > span:last-child { display: grid; margin: 0; color: inherit; font-size: inherit; }
 main.app-shell.commercial-shell .workspace-header { max-width: 1244px; box-sizing: border-box; }
 main.app-shell.commercial-shell[data-view="inicio"] .workspace-controls .primary-link { min-height: 56px; padding: 0 28px; font-size: 18px; }
+/* Headings that receive focus by code (after a step changes) do not show a ring. */
+main.app-shell.commercial-shell [tabindex="-1"]:focus:not(:focus-visible), main.app-shell.commercial-shell :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; }

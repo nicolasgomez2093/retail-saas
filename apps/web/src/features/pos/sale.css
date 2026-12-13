@@ -243,3 +243,152 @@
 .sale-favorites { display: flex; gap: 8px; flex-wrap: wrap; }
 .commercial-shell .sale-view .sale-favorites button { background: #fff8e6; color: var(--ink); border: 1.5px solid #f0d9a0; border-radius: 12px; padding: 0 14px; }
 .commercial-shell .sale-view .sale-favorites button[aria-expanded="true"] { border-color: var(--accent); }
+
+/* ---- Approved prototype measures (redesign). These win over the rules above. ---- */
+/* Page head slots: «● Caja abierta» next to the title, side trips on the right. */
+.workspace-title { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.workspace-title > .workspace-breadcrumb { flex-basis: 100%; }
+.workspace-head-status:empty, .workspace-head-actions:empty { display: none; }
+.workspace-head-actions { display: flex; }
+.commercial-shell .sale-place { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.commercial-shell .sale-status { font-size: 15px; font-weight: 600; color: #1f7a4f; }
+.commercial-shell .sale-status::before { content: "● "; }
+.commercial-shell .sale-status.off { color: var(--warn); }
+.commercial-shell .sale-place select { min-height: 40px; padding: 0 10px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+.commercial-shell .sale-top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.commercial-shell .workspace-header .sale-ghost { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 12px;
+  border: 1px solid var(--control); background: #fff; color: var(--side); font-size: 15px; font-weight: 600; text-decoration: none; }
+.commercial-shell .workspace-header .sale-ghost:hover { border-color: var(--green); }
+.commercial-shell .workspace-header .sale-ghost[aria-expanded="true"] { border: 2px solid var(--green); background: var(--green-soft); }
+
+.commercial-shell .sale-view { gap: 0; }
+.commercial-shell .sale-view button { font-weight: 600; }
+.commercial-shell .sale-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 340px); gap: 20px; }
+.commercial-shell .sale-picker { gap: 14px; }
+
+/* Search: big, green border. */
+.commercial-shell .sale-search label { min-height: 60px; border: 2px solid var(--green); border-radius: 16px; padding: 0 16px; gap: 12px; }
+.commercial-shell .sale-search svg { color: var(--ink); width: 24px; height: 24px; }
+.commercial-shell .sale-search input { min-height: 56px; font-size: 18px; color: var(--ink); }
+.commercial-shell .sale-search input::placeholder { color: #6b7a75; }
+.commercial-shell .sale-search label:focus-within { box-shadow: none; }
+
+/* Category chips. */
+.commercial-shell .sale-view .sale-categories { gap: 6px; }
+.commercial-shell .sale-view .sale-categories button { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--control); background: #fff; color: var(--side); font-size: 15px; }
+.commercial-shell .sale-view .sale-categories button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); color: var(--side); }
+.commercial-shell .sale-categories select { min-height: 44px; border-radius: 12px; font-size: 15px; font-weight: 600; color: var(--side); }
+
+/* Product cards: name, «quedan N», price. */
+.commercial-shell .sale-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; grid-auto-flow: row dense; }
+.commercial-shell .sale-grid > li { margin: 0; position: relative; background: #fff; border: 1px solid var(--line); border-radius: 16px; min-width: 0; }
+.commercial-shell .sale-grid > li[data-open] { grid-column: span 2; border: 2px solid var(--green); }
+.commercial-shell .sale-view .sale-grid > li > .sale-card { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; height: auto; min-height: 0;
+  padding: 16px 44px 16px 16px; border: 0; border-radius: 16px; background: none; text-align: left; box-shadow: none; }
+.commercial-shell .sale-view .sale-grid > li > .sale-card:hover:not(:disabled) { border: 0; box-shadow: none; background: #fafcfb; }
+.commercial-shell .sale-view .sale-card[aria-expanded="true"] { box-shadow: none; }
+.commercial-shell .sale-view .sale-card[data-soldout] { opacity: 1; }
+.sale-card-name { font-size: 16px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sale-card-left { font-size: 14px; color: var(--muted); font-weight: 400; }
+.sale-card-left[data-tone="low"] { color: var(--warn); font-weight: 600; }
+.sale-card-left[data-tone="out"] { color: var(--bad); }
+.sale-card-price { margin-top: 4px; font-size: 18px; font-weight: 700; color: var(--ink); }
+.sale-card-price[data-none] { font-size: 15px; font-weight: 600; color: var(--muted); }
+.commercial-shell .sale-view .sale-grid .sale-star { top: 10px; right: 8px; width: 32px; min-height: 32px; height: 32px; border-radius: 8px; font-size: 18px; color: #b7c2bc; }
+.commercial-shell .sale-view .sale-grid .sale-star[aria-pressed="true"] { color: #c98a00; }
+
+/* Sizes inside the opened card. */
+.commercial-shell .sale-sizes { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; background: none; border: 0; border-radius: 0; grid-column: auto; }
+.sale-sizes-head { font-size: 14px; font-weight: 600; color: var(--ink); margin: 0; }
+.commercial-shell .sale-size-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.commercial-shell .sale-view .sale-size-grid > .sale-size { width: auto; min-width: 68px; min-height: 56px; padding: 6px 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 12px; border: 1px solid var(--green); background: #fff; color: var(--side); }
+.commercial-shell .sale-view .sale-size:hover:not(:disabled) { background: var(--green-soft); }
+.sale-size b { font-size: 17px; font-weight: 700; line-height: 1.2; }
+.sale-size span { font-size: 12px; font-weight: 500; }
+.sale-size[data-tone="low"] span:first-of-type { color: var(--warn); font-weight: 700; }
+.commercial-shell .sale-view .sale-size:disabled { opacity: 1; border-color: var(--line); background: var(--bg); color: #8a9893; }
+.commercial-shell .sale-view .sale-size:disabled b { text-decoration: line-through; }
+.sale-sizes-alone { background: #fff; border: 2px solid var(--green); border-radius: 16px; }
+.sale-sizes-title { display: flex; justify-content: space-between; align-items: center; padding: 12px 12px 8px 16px; }
+
+/* Cart card. */
+.commercial-shell .sale-cart { padding: 22px; border-radius: 16px; gap: 14px; display: flex; flex-direction: column; }
+.commercial-shell .sale-cart-head h3 { font-size: 20px; font-weight: 700; }
+.commercial-shell .sale-empty { padding: 28px 8px; font-size: 16px; color: var(--muted); line-height: 1.5; }
+.commercial-shell .sale-form { gap: 14px; display: flex; flex-direction: column; }
+.commercial-shell .sale-line { padding: 12px 0; gap: 8px; border-bottom: 1px solid var(--line-soft); }
+.commercial-shell .sale-line:first-child { padding-top: 0; }
+.commercial-shell .sale-line-head { align-items: flex-start; }
+.commercial-shell .sale-line-head strong { font-size: 16px; font-weight: 700; }
+.commercial-shell .sale-line-head small { display: block; font-size: 14px; color: var(--muted); }
+.commercial-shell .sale-view .sale-line .sale-x { width: 36px; height: 36px; min-height: 36px; border-radius: 10px; font-size: 20px; }
+.commercial-shell .sale-line-foot { gap: 10px; }
+.commercial-shell .sale-view .sale-stepper button { width: 40px; height: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--control); font-size: 20px; font-weight: 500; color: var(--side); }
+.commercial-shell .sale-view .sale-stepper input { width: 34px; min-height: 40px; border: 0; background: none; font-size: 16px; font-weight: 700; }
+.commercial-shell .sale-line-total { font-size: 16px; font-weight: 700; }
+.commercial-shell .sale-view .sale-link-small { font-size: 14px; font-weight: 600; }
+.sale-meta { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--bg); }
+.commercial-shell .sale-meta .sale-customer { padding: 0; background: none; font-size: 15px; align-items: center; }
+.commercial-shell .sale-meta .sale-customer-picker { padding: 0; background: none; }
+.commercial-shell .sale-view .sale-meta .sale-link { text-decoration: none; font-weight: 600; font-size: 15px; min-height: 36px; }
+.commercial-shell .sale-view .sale-discount-open { align-self: flex-start; padding: 0; }
+.commercial-shell .sale-discounts > span { font-size: 14px; font-weight: 600; }
+.commercial-shell .sale-view .sale-discounts button { min-height: 42px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--control); font-size: 15px; }
+.commercial-shell .sale-view .sale-discounts button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); color: var(--side); }
+.commercial-shell .sale-totals { gap: 6px; font-size: 15px; }
+.commercial-shell .sale-totals .off dd { color: var(--ok); font-weight: 700; }
+.commercial-shell .sale-totals .sale-total { padding-top: 0; }
+.commercial-shell .sale-totals .sale-total dt { font-size: 18px; font-weight: 600; }
+.commercial-shell .sale-totals .sale-total dd { font-size: 34px; font-weight: 700; letter-spacing: -.02em; }
+.commercial-shell .sale-view .sale-charge { min-height: 58px; font-size: 18px; border-radius: 14px; font-weight: 700; }
+.commercial-shell .sale-view .sale-cart-actions .sale-link { text-decoration: none; font-weight: 600; font-size: 15px; }
+.commercial-shell .sale-view .sale-primary { background: var(--green); font-weight: 700; }
+
+/* Payment. */
+.commercial-shell .sale-methods { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.commercial-shell .sale-methods legend, .commercial-shell .sale-split legend { font-size: 17px; font-weight: 700; }
+.commercial-shell .sale-view .sale-method { min-height: 48px; border-radius: 12px; border: 1px solid var(--control); color: var(--side); font-size: 15px; }
+.commercial-shell .sale-view .sale-method[aria-pressed="true"], .commercial-shell .sale-view .sale-bills button[aria-pressed="true"],
+.commercial-shell .sale-view .sale-segment button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); color: var(--side); }
+.sale-method[aria-pressed="true"] small { color: inherit !important; }
+.commercial-shell .sale-view .sale-method.minor { min-height: 40px; border: 0; background: none; color: var(--green); }
+.commercial-shell .sale-view .sale-bills button { min-height: 48px; border-radius: 12px; border: 1px solid var(--control); font-size: 15px; }
+.commercial-shell .sale-change { background: var(--warn-soft); padding: 14px 18px; border-radius: 14px; font-weight: 600; font-size: 18px; justify-content: flex-start; gap: 12px; }
+.commercial-shell .sale-change strong { font-size: 30px; }
+
+@media (max-width: 1000px) {
+  .commercial-shell .sale-layout { grid-template-columns: minmax(0, 1fr); }
+  .commercial-shell .sale-grid > li[data-open] { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .workspace-head-actions { width: 100%; }
+  .commercial-shell .workspace-header .sale-ghost { min-height: 44px; padding: 0 14px; font-size: 14px; }
+  .commercial-shell .sale-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .commercial-shell .sale-view .sale-card { padding: 14px 36px 14px 14px; }
+  .commercial-shell .sale-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .commercial-shell .sale-view .sale-cart-bar button { min-height: 62px; border-radius: 14px; font-size: 16px; }
+}
+
+/* Paying on a wide screen: the steps take the big column, the cart stays on the right. */
+.sale-pay-slot:empty { display: none; }
+.sale-pay-slot { display: flex; flex-direction: column; gap: 22px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.sale-layout[data-paying] .sale-products > :not(.sale-pay-slot) { display: none; }
+.commercial-shell .sale-pay-slot .sale-pay-head h3 { font-size: 20px; font-weight: 700; }
+.commercial-shell .sale-view .sale-pay-slot .sale-link { text-decoration: none; font-weight: 600; font-size: 15px; }
+.commercial-shell .sale-pay-slot .sale-pay { border-top: 0; padding-top: 0; gap: 22px; }
+.commercial-shell .sale-pay-slot .sale-cart-foot { gap: 10px; }
+.commercial-shell .sale-pay-slot :is(.sale-methods legend, .sale-split legend, .sale-cash label, .pos-seller legend) { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+.commercial-shell .sale-pay-slot .sale-bills { grid-template-columns: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.commercial-shell .sale-view .sale-pay-slot .sale-bills button { width: auto; padding: 0 16px; }
+.commercial-shell .sale-pay-slot .sale-cash input { max-width: 260px; min-height: 52px; font-size: 22px; }
+@media (max-width: 760px) {
+  .commercial-shell .sale-grid { grid-template-columns: minmax(0, 1fr); }
+  .commercial-shell .sale-view .sale-cart-bar button { background: var(--green); }
+}
+.commercial-shell .sale-view .pos-seller-options { gap: 6px; }
+.commercial-shell .sale-view button.pos-seller-option { min-height: 48px; border: 1px solid var(--control); border-radius: 12px; font-size: 15px; font-weight: 600; color: var(--side); background: #fff; }
+.commercial-shell .sale-view button.pos-seller-option[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); color: var(--side); }
+.commercial-shell .sale-view .sale-link { text-decoration: none; font-weight: 600; }
+.commercial-shell .sale-done h3 { font-size: 24px; }
+.commercial-shell .sale-done .sale-change-big strong { font-size: 40px; }

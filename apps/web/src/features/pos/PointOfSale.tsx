@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, useId } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import type { FavoriteProduct, Selected } from '../inventory/InventoryVariantPicker';
@@ -130,6 +131,9 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     return () => window.clearTimeout(handle);
   }, [toast, toastKey]);
   function notify(text: string) { setToast(text); setToastKey(value => value + 1); }
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [paySlot, setPaySlot] = useState<HTMLDivElement | null>(null);
+  const wide = useWide();
   const [confirmClear, setConfirmClear] = useState(false);
   const [reserving, setReserving] = useState(false);
   const [reserveUntil, setReserveUntil] = useState('');
@@ -574,6 +578,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
 
   function clearCart() {
     setCart([]);
+    setDiscountOpen(false);
     setCheckoutOpen(false);
     setTender('');
     setAllocations({});
@@ -753,6 +758,9 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     <div className="sale-total"><dt>{paymentVisible || reservation?.deposit ? 'A cobrar' : 'Total'}</dt>
       <dd>{cartValid && due >= 0n ? display(decimalText(due)) : '—'}</dd></div>
   </dl>;
+  // On a wide screen the payment steps take the big column, like the approved design; the cart stays on the right.
+  const payMoved = paymentVisible && wide && paySlot !== null;
+  const movePay = (node: ReactNode) => payMoved ? createPortal(node, paySlot!) : node;
   return (
     <>
       {active && (setup.cash.status === 'loading' || setup.locations.status === 'loading') && !registers && <p role="status" className="sale-loading">Preparando la caja…</p>}
@@ -761,9 +769,8 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
       <section className="sale-view" hidden={view !== 'checkout'} aria-labelledby={instanceId + "-pos-title"}>
         <h2 id={instanceId + "-pos-title"} className="pos-sr-only">Vender</h2>
         <p className="pos-sr-only" role="status">{sale && announceSale && `Venta N.º ${sale.number} registrada por ${display(sale.total)}.`}</p>
-        <div className="sale-top">
-          <div className="sale-place">
-            {activeSession ? <span className="sale-pill ok">Caja abierta</span> : setup.cash.status === 'ready' && <span className="sale-pill off">Caja cerrada</span>}
+        <HeadSlot id="workspace-head-status" show={active && view === 'checkout'}><div className="sale-place">
+            {activeSession ? <span className="sale-status">Caja abierta</span> : setup.cash.status === 'ready' && <span className="sale-status off">Caja cerrada</span>}
             {stores.length > 1 && <label><span className="pos-sr-only">Sucursal</span>
               <select name="posStore" value={storeId} disabled={locked || cart.length > 0} onChange={(event) => onStore(event.target.value)}>
                 {stores.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -780,13 +787,12 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                 {!activeLocation && <option value="">Elegí de dónde sale</option>}
                 {locations.map((item) => <option key={item.id} value={item.id}>Sale de {item.name}</option>)}
               </select></label>}
-          </div>
-          <div className="sale-top-actions">
-            <a className="sale-ghost" href="#/ventas/historial">Cambio<span className="sale-wide"> o devolución</span></a>
+          </div></HeadSlot>
+        <HeadSlot id="workspace-head-actions" show={active && view === 'checkout'}><div className="sale-top-actions">
+            <a className="sale-ghost" href="#/ventas/historial">Cambio o devolución</a>
             {registers && <button type="button" className="sale-ghost" aria-expanded={reservationsOpen}
               onClick={() => { setReservationsOpen(value => !value); setDepositFor(''); }}>Reservas{activeReservations ? ' (' + activeReservations + ')' : ''}</button>}
-          </div>
-        </div>
+          </div></HeadSlot>
         {sessionErrorId && <p role="alert" className="sale-banner">La caja elegida se cerró. Elegí otra para seguir.</p>}
         {locationErrorId && <p role="alert" className="sale-banner">El lugar de donde salía la mercadería ya no está disponible. Elegí otro.</p>}
         {setup.locations.status === 'ready' && !locations.length && <p role="status" className="sale-banner">Esta sucursal no tiene un lugar desde donde vender. Configuralo en Productos › Stock.</p>}
@@ -819,6 +825,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
         </div>}
         {(setupReady && activeLocation || cart.length > 0 || reservation || sale) && <div className="sale-layout" data-pane={compactPane} data-paying={paymentVisible || undefined}>
           <div className="sale-products">
+            <div ref={setPaySlot} className="sale-pay-slot" />
             {setupReady && activeLocation && !reservation && <SaleProductPicker key={pickerKey} favorites={favorites} onToggleFavorite={toggleFavorite} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
               if (!cart.length) setCheckoutOpen(false);
               return add(selected);
@@ -837,25 +844,29 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
               <button type="button" className="sale-secondary" disabled={ticketBusy} onClick={(event) => void openTicket(sale.id, event.currentTarget)}>
                 {ticketBusy ? 'Preparando…' : 'Imprimir ticket'}</button>
             </div> : <>
-            <div className="sale-cart-head">
-              {paymentVisible ? <h3 ref={checkoutHeading} tabIndex={-1} id={instanceId + '-cart-title'}>Cobrar{reservation ? ' la reserva' : ''}</h3>
-                : <h3 ref={cartHeading} tabIndex={-1} id={instanceId + '-cart-title'}>Carrito{cartUnits ? ' · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : ''}</h3>}
-              {paymentVisible ? <button type="button" className="sale-link" disabled={locked} onClick={() => { setCheckoutOpen(false); showTransaction(false); }}>← Cambiar algo</button>
-                : <button type="button" className="sale-link sale-only-phone" onClick={() => showCatalog()}>← Productos</button>}
-            </div>
+            {paymentVisible && movePay(<div className="sale-cart-head sale-pay-head">
+              <h3 ref={checkoutHeading} tabIndex={-1} id={payMoved ? undefined : instanceId + '-cart-title'}>Cobrar{reservation ? ' la reserva' : ''}</h3>
+              <button type="button" className="sale-link" disabled={locked} onClick={() => { setCheckoutOpen(false); showTransaction(false); }}>‹ Volver al carrito</button>
+            </div>)}
+            {(!paymentVisible || payMoved) && <div className="sale-cart-head">
+              <h3 ref={paymentVisible ? undefined : cartHeading} tabIndex={-1} id={instanceId + '-cart-title'}>Carrito{cartUnits ? ' · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : ''}</h3>
+              {!paymentVisible && <button type="button" className="sale-link sale-only-phone" onClick={() => showCatalog()}>← Productos</button>}
+            </div>}
             {!cart.length ? <div className="sale-empty">
-              <p><strong>El carrito está vacío.</strong></p>
-              <p>Tocá un producto o pasá el código por el lector.</p>
+              <p>Tocá una prenda para sumarla<br />o pasá el código por el lector.</p>
             </div> : <div className="sale-form" role="group" aria-label="Venta en curso"
               onKeyDown={(event) => { if (paymentVisible && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
               {reservation && !paymentVisible && <div className="sale-reservation-bar"><span>Reserva de <strong>{reservation.customerName}</strong></span>
                 <button type="button" className="sale-link" disabled={locked} onClick={() => {
                   setReservation(null); setCart([]); setMethod('cash'); setCustomer(null); setTender(''); setAllocations({}); setError('');
                 }}>Sacar del carrito</button></div>}
-              {paymentVisible ? <details className="sale-summary"><summary>{cartUnits} {cartUnits === 1 ? 'prenda' : 'prendas'} · ver detalle</summary>{lines}</details> : lines}
+              {paymentVisible && !payMoved ? <details className="sale-summary"><summary>{cartUnits} {cartUnits === 1 ? 'prenda' : 'prendas'} · ver detalle</summary>{lines}</details> : lines}
+              <div className="sale-meta">
               {customerRow}
               {paymentIssue?.field === 'customer' && <p id={paymentErrorId} role="alert" className="sale-note-error">{paymentIssue.message}</p>}
-              {!paymentVisible && !reservation && registers?.canDiscount && <div className="sale-discounts" role="group" aria-label="Descuento a toda la venta">
+              {!paymentVisible && !reservation && registers?.canDiscount && !discountOpen && !manualAdjustment && <button type="button" className="sale-link sale-discount-open"
+                disabled={locked} onClick={() => setDiscountOpen(true)}>Hacer un descuento</button>}
+              {!paymentVisible && !reservation && registers?.canDiscount && (discountOpen || manualAdjustment) && <div className="sale-discounts" role="group" aria-label="Descuento a toda la venta">
                 <span>Descuento</span>
                 {discountChips.map(percent => {
                   const on = manualAdjustment?.mode === 'discount' && manualAdjustment.value === String(percent);
@@ -877,8 +888,10 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                     aria-invalid={Boolean(adjustmentInvalid)} onChange={(event) => { setManualAdjustment({ ...manualAdjustment, value: event.target.value.replace(/\D/g, '') }); setAllocations({}); }} /> %</label>
               </div>}
               {adjustmentInvalid && <p className="sale-note-error" role="alert">{adjustmentInvalid}</p>}
+              </div>
               {totalsBlock}
-              {paymentVisible && <div className="sale-pay">
+              {paymentVisible && movePay(<>
+              {<div className="sale-pay">
                 {sellers.length > 0 && <SellerPicker sellers={sellers} value={sellerId} disabled={locked} missing={sellerMissing}
                   noteId={checkoutBlockId} onChange={(id) => { setSellerId(id); setRejection(''); }} />}
                 {prepaid ? <p className="sale-paid-note">La seña cubre todo. Solo falta confirmar la entrega.</p> : <>
@@ -938,12 +951,13 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                   </details>
                 </>}
               </div>}
-              {paymentVisible && error && !uncertain && <p role="alert" className="sale-note-error">{error}</p>}
-              {paymentVisible && rejection && <p ref={rejectionNotice} tabIndex={-1} role="alert" className="sale-rejection"><strong>No se pudo cobrar.</strong> {rejection}</p>}
+              {error && !uncertain && <p role="alert" className="sale-note-error">{error}</p>}
+              {rejection && <p ref={rejectionNotice} tabIndex={-1} role="alert" className="sale-rejection"><strong>No se pudo cobrar.</strong> {rejection}</p>}
+              </>)}
             </div>}
             {/* The charge button submits this form; the customer search keeps its own form, so they are not nested. */}
             <form id={instanceId + "-pos-checkout"} aria-label="Cobrar venta" hidden onSubmit={submit} />
-            {cart.length > 0 && <div className="sale-cart-foot">
+            {cart.length > 0 && movePay(<div className="sale-cart-foot">
               {(paymentVisible ? confirmBlocked : checkoutBlocked) && <p id={checkoutBlockId} className="sale-block-note" role="status">{paymentVisible ? confirmBlocked : checkoutBlocked}</p>}
               <div role="status" className="pos-sr-only">{busy && confirming.current ? 'Cobrando…' : ''}</div>
               {!paymentVisible && <button type="button" className="sale-primary sale-charge" disabled={locked || !canOpenCheckout}
@@ -973,10 +987,10 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
                   <button type="button" className="sale-link" disabled={reserveBusy} onClick={() => { setReserving(false); setReserveError(''); }}>Cancelar</button>
                 </div>
               </div>}
-            </div>}
+            </div>)}
             </>}
           </aside>
-          {!(sale && !cart.length) && <div className="sale-cart-bar">
+          {(cart.length > 0 || uncertain) && <div className="sale-cart-bar">
             <button type="button" onClick={() => showTransaction(paymentVisible)} disabled={!cart.length && !uncertain}>
               <span>{uncertain ? 'Terminar el cobro' : cart.length ? 'Ver carrito · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : 'Carrito vacío'}</span>
               <strong>{cartTotalLabel}</strong>
@@ -1003,3 +1017,21 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   );
 }
 
+/** Puts Vender's till status and side trips on the page title line, like the approved design. */
+function HeadSlot({ id, show, children }: { id: string; show: boolean; children: ReactNode }) {
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => { setTarget(document.getElementById(id)); }, [id]);
+  return show && target ? createPortal(children, target) : null;
+}
+
+function useWide() {
+  const query = '(min-width: 1001px)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setWide(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return wide;
+}

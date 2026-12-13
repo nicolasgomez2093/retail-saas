@@ -318,9 +318,10 @@ export function App() {
             onLogout={() => void logout()} onCurrentLink={() => { if (!isCatalogHash(window.location.hash)) heading.current?.focus(); }} />
           <div className="workspace" id="workspace">
             <header className="workspace-header">
-              <div>
+              <div className="workspace-title">
                 {destination === 'inicio' && <p className="workspace-breadcrumb">{todayLabel()}</p>}
                 <h1 ref={heading} tabIndex={-1}>{destination === 'inicio' ? greeting(identity.name) : stockView || destination === 'configuracion/precios' ? 'Productos' : destination === 'fiados' ? 'Clientes' : destination === 'proveedores' || destination === 'compras/pendientes' ? 'Compras' : activeNavigation.label}</h1>
+                <div id="workspace-head-status" className="workspace-head-status" />
               </div>
               <div className="workspace-controls">
                 {(stores?.length ?? 0) > 1 && <label>Sucursal
@@ -331,6 +332,7 @@ export function App() {
                   </select>
                 </label>}
                 {destination === 'inicio' && <SalesShortcut branchId={branch?.id} primary label="＋ Nueva venta" />}
+                <div id="workspace-head-actions" className="workspace-head-actions" />
               </div>
             </header>
             <div className="workspace-body">

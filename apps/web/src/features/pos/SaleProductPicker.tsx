@@ -152,44 +152,41 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest, f
     const isOpen = opened?.product.id === product.id;
     const soldOut = available === 0;
     const favorite = favorites.some(entry => entry.id === product.id);
-    return <li key={product.id} className="sale-card-cell">
-      <button type="button" className="sale-star" aria-pressed={favorite} aria-label={(favorite ? 'Quitar de favoritos: ' : 'Marcar como favorito: ') + product.name}
-        title={favorite ? 'Quitar de favoritos' : 'Marcar como favorito'} onClick={() => onToggleFavorite(product)}>{favorite ? '★' : '☆'}</button>
+    const category = categories.find(entry => entry.id === product.categoryId)?.name;
+    return <li key={product.id} className="sale-card-cell" data-open={isOpen || undefined}>
       <button type="button" className="sale-card" aria-expanded={isOpen} disabled={unavailable} data-soldout={soldOut || undefined}
         onClick={() => void openProduct(product)}>
-        {preview?.photoId ? <img src={api.productPhotoURL(product.id, preview.photoId)} loading="lazy" alt="" /> : <span className="sale-card-mark" aria-hidden="true">{[...product.name][0]?.toUpperCase()}</span>}
-        <span className="sale-card-text">
-          <strong>{product.name}</strong>
-          <small data-tone={available === null ? undefined : soldOut ? 'out' : available <= 3 ? 'low' : undefined}>
-            {available === null ? 'Stock sin verificar' : soldOut ? 'Sin stock' : 'Quedan ' + available}</small>
-          <b>{price ?? 'Sin precio'}{preview?.maxPrice && preview.maxPrice !== preview.minPrice ? ' o más' : ''}</b>
-        </span>
+        <span className="sale-card-name">{product.name}</span>
+        <span className="sale-card-left" data-tone={available === null ? undefined : soldOut ? 'out' : available <= 3 ? 'low' : undefined}>
+          {[category, available === null ? 'stock sin verificar' : soldOut ? 'sin stock' : 'quedan ' + available].filter(Boolean).join(' · ')}</span>
+        <span className="sale-card-price" data-none={price ? undefined : true}>{price ? price + (preview?.maxPrice && preview.maxPrice !== preview.minPrice ? ' o más' : '') : 'Sin precio'}</span>
       </button>
+      <button type="button" className="sale-star" aria-pressed={favorite} aria-label={(favorite ? 'Quitar de favoritos: ' : 'Marcar como favorito: ') + product.name}
+        title={favorite ? 'Quitar de favoritos' : 'Marcar como favorito'} onClick={() => onToggleFavorite(product)}>{favorite ? '★' : '☆'}</button>
+      {isOpen && opened && sizes(opened)}
     </li>;
   }
 
   function sizes(target: Opened) {
-    return <li className="sale-sizes" key={'sizes-' + target.product.id}>
-      <div className="sale-sizes-head">
-        <strong>Elegí el talle · {target.product.name}</strong>
-        <button type="button" className="sale-x" aria-label="Cerrar talles" onClick={() => setOpened(null)}>×</button>
-      </div>
+    return <div className="sale-sizes">
+      <span className="sale-sizes-head">Elegí el talle</span>
       {!target.options ? <p role="status">Buscando talles…</p> : !target.options.length ? <p>Este producto no tiene talles activos.</p> :
         <div className="sale-size-grid">
           {target.options.map(option => {
             const ok = canAdd(option);
             const left = option.sellable ?? 0;
             const label = variantLabel(option.variant) || option.variant.sku;
+            const ownPrice = priced(option) && option.price!.amount !== previews.find(entry => entry.productId === target.product.id)?.minPrice;
             return <button key={option.variant.id} type="button" className="sale-size" disabled={unavailable || !ok}
               data-tone={!ok ? 'out' : left <= 3 && !option.failed ? 'low' : undefined}
               onClick={() => { setOpened(null); void addVariant(target.product, option.variant, target.photo); }}>
-              <strong>{label}</strong>
-              <small>{option.failed ? 'Sin verificar' : !priced(option) ? 'Sin precio' : left <= 0 ? 'Sin stock' : 'Quedan ' + left}</small>
-              {priced(option) && <small>{currencyLabel(option.price!.currency)} {posPrice(option.price!.amount!)}</small>}
+              <b>{label}</b>
+              <span>{option.failed ? 'sin verificar' : !priced(option) ? 'sin precio' : left <= 0 ? 'no hay' : 'quedan ' + left}</span>
+              {ownPrice && <span>{currencyLabel(option.price!.currency)} {posPrice(option.price!.amount!)}</span>}
             </button>;
           })}
         </div>}
-    </li>;
+    </div>;
   }
 
   return <div className="sale-picker">
@@ -218,13 +215,15 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest, f
       {favorites.map(entry => <button key={entry.id} type="button" disabled={unavailable} aria-expanded={opened?.product.id === entry.id}
         onClick={() => void openProduct(entry)}>{entry.name}</button>)}
     </div>}
-    {opened && !products.some(product => product.id === opened.product.id) && <ul className="sale-grid">{sizes(opened)}</ul>}
+    {opened && !products.some(product => product.id === opened.product.id) && <div className="sale-sizes-alone">
+      <div className="sale-sizes-title"><b>{opened.product.name}</b><button type="button" className="sale-x" aria-label="Cerrar talles" onClick={() => setOpened(null)}>×</button></div>
+      {sizes(opened)}</div>}
     {error && <p role="alert" className="sale-picker-error">{error}</p>}
     {loading && !products.length && <p role="status" className="sale-picker-note">Buscando productos…</p>}
     {!loading && !products.length && !error && <p className="sale-picker-note">
       {query ? 'No encontramos «' + query.trim() + '». Probá con otra palabra o pasá el código.' : 'Todavía no hay productos cargados.'}</p>}
     <ul className="sale-grid" aria-label="Productos" aria-busy={loading}>
-      {products.flatMap(product => opened?.product.id === product.id ? [card(product), sizes(opened)] : [card(product)])}
+      {products.map(card)}
     </ul>
     {hasMore && <button type="button" className="sale-more" disabled={loading}
       onClick={() => load(query.trim(), categoryId, products.length)}>{loading ? 'Cargando…' : 'Ver más productos'}</button>}

@@ -123,4 +123,4 @@
   border-radius: 999px; background: #fff; color: var(--ink, #20342d); font-size: 1rem; font-weight: 750; box-shadow: none; }
 .app-shell button.pos-seller-option:hover:not(:disabled) { border-color: #9dbbad; background: #f8fbf8; }
 .app-shell button.pos-seller-option[aria-pressed="true"] { border-color: var(--accent, #22664f); background: var(--accent, #22664f); color: #fff; }
-.pos-seller.missing legend::after { content: " · tocá quién vendió"; font-weight: 600; color: #9a5b00; }
+.pos-seller.missing legend::after { content: " · falta elegir"; font-weight: 600; color: #9a5b00; }
