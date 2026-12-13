@@ -100,20 +100,20 @@ function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; to
         ? <><b>Caja abierta</b>{session && hours ? ' desde las ' + hours.format(new Date(session.openedAt)) : ''}{cash.state.data.registers.items.length > 1 ? ' · ' + cash.state.data.open.name : ''}</>
         : <><b>Caja cerrada</b> · no se puede cobrar hasta abrirla</>}</span><b>Ver caja ›</b></a>}
     <div className="home-kpis">
-      <a className="home-kpi" href={routeHref('ventas')}>
+      {sales.state.status !== 'denied' && <a className="home-kpi" href={routeHref('ventas')}>
         <span>Vendiste hoy</span>
         {sales.state.status === 'ready' ? (() => {
           const { report, today } = sales.state.data;
           const rows = (report.dailyTotals ?? []).filter((entry) => entry.date === today);
           return rows.length ? rows.map((entry) => <span key={entry.currency} className="home-kpi-value"><b>{money(entry.netSales, entry.currency)}</b>
             <small>{plural(entry.saleCount, 'venta', 'ventas')}</small></span>) : <span className="home-kpi-value"><b>{currency} 0</b><small>Todavía no hubo ventas</small></span>;
-        })() : <span className="home-kpi-value"><b>…</b><small>{sales.state.status === 'denied' ? 'Sin permiso' : ' '}</small></span>}
-      </a>
-      <a className="home-kpi" href={routeHref('caja')}>
+        })() : <span className="home-kpi-value"><b>…</b><small> </small></span>}
+      </a>}
+      {cash.state.status !== 'denied' && <a className="home-kpi" href={routeHref('caja')}>
         <span>Efectivo en caja</span>
         <span className="home-kpi-value"><b>{session ? money(session.expectedCash, currency) : cash.state.status === 'ready' ? currency + ' 0' : '…'}</b>
           <small>{session ? 'Empezó con ' + money(session.openingCash, currency) : cash.state.status === 'ready' ? 'Caja cerrada' : ' '}</small></span>
-      </a>
+      </a>}
       {fiados.state.status !== 'denied' && <a className="home-kpi" href={routeHref('clientes', new URLSearchParams({ deben: '1' }))}>
         <span>Te deben</span>
         {fiados.state.status === 'ready' ? (() => {
@@ -132,7 +132,7 @@ function Dashboard({ branch, cart }: { branch: Store; cart?: { units: number; to
       </li>)}</ul>}
       {failed.map(([label, read]) => <p key={label} className="home-todo-error">No pudimos revisar {label}. <button type="button" onClick={read.retry}>Probar de nuevo</button></p>)}
       {!todos.length && loading && <p role="status" className="home-todo-empty">Revisando pendientes…</p>}
-      {!todos.length && !loading && !failed.length && <p className="home-todo-empty ok">No hay nada pendiente. ¡Buenas ventas!</p>}
+      {!todos.length && !loading && !failed.length && <p className="home-todo-empty ok">No hay nada pendiente.{sales.state.status !== 'denied' ? ' ¡Buenas ventas!' : ''}</p>}
     </section>
   </>;
 }
