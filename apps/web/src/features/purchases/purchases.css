@@ -351,3 +351,21 @@
 .receipt-table td[data-label="Precio de venta"] small { display: block; }
 .receipt-table input.qty { min-width: 64px; }
 .receipt-table input.cost { min-width: 96px; }
+
+/* Compras: what is on its way first, each with its own «Recibir». */
+.pc-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 16px; align-items: start; margin-bottom: 16px; }
+.pc-incoming { display: grid; gap: 10px; }
+.pc-incoming h3 { margin: 0; font-size: 1.05rem; color: var(--muted); }
+.pc-incoming ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pc-incoming li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.commercial-shell .pc-order { all: unset; cursor: pointer; flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pc-order small { color: var(--muted); }
+.pc-order:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 6px; }
+.commercial-shell .pc-receive { flex: none; min-height: 46px; padding: 0 20px; border-radius: 12px; }
+.pc-none { margin: 0; padding: 16px; border-radius: 14px; background: #e3f1e7; color: #1e5c40; font-weight: 600; }
+.pc-debt { display: grid; gap: 4px; padding: 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.pc-debt small { color: var(--muted); font-weight: 600; font-size: .9rem; }
+.pc-debt strong { font-size: 1.7rem; }
+.pc-debt span { color: var(--muted); font-size: .88rem; }
+.pc-debt .pu-link { justify-self: start; margin-top: 6px; }
+@media (max-width: 900px) { .pc-top { grid-template-columns: minmax(0, 1fr); } }

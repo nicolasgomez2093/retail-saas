@@ -35,6 +35,7 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; page?: PurchaseOrderPage; error?: string; denied?: boolean } | null>(null);
   const [overall, setOverall] = useState<PurchaseOrderPage['summary'] | null>(null);
+  const [incoming, setIncoming] = useState<PurchaseOrderPage | null>(null);
   const [detail, setDetail] = useState<{ order: PurchaseOrder; opener: HTMLElement | null } | null>(null);
   const [toast, setToast] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -68,6 +69,7 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
   useEffect(() => {
     let active = true;
     void api.purchaseOrders(store.id, 0, emptyFilters).then((loaded) => { if (active) setOverall(loaded.summary); }).catch(() => undefined);
+    void api.purchaseOrders(store.id, 0, { ...emptyFilters, status: 'pending' }).then((loaded) => { if (active) setIncoming(loaded); }).catch(() => undefined);
     return () => { active = false; };
   }, [store.id, revision]);
 
@@ -117,33 +119,46 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
       void api.purchaseOrder(store.id, id).then((order) => setDetail({ order, opener: null })).catch(() => undefined);
     }} />;
 
-  const dates = page && new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeZone: page.timezone });
+  const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeZone: page?.timezone ?? incoming?.timezone });
   const canManage = page?.canManage ?? false;
   return <section className="pu" aria-labelledby={uid + 'title'}>
     <header className="pu-head">
-      <div><h2 id={uid + 'title'} ref={listHeading} tabIndex={-1} className="cash-sr-only">Pedidos a proveedores</h2><p>Lo que pediste a tus proveedores y lo que ya llegó.</p></div>
+      <div><h2 id={uid + 'title'} ref={listHeading} tabIndex={-1} className="cash-sr-only">Pedidos a proveedores</h2><p>Recibí la mercadería cuando llega y anotá lo que les pagás.</p></div>
       <div className="pu-head-actions">
         {canManage && <button type="button" className="pu-btn primary" onClick={() => setScreen({ kind: 'new' })}>＋ Nuevo pedido</button>}
       </div>
     </header>
-    <div className="pu-metrics pu-metrics-4">
-      <div className="pu-metric"><small>Pedidos</small><strong>{overall?.orderCount ?? '—'}</strong><span>{overall ? overall.orderedUnits + ' u. pedidas' : 'Consultando…'}</span></div>
-      <div className="pu-metric"><small>Pendientes</small><strong>{overall?.pendingOrders ?? '—'}</strong><span>{overall ? overall.pendingUnits + ' u. por recibir' : ''}</span></div>
-      <div className="pu-metric"><small>Recibidos</small><strong>{overall?.receivedOrders ?? '—'}</strong><span>{overall ? overall.receivedUnits + ' u. ingresadas' : ''}</span></div>
-      <div className="pu-metric pu-metric-debt">
-        <small>Saldo a pagar a proveedores</small>
-        <strong>{overall ? moneyText(page?.currency ?? 'ARS', overall.balance) : '—'}</strong>
+    <div className="pc-top">
+      <section className="pc-incoming" aria-label="Por recibir">
+        <h3>Por recibir</h3>
+        {!incoming && <p className="pu-hint" role="status">Buscando pedidos…</p>}
+        {incoming && incoming.items.length === 0 && <p className="pc-none">No esperás mercadería. ✓</p>}
+        {incoming && incoming.items.length > 0 && <ul>{incoming.items.slice(0, 6).map((order) => {
+          const pending = pendingUnits(order);
+          return <li key={order.id}>
+            <button type="button" className="pc-order" onClick={(event) => setDetail({ order, opener: event.currentTarget })}>
+              <b>{order.supplierName}</b>
+              <small>Pedido {orderCode(order.number)} · {dates?.format(new Date(order.orderedAt))} · {pending} {pending === 1 ? 'prenda' : 'prendas'} por recibir</small>
+            </button>
+            {canManage && <button type="button" className="pc-receive" onClick={() => setScreen({ kind: 'receive', order })}>Recibir</button>}
+          </li>;
+        })}</ul>}
+        {incoming?.hasMore || (incoming && incoming.items.length > 6) ? <button type="button" className="pu-link" onClick={() => { setFilters({ ...filters, status: 'pending' }); setOffset(0); requestAnimationFrame(() => document.getElementById(uid + 'list')?.scrollIntoView({ behavior: 'smooth' })); }}>Ver todos los que faltan recibir</button> : null}
+      </section>
+      <aside className="pc-debt" aria-label="Lo que debés a proveedores">
+        <small>A proveedores les debés</small>
+        <strong>{overall ? moneyText(page?.currency ?? 'ARS', overall.balance) : '…'}</strong>
         <span>{overall ? [
           overall.ordersWithBalance === 1 ? '1 pedido con saldo' : overall.ordersWithBalance + ' pedidos con saldo',
           Number(overall.checksToClear) > 0 ? (overall.checksToClearCount === 1 ? '1 cheque' : overall.checksToClearCount + ' cheques') + ' a cobrar por ' + moneyText(page?.currency ?? 'ARS', overall.checksToClear) : '',
           overall.ordersWithoutTotal ? overall.ordersWithoutTotal + ' sin total' : '',
         ].filter(Boolean).join(' · ') : ''}</span>
-        {overall && overall.ordersWithBalance > 0 && filters.payment !== 'due' && <button type="button" className="pu-metric-link" onClick={() => { setFilters({ ...filters, payment: 'due' }); setOffset(0); }}>Ver pedidos con saldo <span aria-hidden="true">→</span></button>}
-      </div>
+        {overall && overall.ordersWithBalance > 0 && filters.payment !== 'due' && <button type="button" className="pu-link" onClick={() => { setFilters({ ...filters, payment: 'due' }); setOffset(0); requestAnimationFrame(() => document.getElementById(uid + 'list')?.scrollIntoView({ behavior: 'smooth' })); }}>Ver cuáles y pagar ›</button>}
+      </aside>
     </div>
-    <div className="pu-card">
+    <div className="pu-card" id={uid + 'list'}>
       <div className="pu-panelhead">
-        <div><h3>Órdenes de compra</h3><p>Proveedores y estado de recepción</p></div>
+        <div><h3>Todos los pedidos</h3><p>{overall ? overall.orderCount + ' pedidos · ' + overall.orderedUnits + ' u. pedidas · ' + overall.receivedUnits + ' u. ya ingresadas' : 'Proveedores y lo que llegó'}</p></div>
         {page && page.items.length > 0 && <button type="button" className="pu-link" disabled={exporting} onClick={() => void downloadCSV()}>{exporting ? 'Preparando CSV…' : 'Descargar CSV'}</button>}
       </div>
       <FilterBar label="Filtros de pedidos">

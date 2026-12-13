@@ -248,7 +248,7 @@ export function PurchaseReceiptForm({ order, onClose, onSaved }: {
               <div className="pu-label"><span>Completar rápido</span>
                 <div className="pu-actions" style={{ marginTop: 0 }}>
                   <button type="button" className="pu-btn" disabled={locked} onClick={() => setRows((current) => Object.fromEntries(lines.map((line) =>
-                    [line.item.id, { ...current[line.item.id], accepted: String(line.left) }])))}>Llegó todo lo pendiente</button>
+                    [line.item.id, { ...current[line.item.id], accepted: String(line.left) }])))}>Llegó todo</button>
                   <button type="button" className="pu-btn" disabled={locked} onClick={() => setRows((current) => Object.fromEntries(lines.map((line) =>
                     [line.item.id, { ...current[line.item.id], accepted: '' }])))}>Vaciar</button>
                 </div>
