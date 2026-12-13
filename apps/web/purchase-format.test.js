@@ -11,16 +11,17 @@ async function load(path, replace = {}) {
 }
 const decimal = await load('./src/shared/lib/decimal.ts');
 const quick = await load('./src/features/catalog/quickProduct.ts');
+const price = await load('./src/features/pos/priceDisplay.ts');
 const format = await import(await load('./src/features/purchases/purchaseFormat.ts', {
-  '../../shared/lib/decimal': decimal, '../catalog/quickProduct': quick,
+  '../../shared/lib/decimal': decimal, '../catalog/quickProduct': quick, '../pos/priceDisplay': price,
 }));
 
 test('calcula subtotales y totales en centavos exactos', () => {
   const lines = [[10, '9000.00'], [8, '9000.00'], [12, '21500.50'], [5, '40000.00']].map(([q, c]) => format.lineCents(q, c));
   assert.deepEqual(lines, [9000000n, 7200000n, 25800600n, 20000000n]);
-  assert.equal(format.money('ARS', format.sumCents(lines)), 'ARS 620.006');
+  assert.equal(format.money('ARS', format.sumCents(lines)), '$ 620.006');
   // 0,1 + 0,2 en punto flotante no da 0,3; en centavos sí.
-  assert.equal(format.money('ARS', format.sumCents([format.lineCents(1, '0.10'), format.lineCents(1, '0.20')])), 'ARS 0,30');
+  assert.equal(format.money('ARS', format.sumCents([format.lineCents(1, '0.10'), format.lineCents(1, '0.20')])), '$ 0,30');
   assert.equal(format.lineCents(3, null), null);
   assert.equal(format.sumCents([null, format.lineCents(2, '1.05')]), 210n);
 });
