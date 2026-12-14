@@ -16,11 +16,27 @@ import { cartTotals, lineTotal, validAdjustment, validDiscount, validQuantity } 
 import './pos-cart.css';
 import './sale.css';
 
-type CartLine = Selected & { quantity: string; price: string | null; discountPercent?: string };
+// available: units that can be sold from the sale's location when the line was added (undefined when it could not be read).
+type CartLine = Selected & { quantity: string; price: string | null; discountPercent?: string; available?: number };
 type ManualAdjustment = { mode: 'discount' | 'surcharge'; value: string };
 
 /** «Justo» plus the next round amounts a customer usually hands over (in minor units). */
 const wholeMoney = (minor: bigint) => '$ ' + (minor / 100n).toLocaleString('es-AR');
+type SavedCart = { cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null };
+function readSavedCart(key: string): SavedCart | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (!value || typeof value !== 'object' || !Array.isArray((value as SavedCart).cart)) return null;
+    const saved = value as SavedCart;
+    const cart = saved.cart.filter((line) => line && typeof line.id === 'string' && typeof line.product === 'string' && typeof line.quantity === 'string');
+    return cart.length ? { cart, customer: saved.customer ?? null, manualAdjustment: saved.manualAdjustment ?? null } : null;
+  } catch {
+    return null;
+  }
+}
+function onlyLeft(item: string, units: number) {
+  return units === 1 ? 'De ' + item + ' queda 1 sola.' : 'De ' + item + ' quedan ' + units + '.';
+}
 function quickBills(due: bigint) {
   const result = [due];
   for (const step of [1000n, 2000n, 5000n, 10000n, 20000n].map(value => value * 100n)) {
@@ -68,8 +84,8 @@ export function PointOfSale({ stores, settingsRevision, historyRevision, onSold,
   const storeId = pending && selected ? selected : picked;
   if (!storeId) return null;
 
-  const storeKey = 'retail:pos-favorites:v1:' + JSON.stringify([...favoriteScope, storeId]);
-  return <StorePOS key={storeKey} storeId={storeId} stores={stores} onStore={setSelected} onSold={onSold}
+  const storeKey = JSON.stringify([...favoriteScope, storeId]);
+  return <StorePOS key={storeKey} cartKey={'retail:pos-cart:v1:' + storeKey} storeId={storeId} stores={stores} onStore={setSelected} onSold={onSold}
     settingsRevision={settingsRevision} historyRevision={historyRevision} view={view} active={active} customerAccounts={customerAccounts} onCartChanged={onCartChanged}
     onPending={(locked, origin = 'vender') => {
       setSelected(storeId);
@@ -78,8 +94,8 @@ export function PointOfSale({ stores, settingsRevision, historyRevision, onSold,
     }} />;
 }
 
-function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, customerAccounts, onCartChanged, active }: {
-  active: boolean;
+function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision, historyRevision, onPending, view, customerAccounts, onCartChanged, active }: {
+  active: boolean; cartKey: string;
   onCartChanged: (storeId: string, summary: { units: number; total: string }) => void;
   customerAccounts: boolean;
   storeId: string; stores: Store[]; onStore: (id: string) => void; onSold: () => void;
@@ -97,9 +113,16 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const checkoutHeading = useRef<HTMLHeadingElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const cartHeading = useRef<HTMLHeadingElement>(null);
-  const [cart, setCart] = useState<CartLine[]>([]);
+  const [saved] = useState(() => readSavedCart(cartKey));
+  const [cart, setCart] = useState<CartLine[]>(() => saved?.cart ?? []);
   const [searchFocus, setSearchFocus] = useState(1);
   const [pickerKey, setPickerKey] = useState(0);
+  // Coming back to Vender reloads the products: stock may have changed in another screen meanwhile.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) setPickerKey((value) => value + 1);
+    wasActive.current = active;
+  }, [active]);
   const [toast, setToast] = useState('');
   const [toastKey, setToastKey] = useState(0);
   useEffect(() => {
@@ -139,7 +162,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const [tillError, setTillError] = useState('');
   const tillKey = useRef(crypto.randomUUID());
   const [method, setMethod] = useState<CheckoutMethod>('cash');
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<Customer | null>(() => saved?.customer ?? null);
   const [choosingCustomer, setChoosingCustomer] = useState(false);
   // Active sellers of the commerce; when there are any, every sale names one. Chosen again for each sale.
   const [sellers, setSellers] = useState<Seller[]>([]);
@@ -158,7 +181,7 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     document.addEventListener('visibilitychange', refresh);
     return () => document.removeEventListener('visibilitychange', refresh);
   }, []);
-  const [manualAdjustment, setManualAdjustment] = useState<ManualAdjustment | null>(null);
+  const [manualAdjustment, setManualAdjustment] = useState<ManualAdjustment | null>(() => saved?.manualAdjustment ?? null);
   const [methodAdjustments, setMethodAdjustments] = useState<Partial<PaymentAdjustments>>({});
   const [discountLine, setDiscountLine] = useState('');
   const [allocations, setAllocations] = useState<Partial<Record<SalePaymentMethod, string>>>({});
@@ -181,6 +204,15 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const [reservationLocked, setReservationLocked] = useState(false);
   const [returnLocked, setReturnLocked] = useState(false);
   const [reservation, setReservation] = useState<Reservation | null>(null);
+  // The cart survives a reload (F5) or a closed tab: it is kept in this browser until it is sold, put aside or emptied.
+  useEffect(() => {
+    try {
+      if (cart.length && !reservation) localStorage.setItem(cartKey, JSON.stringify({ cart, customer, manualAdjustment }));
+      else localStorage.removeItem(cartKey);
+    } catch {
+      // Without browser storage the cart still works; it just does not survive a reload.
+    }
+  }, [cart, customer, manualAdjustment, reservation, cartKey]);
   const [error, setError] = useState('');
   type SetupRead = { status: 'loading' | 'ready' | 'error' | 'denied' | 'session'; message?: string };
   const [setup, setSetup] = useState<{ cash: SetupRead; locations: SetupRead }>({ cash: { status: 'loading' }, locations: { status: 'loading' } });
@@ -230,6 +262,30 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   const activeSession = sessionId ? sessions.find((item) => item.openSessionId === sessionId) : sessions[0];
   const activeLocation = locationId ? locations.find((item) => item.id === locationId) : locations[0];
   const setupReady = active && setup.cash.status === 'ready' && setup.locations.status === 'ready';
+  // A cart brought back after a reload gets today's prices and stock before anything else.
+  const restoring = useRef(Boolean(saved));
+  useEffect(() => {
+    if (!restoring.current || !setupReady || !activeLocation) return;
+    restoring.current = false;
+    const lines = cart;
+    void Promise.all(lines.map((line) => Promise.all([
+      api.resolvePrice(storeId, line.id).catch(() => null), sellableAt(line.id, activeLocation.id),
+    ]))).then((results) => {
+      const short = lines.filter((line, index) => {
+        const available = results[index][1];
+        return available !== undefined && validQuantity(line.quantity) && Number(line.quantity) > available;
+      }).map((line) => line.product + (line.size ? ' ' + line.size : ''));
+      setCart((previous) => previous.map((line) => {
+        const index = lines.findIndex((entry) => entry.id === line.id);
+        if (index < 0) return line;
+        const [quote, available] = results[index];
+        const quantity = available !== undefined && available > 0 && validQuantity(line.quantity) && Number(line.quantity) > available ? String(available) : line.quantity;
+        return { ...line, quantity, available, price: quote ? quote.amount : line.price };
+      }));
+      if (short.length) setError('Recuperamos tu carrito, pero cambió el stock de: ' + short.join(', ') + '. Revisalo antes de cobrar.');
+    });
+    // Runs once, when the till and the locations are ready.
+  }, [setupReady, activeLocation]);
   const canSell = Boolean(setupReady && activeSession?.openSessionId && activeLocation);
   const locked = busy || uncertain || collectionLocked || reservationLocked || returnLocked || !setupReady;
   const currency = registers?.currency ?? '';
@@ -272,8 +328,13 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     setError('');
     setSale(null);
     const existing = cart.find((line) => line.id === selected.id);
+    const itemName = selected.product + (selected.size ? ' ' + selected.size : '');
     if (existing) {
-      notify('Sumaste otra ' + selected.product + (selected.size ? ' ' + selected.size : ''));
+      if (existing.available !== undefined && Number(existing.quantity) >= existing.available) {
+        setError(onlyLeft(itemName, existing.available));
+        return;
+      }
+      notify('Sumaste otra ' + itemName);
       setCart((previous) => previous.map((line) => line.id === selected.id && Number(line.quantity) < 2147483647
         ? { ...line, quantity: String((validQuantity(line.quantity) ? Number(line.quantity) : 0) + 1) }
         : line));
@@ -285,14 +346,30 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
     }
     setBusy(true);
     try {
-      const quote = await api.resolvePrice(storeId, selected.id);
-      setCart((previous) => [...previous, { ...selected, quantity: '1', price: quote.amount }]);
+      const [quote, available] = await Promise.all([api.resolvePrice(storeId, selected.id), sellableAt(selected.id, activeLocation.id)]);
+      if (available !== undefined && available <= 0) {
+        setError('No hay stock de ' + itemName + ' para vender.');
+        return;
+      }
+      setCart((previous) => [...previous, { ...selected, quantity: '1', price: quote.amount, available }]);
       if (quote.amount === null) setError(selected.product + ' no tiene precio en esta sucursal. Cargale precio en Productos.');
       else notify('Sumaste ' + selected.product + (selected.size ? ' ' + selected.size : ''));
     } catch (cause) {
       setError(message(cause));
     } finally {
       setBusy(false);
+    }
+  }
+
+  // Units of a variant that can be sold from this location; undefined when stock cannot be read (the server still checks).
+  async function sellableAt(variantId: string, location: string) {
+    try {
+      const detail = await api.existence(storeId, variantId);
+      const place = detail.locations.find((entry) => entry.id === location);
+      const units = place ? place.sellable : detail.item.sellable;
+      return Math.max(0, units ?? 0);
+    } catch {
+      return undefined;
     }
   }
 
@@ -519,9 +596,15 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
   }
 
   function changeQuantity(id: string, delta: number) {
+    const current = cart.find((line) => line.id === id);
+    if (current && delta > 0 && current.available !== undefined && Number(current.quantity) + delta > current.available) {
+      setError(onlyLeft(current.product + (current.size ? ' ' + current.size : ''), current.available));
+      return;
+    }
     setCart((previous) => previous.map((line) => {
       if (line.id !== id || !validQuantity(line.quantity)) return line;
       const next = Number(line.quantity) + delta;
+      if (delta > 0 && line.available !== undefined && next > line.available) return line;
       return next >= 1 && next <= 2147483647 ? { ...line, quantity: String(next) } : line;
     }));
   }
@@ -682,10 +765,16 @@ function StorePOS({ storeId, stores, onStore, onSold, settingsRevision, historyR
           : <div className="sale-stepper" role="group" aria-label={'Cantidad de ' + line.product}>
           <button type="button" aria-label="Una menos" disabled={locked || invalidQuantity || Number(line.quantity) <= 1}
             onClick={() => changeQuantity(line.id, -1)}>−</button>
-          <input type="number" aria-label={'Cantidad de ' + line.product} inputMode="numeric" value={line.quantity} min={1} max={2147483647} step={1}
+          <input type="number" aria-label={'Cantidad de ' + line.product} inputMode="numeric" value={line.quantity} min={1} max={line.available ?? 2147483647} step={1}
             required disabled={locked} aria-invalid={invalidQuantity} aria-describedby={invalidQuantity ? lineErrorId + '-quantity' : undefined}
-            onChange={(event) => setCart((previous) => previous.map((item) => item.id === line.id ? { ...item, quantity: event.target.value } : item))} />
-          <button type="button" aria-label="Una más" disabled={locked || invalidQuantity || Number(line.quantity) >= 2147483647}
+            onChange={(event) => {
+              const typed = event.target.value;
+              const capped = line.available !== undefined && validQuantity(typed) && Number(typed) > line.available;
+              if (capped) setError(onlyLeft(line.product + (line.size ? ' ' + line.size : ''), line.available!));
+              setCart((previous) => previous.map((item) => item.id === line.id ? { ...item, quantity: capped ? String(line.available) : typed } : item));
+            }} />
+          <button type="button" aria-label="Una más" title={line.available !== undefined && Number(line.quantity) >= line.available ? 'No hay más stock' : undefined}
+            disabled={locked || invalidQuantity || Number(line.quantity) >= Math.min(2147483647, line.available ?? 2147483647)}
             onClick={() => changeQuantity(line.id, 1)}>+</button>
         </div>}
         {!frozen && registers?.canDiscount && line.price !== null && <button type="button" className="sale-link-small" aria-expanded={editingDiscount}
