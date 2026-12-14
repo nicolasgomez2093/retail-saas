@@ -465,3 +465,10 @@
   padding: 0 38px 0 16px; border: 1px solid var(--control); border-radius: 12px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23123d33' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
   color: var(--side); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .commercial-shell .sale-view .sale-categories select[data-on] { border: 2px solid var(--green); background-color: var(--green-soft); padding-left: 15px; }
+/* «Más»: a chip that opens the rest of the categories as chips under the row. */
+.commercial-shell .sale-view .sale-categories .sale-more-toggle { display: inline-flex; align-items: center; gap: 8px; }
+.commercial-shell .sale-view .sale-categories .sale-more-toggle svg { flex: none; }
+.commercial-shell .sale-view .sale-more-panel { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 6px 18px rgb(20 50 40 / .06); }
+.commercial-shell .sale-view .sale-more-panel button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--control); background: #fff; color: var(--side); font-size: 15px; font-weight: 600; }
+.commercial-shell .sale-view .sale-more-panel button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); }
+.commercial-shell .sale-view .sale-more-panel button:hover:not([aria-pressed="true"]) { background: var(--bg); }

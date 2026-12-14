@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ApiError, api, type CatalogPreview, type Product, type ProductPhoto, type ResolvedPrice, type Term, type Variant } from '../../shared/api/client';
 import { cleanScan, takeScanned } from '../../shared/scanner';
 import { primaryLabel, variantLabel } from '../catalog/quickProduct';
@@ -22,6 +22,8 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Term[]>([]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreId = useId();
   const [products, setProducts] = useState<Product[]>([]);
   const [previews, setPreviews] = useState<CatalogPreview[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -154,6 +156,8 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
     return option.failed || priced(option) && (option.sellable ?? 0) > 0;
   }
 
+  const extraCategory = categories.slice(6).find(category => category.id === categoryId);
+
   function card(product: Product) {
     const preview = previews.find(entry => entry.productId === product.id);
     const available = preview?.stockReadable ? preview.available ?? 0 : null;
@@ -208,16 +212,19 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
       </label>
     </form>
     {categories.length > 0 && <div className="sale-categories" role="group" aria-label="Categorías">
-      <button type="button" aria-pressed={!categoryId} onClick={() => setCategoryId(null)}>Todo</button>
+      <button type="button" aria-pressed={!categoryId} onClick={() => { setCategoryId(null); setMoreOpen(false); }}>Todo</button>
       {categories.slice(0, 6).map(category => <button key={category.id} type="button" aria-pressed={categoryId === category.id}
         onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}>{category.name}</button>)}
-      {categories.length > 6 && <label><span className="pos-sr-only">Más categorías</span>
-        <select data-on={categoryId && !categories.slice(0, 6).some(category => category.id === categoryId) ? true : undefined}
-          value={categories.slice(0, 6).some(category => category.id === categoryId) ? '' : categoryId ?? ''}
-          onChange={event => setCategoryId(event.target.value || null)}>
-          <option value="">Más</option>
-          {categories.slice(6).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
-        </select></label>}
+      {categories.length > 6 && <button type="button" className="sale-more-toggle" aria-expanded={moreOpen} aria-controls={moreId}
+        aria-pressed={Boolean(extraCategory)} onClick={() => setMoreOpen(open => !open)}>
+        {extraCategory ? extraCategory.name : 'Más'}<span className="pos-sr-only"> categorías</span>
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d={moreOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></svg>
+      </button>}
+    </div>}
+    {/* The rest of the categories open under the row as the same chips, not as a native list. */}
+    {moreOpen && categories.length > 6 && <div id={moreId} className="sale-more-panel" role="group" aria-label="Más categorías">
+      {categories.slice(6).map(category => <button key={category.id} type="button" aria-pressed={categoryId === category.id}
+        onClick={() => { setCategoryId(categoryId === category.id ? null : category.id); setMoreOpen(false); }}>{category.name}</button>)}
     </div>}
     {opened && !sellableProducts.some(product => product.id === opened.product.id) && <div className="sale-sizes-alone">
       <div className="sale-sizes-title"><b>{opened.product.name}</b><button type="button" className="sale-x" aria-label="Cerrar talles" onClick={() => setOpened(null)}>×</button></div>
