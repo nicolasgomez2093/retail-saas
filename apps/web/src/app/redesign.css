@@ -84,3 +84,8 @@ main.app-shell.commercial-shell .sale-search input:is(:hover, :focus-visible) { 
 main.app-shell.commercial-shell .sale-search label { transition: border-color .12s, box-shadow .12s; }
 main.app-shell.commercial-shell .sale-search label:hover { border-color: var(--green-dark); }
 main.app-shell.commercial-shell .sale-search label:focus-within { border-color: var(--green); box-shadow: 0 0 0 4px #d5ebe2; }
+
+/* Inputs drawn borderless inside their own box (search bars, steppers, money fields): the box shows the state, not the input. */
+main.app-shell.commercial-shell :is(.pu-search, .fb-dates, .fb-chips > label, .sale-stepper, .pg-stepper, .pu-pay-amount-field, .cd-money, .qa-money) input:is(:hover, :focus-visible) { box-shadow: none; outline: none; }
+main.app-shell.commercial-shell .pu-search:hover { border-color: #9fb4ab; }
+main.app-shell.commercial-shell .pu-search:focus-within { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px #d5ebe2; background: #fff; }
