@@ -182,6 +182,9 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     return () => document.removeEventListener('visibilitychange', refresh);
   }, []);
   const [manualAdjustment, setManualAdjustment] = useState<ManualAdjustment | null>(() => saved?.manualAdjustment ?? null);
+  // The hand-made discount or surcharge stays open while it is being typed; only the seller closes it.
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [otherOpen, setOtherOpen] = useState(false);
   const [methodAdjustments, setMethodAdjustments] = useState<Partial<PaymentAdjustments>>({});
   const [discountLine, setDiscountLine] = useState('');
   const [allocations, setAllocations] = useState<Partial<Record<SalePaymentMethod, string>>>({});
@@ -646,6 +649,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     setCustomer(null);
     setSellerId('');
     setManualAdjustment(null);
+    setOtherOpen(false);
+    setAdjustOpen(false);
     setError('');
     setConfirmClear(false);
     setReserving(false);
@@ -736,6 +741,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const locationErrorId = locationId && !activeLocation ? instanceId + '-location-error' : undefined;
   const freeRegisters = registers?.items.filter(item => !item.openSessionId) ?? [];
   const discountChips = [5, 10, 15, 20];
+  // «Otro» stays open once chosen, even when the number typed matches a chip (5, 10…) or it is a surcharge.
+  const otherAdjustment = Boolean(manualAdjustment) && (otherOpen || manualAdjustment!.mode === 'surcharge' || !discountChips.map(String).includes(manualAdjustment!.value));
   const amountDue = cartValid && due >= 0n ? display(decimalText(due)) : '';
   if (active && [setup.cash, setup.locations].some(read => read.status === 'denied' || read.status === 'session')) {
     return <div role="alert" className="pos-operation-error"><p>{[setup.cash,setup.locations].find(read => read.status === 'session' || read.status === 'denied')?.message}</p>
@@ -935,14 +942,14 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
               {!paymentVisible && !reservation && registers?.canDiscount && (discountOpen || manualAdjustment) && <div className="sale-discounts" role="group" aria-label="Descuento a toda la venta">
                 <span>Descuento</span>
                 {discountChips.map(percent => {
-                  const on = manualAdjustment?.mode === 'discount' && manualAdjustment.value === String(percent);
+                  const on = !otherAdjustment && manualAdjustment?.mode === 'discount' && manualAdjustment.value === String(percent);
                   return <button key={percent} type="button" aria-pressed={on} disabled={locked}
-                    onClick={() => { setManualAdjustment(on ? null : { mode: 'discount', value: String(percent) }); setAllocations({}); setTender(''); }}>{percent} %</button>;
+                    onClick={() => { setOtherOpen(false); setManualAdjustment(on ? null : { mode: 'discount', value: String(percent) }); setAllocations({}); setTender(''); }}>{percent} %</button>;
                 })}
-                <button type="button" aria-pressed={Boolean(manualAdjustment && !discountChips.map(String).includes(manualAdjustment.value))} disabled={locked}
-                  onClick={() => setManualAdjustment(manualAdjustment && !discountChips.map(String).includes(manualAdjustment.value) ? null : { mode: 'discount', value: '' })}>Otro</button>
+                <button type="button" aria-pressed={otherAdjustment} disabled={locked}
+                  onClick={() => { setOtherOpen(!otherAdjustment); setManualAdjustment(otherAdjustment ? null : { mode: 'discount', value: '' }); setAllocations({}); setTender(''); }}>Otro</button>
               </div>}
-              {!paymentVisible && manualAdjustment && !discountChips.map(String).includes(manualAdjustment.value) && <div className="sale-adjust-other">
+              {!paymentVisible && manualAdjustment && otherAdjustment && <div className="sale-adjust-other">
                 <div role="group" aria-label="Tipo de ajuste" className="sale-segment">
                   <button type="button" aria-pressed={manualAdjustment.mode === 'discount'} disabled={locked || !registers?.canDiscount}
                     onClick={() => setManualAdjustment({ ...manualAdjustment, mode: 'discount' })}>Descuento</button>
@@ -1000,7 +1007,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                     {cashIssue && <p id={instanceId + '-cash-error'} role="alert" className="sale-note-error">
                       {cashIssue.message}{cashIssue.missing !== undefined && ' Faltan ' + display(decimalText(cashIssue.missing)) + '.'}</p>}
                   </div>}
-                  <details className="sale-more-options" open={manualAdjustment !== null && !manualValid || undefined}>
+                  <details className="sale-more-options" open={adjustOpen || manualAdjustment !== null && !manualValid}
+                    onToggle={(event) => setAdjustOpen(event.currentTarget.open)}>
                     <summary>Descuento o recargo a mano</summary>
                     <div className="sale-adjust-other">
                       <div role="group" aria-label="Tipo de ajuste" className="sale-segment">
