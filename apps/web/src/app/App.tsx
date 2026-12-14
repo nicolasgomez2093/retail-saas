@@ -314,7 +314,7 @@ export function App() {
       {identity ? (
         <>
           <button type="button" className="skip-link" onClick={() => heading.current?.focus()}>Ir al contenido</button>
-          <Navigation destination={activeNavigation} branchId={branch?.id} storeName={branch?.name} user={identity.name} busy={busy}
+          <Navigation destination={activeNavigation} branchId={branch?.id} user={identity.name} busy={busy}
             onLogout={() => void logout()} onCurrentLink={() => { if (!isCatalogHash(window.location.hash)) heading.current?.focus(); }} />
           <div className="workspace" id="workspace">
             <header className="workspace-header">

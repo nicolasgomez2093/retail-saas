@@ -149,8 +149,8 @@ export function SalesShortcut({ branchId, primary = false, label = 'Ir a vender'
   return <a className={primary ? 'primary-link' : 'primary-link workspace-shortcut'} href="#/vender">{icon && <span aria-hidden="true">{icon}</span>}{label}</a>;
 }
 
-export function Navigation({ destination, branchId, storeName, user, busy, onLogout, onCurrentLink }: {
-  destination: ReturnType<typeof navigationContext>; branchId?: string; storeName?: string; user: string; busy: boolean;
+export function Navigation({ destination, branchId, user, busy, onLogout, onCurrentLink }: {
+  destination: ReturnType<typeof navigationContext>; branchId?: string; user: string; busy: boolean;
   onLogout: () => void; onCurrentLink: () => void;
 }) {
   useSyncExternalStore(subscribeNavigationAccess, navigationAccessVersion);
@@ -213,8 +213,7 @@ export function Navigation({ destination, branchId, storeName, user, busy, onLog
   const initials = user.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase() || 'U';
   return <>
     <aside className="sidebar retail-sidebar reference-sidebar">
-      <div className="brand side-brand" aria-label="Retail"><span className="side-brand-mark" aria-hidden="true">{([...(storeName ?? 'R')][0] ?? 'R').toUpperCase()}</span>
-        <span><b>{storeName ?? 'Mi tienda'}</b><small>retail</small></span></div>
+      <div className="brand" aria-label="Retail">retail<span className="commercial-brand-dot">•</span></div>
       <nav id="retail-navigation" className="retail-navigation" aria-label="Navegación principal">
         {desktopEntries.filter(entry => entryAccess(entry, branchId) !== 'denied').map(entry => renderEntry(entry))}
       </nav>

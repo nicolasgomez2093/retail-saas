@@ -912,7 +912,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
         onOpenProduct={id => { listOrigin.current = null; openProduct(id); }}
         onCreated={() => { reloadList(); onInventoryChanged(); }} />}
       {(detail || (form && form !== 'quick')) && <button type="button" className="products-back" disabled={busy} onClick={backToList}>‹ Productos</button>}
-      {recordReadable && detail && <div className="commercial-product-heading" key={detail.product.id}>
+      {recordReadable && detail && <div className="commercial-product-heading" key={'heading:' + detail.product.id}>
         <div><small>Ficha comercial · {branch?.name ?? 'Sin sucursal'}</small><h2>{detail.product.name}</h2>
           {Array.from(detail.product.name).length > 45 && <details className="commercial-full-name">
             <summary>Ver nombre completo</summary><p>{detail.product.name}</p>
@@ -932,7 +932,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       </div>}
       <div className={detail ? 'commercial-workspace-layout' : ''}>
       <div className="commercial-workspace-main">
-      {recordReadable && detail && authorizedBranch && workspaceTab === 'stock' && <ProductAtAGlance key={detail.product.id} detail={detail} branch={authorizedBranch}
+      {recordReadable && detail && authorizedBranch && workspaceTab === 'stock' && <ProductAtAGlance key={'glance:' + detail.product.id} detail={detail} branch={authorizedBranch}
         revision={priceRevision + stockRevision + commercialRevision}
         onPrices={() => setWorkspaceTab('precios')} onLabels={() => setWorkspaceTab('etiquetas')}
         onMovements={() => { window.location.hash = movementPath.slice(1) + '?' + new URLSearchParams({ q: detail.product.name }); }}
@@ -963,7 +963,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       )}
       </div>
       <div hidden={workspaceTab !== 'variantes'}>
-      {recordReadable && detail && form === 'matrix' && <VariantMatrix key={detail.product.id} productId={detail.product.id}
+      {recordReadable && detail && form === 'matrix' && <VariantMatrix key={'matrix:' + detail.product.id} productId={detail.product.id}
         masters={attributes.data} masterError={attributes.error} reloadMasters={attributes.retry} manage={canManage}
         protect={protectMatrix} expire={expireCatalog}
         onClose={() => {
@@ -1057,7 +1057,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
           )}
           </div>
           <div hidden={workspaceTab !== 'general'}>
-          <ProductPhotos key={detail.product.id} product={detail.product} images={detail.images} canManage={canManage} active={active}
+          <ProductPhotos key={'photos:' + detail.product.id} product={detail.product} images={detail.images} canManage={canManage} active={active}
             onChanged={(images) => setDetail((current) =>
               current?.product.id === detail.product.id ? { ...current, images } : current)} />
           </div>
@@ -1102,7 +1102,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
           </div>
         </section>
       )}
-      {recordReadable && detail && authorizedBranch && <CommercialProductPanels key={detail.product.id}
+      {recordReadable && detail && authorizedBranch && <CommercialProductPanels key={'panels:' + detail.product.id}
         detail={detail} branch={authorizedBranch} active={active && access !== 'verify'} tab={workspaceTab} scope={scope}
         context={context} revision={priceRevision + stockRevision + commercialRevision} access={priceAccess}
         recoveryScope={recoveryScope} onBusy={onInventoryBusy} onChanged={() => {
