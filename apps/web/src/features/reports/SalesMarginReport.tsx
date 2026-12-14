@@ -25,11 +25,11 @@ const salePageSize = 8;
 type View = 'sales' | 'best' | 'collections' | 'purchases' | 'receivables' | 'sellers';
 type Period = 'today' | 'yesterday' | 'week' | 'month30' | 'month' | 'custom';
 const views: { id: View; label: string; hint: string }[] = [
-  { id: 'sales', label: '¿Cuánto vendí?', hint: 'Lo vendido, fiado incluido' },
-  { id: 'best', label: '¿Qué se vende?', hint: 'Por talle y color' },
-  { id: 'collections', label: '¿Cuánto entró?', hint: 'Por medio de pago' },
-  { id: 'purchases', label: '¿Cuánto compré?', hint: 'La mercadería recibida' },
-  { id: 'receivables', label: '¿Quién me debe?', hint: 'Los fiados' },
+  { id: 'sales', label: 'Ventas', hint: 'Lo vendido, fiado incluido' },
+  { id: 'best', label: 'Más vendidos', hint: 'Por talle y color' },
+  { id: 'collections', label: 'Cobros', hint: 'El dinero que entró y salió' },
+  { id: 'purchases', label: 'Compras', hint: 'La mercadería recibida' },
+  { id: 'receivables', label: 'Fiados', hint: 'Lo que deben los clientes' },
   { id: 'sellers', label: 'Vendedores', hint: 'Comisiones y pagos' },
 ];
 const periods: { id: Period; label: string }[] = [

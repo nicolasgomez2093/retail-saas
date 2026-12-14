@@ -93,3 +93,39 @@
 .sc-note { min-width: 110px; }
 .sc-row-actions { white-space: normal; }
 .app-shell .sc-row-actions button { display: block; width: 100%; margin: 0 0 4px; }
+
+/* Redesign: one card per seller. Name and commission on top, the figures in one line, payment state and actions at the foot. */
+main.app-shell.commercial-shell .sc-list { display: grid; gap: 0; }
+main.app-shell.commercial-shell .sc-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "figures figures" "state state"; gap: 14px 20px; align-items: start; padding: 20px 22px; background: #fff; border-top: 1px solid var(--line-soft); }
+main.app-shell.commercial-shell .sc-row.paid { background: #fff; }
+main.app-shell.commercial-shell .sc-name { grid-area: name; gap: 2px; }
+main.app-shell.commercial-shell .sc-name b { font-size: 18px; font-weight: 700; }
+main.app-shell.commercial-shell .sc-name small { font-size: 14px; }
+main.app-shell.commercial-shell .sc-figures { grid-area: figures; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 14px 16px; border-radius: 12px; background: var(--bg); }
+main.app-shell.commercial-shell .sc-figures dt { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+main.app-shell.commercial-shell .sc-figures dd { font-size: 17px; font-weight: 700; color: var(--ink); }
+main.app-shell.commercial-shell .sc-figures .sc-commission dd { font-size: 20px; color: var(--green); }
+main.app-shell.commercial-shell .sc-state { grid-area: state; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+main.app-shell.commercial-shell .sc-state p { font-size: 15px; }
+main.app-shell.commercial-shell .sc-state .sc-paid { color: var(--ok); font-weight: 600; }
+main.app-shell.commercial-shell .sc-state small { font-size: 13px; font-weight: 500; }
+main.app-shell.commercial-shell .sc-state small.warn { color: var(--warn); }
+main.app-shell.commercial-shell .sc-actions { gap: 8px; margin-left: auto; }
+main.app-shell.commercial-shell .sc-actions .pu-btn { min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 15px; font-weight: 600; }
+main.app-shell.commercial-shell .sc .sc-arrow { width: 40px; height: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--control); background: #fff; color: var(--side); font-size: 20px; }
+main.app-shell.commercial-shell .sc .sc-arrow:disabled { opacity: .4; }
+main.app-shell.commercial-shell .sc-current b { font-size: 16px; }
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .sc-row { padding: 16px; }
+  main.app-shell.commercial-shell .sc-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  main.app-shell.commercial-shell .sc-figures .sc-commission { grid-column: 1 / -1; }
+  main.app-shell.commercial-shell .sc-actions { margin-left: 0; width: 100%; }
+  main.app-shell.commercial-shell .sc-actions .pu-btn { flex: 1 1 auto; }
+  main.app-shell.commercial-shell .sc-current { min-width: 0; flex: 1; }
+  main.app-shell.commercial-shell .sc-stepper { width: 100%; }
+}
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .sc-figures dt { white-space: normal; }
+  main.app-shell.commercial-shell .sc-total { padding: 0; margin: 0; text-align: left; justify-items: start; }
+  main.app-shell.commercial-shell .sc-total small { margin: 0; padding: 0; }
+}
