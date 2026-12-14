@@ -46,8 +46,8 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
     const ticket = ++generation.current;
     setLoading(true);
     setError('');
-    // With nothing typed, only what can be sold now; a search or a scan also shows what ran out, so the seller can say so.
-    void api.products(text, offset, category ? { categoryId: category, brandId: null } : undefined, storeId, text ? undefined : { stock: 'in' }).then(page => {
+    // Only what can be sold now, also when searching.
+    void api.products(text, offset, category ? { categoryId: category, brandId: null } : undefined, storeId, { stock: 'in' }).then(page => {
       if (ticket !== generation.current) return;
       setProducts(previous => offset ? [...previous, ...page.items] : page.items);
       setPreviews(previous => offset ? [...previous, ...(page.previews ?? [])] : page.previews ?? []);
@@ -100,7 +100,7 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
     }).catch(cause => {
       if (cause instanceof ApiError && cause.status === 404) {
         if (scanned) setError('No encontramos el código ' + code + '.');
-        else if (products.length === 1) void openProduct(products[0]);
+        else if (sellableProducts.length === 1) void openProduct(sellableProducts[0]);
       } else setError(problem(cause));
     }).finally(() => {
       setAdding(false);
@@ -138,6 +138,16 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
       setError(problem(cause));
     }
   }
+
+  // The server counts stock anywhere in the branch (a back room too); here only units that can be sold count.
+  const sellableProducts = products.filter(product => {
+    const preview = previews.find(entry => entry.productId === product.id);
+    return !(preview?.stockReadable && (preview.available ?? 0) <= 0);
+  });
+  useEffect(() => {
+    if (!loading && hasMore && sellableProducts.length < 12) load(query.trim(), categoryId, products.length);
+    // Fill the list when a page brought mostly products with stock only in the back room.
+  }, [loading, hasMore, sellableProducts.length]);
 
   const priced = (option: Option) => option.price?.amount != null;
   function canAdd(option: Option) {
@@ -208,15 +218,15 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
           {categories.slice(6).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
         </select></label>}
     </div>}
-    {opened && !products.some(product => product.id === opened.product.id) && <div className="sale-sizes-alone">
+    {opened && !sellableProducts.some(product => product.id === opened.product.id) && <div className="sale-sizes-alone">
       <div className="sale-sizes-title"><b>{opened.product.name}</b><button type="button" className="sale-x" aria-label="Cerrar talles" onClick={() => setOpened(null)}>×</button></div>
       {sizes(opened)}</div>}
     {error && <p role="alert" className="sale-picker-error">{error}</p>}
-    {loading && !products.length && <p role="status" className="sale-picker-note">Buscando productos…</p>}
-    {!loading && !products.length && !error && <p className="sale-picker-note">
-      {query ? 'No encontramos «' + query.trim() + '». Probá con otra palabra o pasá el código.' : 'Todavía no hay productos cargados.'}</p>}
+    {loading && !sellableProducts.length && <p role="status" className="sale-picker-note">Buscando productos…</p>}
+    {!loading && !sellableProducts.length && !error && <p className="sale-picker-note">
+      {query ? 'No hay productos con stock que coincidan con «' + query.trim() + '». Probá con otra palabra o pasá el código.' : 'No hay productos con stock en esta sucursal.'}</p>}
     <ul className="sale-grid" aria-label="Productos" aria-busy={loading}>
-      {products.map(card)}
+      {sellableProducts.map(card)}
     </ul>
     {hasMore && <button type="button" className="sale-more" disabled={loading}
       onClick={() => load(query.trim(), categoryId, products.length)}>{loading ? 'Cargando…' : 'Ver más productos'}</button>}
