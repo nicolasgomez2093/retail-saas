@@ -212,9 +212,10 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
       {categories.slice(0, 6).map(category => <button key={category.id} type="button" aria-pressed={categoryId === category.id}
         onClick={() => setCategoryId(categoryId === category.id ? null : category.id)}>{category.name}</button>)}
       {categories.length > 6 && <label><span className="pos-sr-only">Más categorías</span>
-        <select value={categories.slice(0, 6).some(category => category.id === categoryId) ? '' : categoryId ?? ''}
+        <select data-on={categoryId && !categories.slice(0, 6).some(category => category.id === categoryId) ? true : undefined}
+          value={categories.slice(0, 6).some(category => category.id === categoryId) ? '' : categoryId ?? ''}
           onChange={event => setCategoryId(event.target.value || null)}>
-          <option value="">Más categorías</option>
+          <option value="">Más</option>
           {categories.slice(6).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
         </select></label>}
     </div>}

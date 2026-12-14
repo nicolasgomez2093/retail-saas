@@ -460,3 +460,8 @@
   .commercial-shell .sale-view .sale-categories { flex-wrap: nowrap; overflow-x: auto; margin-right: -14px; padding-right: 14px; scroll-snap-type: x proximity; }
   .commercial-shell .sale-view .sale-categories > * { scroll-snap-align: start; }
 }
+/* «Más» looks like one more category chip: same height, weight and border, a soft chevron, as wide as its text. */
+.commercial-shell .sale-view .sale-categories select { appearance: none; -webkit-appearance: none; field-sizing: content; width: auto; min-width: 0; min-height: 44px; margin: 0;
+  padding: 0 38px 0 16px; border: 1px solid var(--control); border-radius: 12px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23123d33' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
+  color: var(--side); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.commercial-shell .sale-view .sale-categories select[data-on] { border: 2px solid var(--green); background-color: var(--green-soft); padding-left: 15px; }
