@@ -170,6 +170,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
       probe('stores', branchId);
       probe('users', branchId);
       probe('storefront', branchId);
+      probe('prices', branchId);
       probe('catalog', branchId);
       probe('reports', branchId);
       if (destination.entry.access) probe(destination.entry.access, branchId);
@@ -210,6 +211,12 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
     </a>;
   }
 
+  // «Más» only when it leads somewhere; while access is still being checked it stays, to avoid flicker.
+  function hasMore(mobile: boolean) {
+    const { cards, admin } = hubContent(branchId, mobile);
+    return cards.length > 0 || admin.length > 0;
+  }
+
   const initials = user.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase() || 'U';
   return <>
     <aside className="sidebar retail-sidebar reference-sidebar">
@@ -220,7 +227,7 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
       <footer className="reference-sidebar-footer">
         {entryAccess({ label: 'Tienda online', route: 'tienda', access: 'storefront' }, branchId) !== 'denied' && renderEntry({ label: 'Tienda online', route: 'tienda', access: 'storefront' })}
         {entryAccess({ label: 'Configuración', route: 'configuracion' }, branchId) !== 'denied' ? renderEntry({ label: 'Configuración', route: 'configuracion' })
-          : renderEntry({ label: 'Más opciones', route: 'gestion' })}
+          : hasMore(false) && renderEntry({ label: 'Más opciones', route: 'gestion' })}
         <details className="navigation-account">
           <summary aria-label={'Cuenta de ' + user}><span aria-hidden="true">{initials}</span><strong>{user}<small>Tocá para salir</small></strong></summary>
           <button type="button" disabled={busy} onClick={onLogout}>Cerrar sesión</button>
@@ -228,29 +235,38 @@ export function Navigation({ destination, branchId, user, busy, onLogout, onCurr
       </footer>
     </aside>
     <nav className="mobile-bottom-nav retail-bottom-nav reference-bottom" aria-label="Accesos rápidos">
-      {[...shownMobile, { label: 'Más', route: 'gestion' } as Entry].map(entry => renderEntry(entry, true))}
+      {[...shownMobile, ...(hasMore(true) ? [{ label: 'Más', route: 'gestion' } as Entry] : [])].map(entry => renderEntry(entry, true))}
     </nav>
   </>;
 }
 
-export function ManagementHub({ branchId }: { branchId?: string }) {
-  useSyncExternalStore(subscribeNavigationAccess, navigationAccessVersion);
-  // Only what the menu on screen does not already show.
-  const hubSkip: Destination[] = (window.matchMedia('(max-width: 760px)').matches
+const hubCards: (Entry & { description: string })[] = [
+  { route: 'caja', access: 'cash', label: 'Caja y movimientos', description: 'Apertura, cierre y arqueo' },
+  { route: 'compras', access: 'purchases', label: 'Compras y proveedores', description: 'Pedidos y recepción' },
+  { route: 'reportes', access: 'reports', label: 'Reportes', description: 'Ventas e indicadores' },
+  { route: 'productos', access: 'catalog', label: 'Productos', description: 'Artículos, talles, precios y stock' },
+  { route: 'clientes', access: 'cash', label: 'Clientes', description: 'Contactos y saldos' },
+  { route: 'tienda', access: 'storefront', label: 'Tienda online', description: 'Catálogo público y pedidos por WhatsApp' },
+];
+
+/** What «Más opciones» would show: sections the user may open that the menu on screen does not already list. */
+function hubContent(branchId: string | undefined, mobile: boolean) {
+  const skip: Destination[] = (mobile
     ? mobileEntries.filter(entry => entryAccess(entry, branchId) !== 'denied').slice(0, 4)
     : desktopEntries.filter(entry => entryAccess(entry, branchId) !== 'denied')).map(entry => entry.route);
-  const cards: (Entry & { description: string })[] = [
-    { route: 'caja', access: 'cash', label: 'Caja y movimientos', description: 'Apertura, cierre y arqueo' },
-    { route: 'compras', access: 'purchases', label: 'Compras y proveedores', description: 'Pedidos y recepción' },
-    { route: 'reportes', access: 'cash', label: 'Reportes', description: 'Ventas e indicadores' },
-    { route: 'productos', label: 'Productos', description: 'Artículos, talles, precios y stock' },
-    { route: 'clientes', access: 'cash', label: 'Clientes', description: 'Contactos y saldos' },
-    { route: 'tienda', access: 'storefront', label: 'Tienda online', description: 'Catálogo público y pedidos por WhatsApp' },
-  ];
+  const cards = hubCards.filter(card => entryAccess(card, branchId) !== 'denied' && !skip.includes(card.route));
+  const admin = [{ label: 'Listas de precios', route: 'configuracion/precios', access: 'prices' } as Entry, { label: 'Configuración', route: 'configuracion' } as Entry]
+    .filter(entry => entryAccess(entry, branchId) !== 'denied');
+  return { cards, admin };
+}
+
+export function ManagementHub({ branchId }: { branchId?: string }) {
+  useSyncExternalStore(subscribeNavigationAccess, navigationAccessVersion);
+  const { cards } = hubContent(branchId, window.matchMedia('(max-width: 760px)').matches);
   return <>
     <p className="reference-management-intro">Herramientas para operar y administrar tu comercio.</p>
     <nav className="commercial-management reference-management" aria-label="Operaciones de gestión">
-      {cards.filter(card => entryAccess(card, branchId) !== 'denied' && !hubSkip.includes(card.route)).map(card => {
+      {cards.map(card => {
         const access = entryAccess(card, branchId);
         return <a key={card.route} href={routeHref(card.route)} aria-disabled={access !== 'allowed' || undefined}
           onClick={event => {
