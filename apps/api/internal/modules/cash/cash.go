@@ -79,7 +79,7 @@ func CanDiscount(ctx context.Context, tx pgx.Tx, actor auth.Identity) (bool, err
 	var allowed bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (
         SELECT 1 FROM user_roles WHERE tenant_id=$1 AND user_id=$2
-        AND role_code IN ('OWNER','STORE_MANAGER')
+        AND role_code IN ('OWNER','STORE_MANAGER','COUNTER')
     )`, actor.TenantID, actor.UserID).Scan(&allowed)
 	return allowed, err
 }

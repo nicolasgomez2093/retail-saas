@@ -87,7 +87,7 @@ func loadScope(ctx context.Context, tx pgx.Tx, actor auth.Identity) (scope, erro
 	}
 	allowed.roles = []string{"CASHIER", "INVENTORY_OPERATOR"}
 	if allowed.tenantWide {
-		allowed.roles = append(allowed.roles, "STORE_MANAGER")
+		allowed.roles = append(allowed.roles, "COUNTER", "STORE_MANAGER")
 	}
 	rows, err := tx.Query(ctx, `
 		SELECT s.id,s.code,s.name FROM stores s

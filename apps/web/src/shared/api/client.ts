@@ -1,7 +1,7 @@
 import { httpErrorMessage } from '../lib/httpErrorMessage';
 import { trackNavigationRead } from './navigationAccess';
 
-export type StaffRole = 'CASHIER' | 'INVENTORY_OPERATOR' | 'STORE_MANAGER';
+export type StaffRole = 'CASHIER' | 'COUNTER' | 'INVENTORY_OPERATOR' | 'STORE_MANAGER';
 export type Staff = {
   id: string;
   name: string;

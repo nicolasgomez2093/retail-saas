@@ -5,6 +5,7 @@ import { api, ApiError, type Directory, type Staff, type StaffChanges, type Stor
 const roleLabels: Record<string, string> = {
   STORE_MANAGER: 'Encargado de sucursal',
   CASHIER: 'Cajero',
+  COUNTER: 'Mostrador (vende, descuenta y ve todas las cajas)',
   INVENTORY_OPERATOR: 'Operador de inventario',
 };
 

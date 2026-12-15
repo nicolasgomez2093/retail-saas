@@ -626,6 +626,35 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		}
 	})
 
+	t.Run("Rol Mostrador", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{"name": "Mostrador", "email": "mostrador@example.test", "role": "COUNTER",
+			"password": staffPassword, "storeIds": []string{one.StoreID}})
+		request("POST", "/api/v1/users", strings.Replace(string(body), "mostrador@", "otro-mostrador@", 1), manager, 403)
+		request("POST", "/api/v1/users", string(body), owner, 201)
+		counter := loginAs("tienda-uno", "mostrador@example.test", staffPassword)
+		for actor, want := range map[*http.Cookie]string{counter: `"canDiscount":true`, cashier: `"canDiscount":false`} {
+			if got := request("GET", "/api/v1/cash-registers?store_id="+one.StoreID, "", actor, 200).Body.String(); !strings.Contains(got, want) {
+				t.Fatalf("descuentos: esperado %s en %s", want, got)
+			}
+		}
+		// Sees the sales of a cash session opened by someone else.
+		var cashierSale string
+		if err := db.QueryRow(ctx, "SELECT s.id FROM sales s JOIN cash_sessions cs ON cs.id=s.cash_session_id JOIN users u ON u.id=cs.opened_by WHERE u.email='cashier@example.test' LIMIT 1").Scan(&cashierSale); err != nil {
+			t.Fatal(err)
+		}
+		if got := request("GET", "/api/v1/sales?store_id="+one.StoreID+"&limit=100", "", counter, 200).Body.String(); !strings.Contains(got, cashierSale) {
+			t.Fatalf("el mostrador debería ver las ventas de toda la sucursal: %s", got)
+		}
+		detail := request("GET", "/api/v1/sales/"+cashierSale+"?store_id="+one.StoreID, "", counter, 200).Body.String()
+		if !strings.Contains(detail, `"canVoid":false`) || !strings.Contains(detail, `"canEdit":false`) {
+			t.Fatalf("el mostrador no edita ni anula: %s", detail)
+		}
+		request("POST", "/api/v1/sales/"+cashierSale+"/void", `{"storeId":"`+one.StoreID+`","reason":"No corresponde"}`, counter, 403)
+		request("PUT", "/api/v1/settings/seller-commission", `{"percent":"10"}`, counter, 403)
+		request("POST", "/api/v1/locations", `{"storeId":"`+one.StoreID+`","code":"X","name":"X","type":"sales_floor","isSellable":true}`, counter, 403)
+		request("GET", "/api/v1/users", "", counter, 403)
+	})
+
 	t.Run("Corregir venta", func(t *testing.T) {
 		execSQL(t, ctx, db, "UPDATE tenants SET payment_adjustments='{}',wholesale_payment_adjustments='{}',wholesale_min_units=0")
 		var sellers []string
