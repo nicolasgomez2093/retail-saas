@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { HeadSlot } from '../../shared/ui/HeadSlot';
-import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store } from '../../shared/api/client';
+import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store, type WholesaleSettings } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import type { Selected } from '../inventory/InventoryVariantPicker';
 import { SaleProductPicker } from './SaleProductPicker';
-import { CustomerPicker } from './CustomerPicker';
+import { CustomerPicker, WholesaleTag } from './CustomerPicker';
 import { Reservations } from './Reservations';
 import { Receivables } from './Receivables';
 import { paymentLabels, paymentMethods, SalePaymentBreakdown } from './SalePayments';
@@ -186,6 +186,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [methodAdjustments, setMethodAdjustments] = useState<Partial<PaymentAdjustments>>({});
+  const [wholesale, setWholesale] = useState<WholesaleSettings>({ cashPercent: 0, minUnits: 0 });
+  const [markWholesale, setMarkWholesale] = useState(true);
   const [discountLine, setDiscountLine] = useState('');
   const [allocations, setAllocations] = useState<Partial<Record<SalePaymentMethod, string>>>({});
   const [tender, setTender] = useState('');
@@ -242,6 +244,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       setRegisters(cash); setSetup(previous => ({ ...previous, cash: { status: 'ready' } }));
     }).catch(cause => failure('cash', cause));
     void api.paymentAdjustments().then(values => { if (current) setMethodAdjustments(values); }).catch(() => { if (current) setMethodAdjustments({}); });
+    void api.wholesaleSettings().then(values => { if (current) setWholesale(values); }).catch(() => undefined);
     void api.locations(storeId).then(stock => {
       if (!current) return;
       setAllLocations(stock.items); setSetup(previous => ({ ...previous, locations: { status: 'ready' } }));
@@ -295,7 +298,14 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   // Whole-cart percent: typed at the till, or the one set for the single payment method chosen.
   const manualValid = manualAdjustment !== null && validAdjustment(manualAdjustment.value);
   const manualPercent = manualValid ? (manualAdjustment!.mode === 'discount' ? -1 : 1) * Number(manualAdjustment!.value) : 0;
-  const methodPercent = checkoutOpen && (paymentMethods as readonly string[]).includes(method) ? methodAdjustments[method as SalePaymentMethod] ?? 0 : 0;
+  // A wholesale sale (customer marked as wholesale, or the minimum of units) is paid in cash with its own discount;
+  // the other methods keep the general percents, as the server checks.
+  const cartUnits = cart.reduce((units, line) => units + (validQuantity(line.quantity) ? Number(line.quantity) : 0), 0);
+  const wholesaleByUnits = wholesale.minUnits > 0 && cartUnits >= wholesale.minUnits;
+  const wholesaleSale = wholesaleByUnits || (!reservation && Boolean(customer?.wholesale));
+  const adjustments: Partial<PaymentAdjustments> = wholesaleSale && wholesale.cashPercent ? { ...methodAdjustments, cash: wholesale.cashPercent } : methodAdjustments;
+  const offerMark = wholesaleByUnits && !reservation && customer !== null && !customer.wholesale;
+  const methodPercent = checkoutOpen && (paymentMethods as readonly string[]).includes(method) ? adjustments[method as SalePaymentMethod] ?? 0 : 0;
   const adjustmentPercent = manualAdjustment ? manualPercent : methodPercent;
   const adjustmentSource = manualAdjustment ? (manualPercent ? 'manual' as const : undefined) : methodPercent ? 'payment' as const : undefined;
   const adjustmentInvalid = manualAdjustment !== null && !manualValid ? 'Ingresá un porcentaje entero entre 1 y 50.'
@@ -424,7 +434,10 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         setRejection(message(cause) + guidance);
         if (cause.code === 'reservation_deposit_changed') onSold();
         if (cause.code === 'sale_seller_required' || cause.code === 'sale_seller_unavailable') loadSellers.current();
-        if (cause.code === 'sale_adjustment_changed') void api.paymentAdjustments().then(setMethodAdjustments).catch(() => undefined);
+        if (cause.code === 'sale_adjustment_changed' || cause.code === 'sale_wholesale_minimum') {
+          void api.paymentAdjustments().then(setMethodAdjustments).catch(() => undefined);
+          void api.wholesaleSettings().then(setWholesale).catch(() => undefined);
+        }
         if (cause.code === 'sale_price_changed' || cause.code === 'sale_price_missing') {
           try { await refreshPrices(); } catch {
             setRejection('El precio cambió. Quitá las variantes y volvé a agregarlas para consultar los importes actuales.');
@@ -448,6 +461,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         ...(customer && !reservation ? { customerId: customer.id } : {}),
         ...(sellerId ? { sellerId } : {}),
         ...(adjustmentSource ? { adjustmentPercent, adjustmentSource } : {}),
+        ...(offerMark && markWholesale ? { markWholesale: true } : {}),
         ...paymentInput(),
       };
       const next = { input, key: crypto.randomUUID() };
@@ -717,7 +731,6 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     }
   }
 
-  const cartUnits = cart.reduce((units, line) => units + (validQuantity(line.quantity) ? Number(line.quantity) : 0), 0);
   const cartTotalLabel = !cart.length ? display('0.00') : cartValid ? display(decimalText(total)) : 'Total pendiente';
   useEffect(() => {
     onCartChanged(storeId, { units: cartUnits, total: cartTotalLabel });
@@ -806,7 +819,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const customerRow = reservation
     ? <div className="sale-customer"><span>Cliente: <strong>{reservation.customerName}</strong></span><small>De la reserva</small></div>
     : customer && !choosingCustomer
-      ? <div className="sale-customer"><span>Cliente: <strong>{customer.name}</strong>{customer.document && <small> · DNI {customer.document}</small>}</span>
+      ? <div className="sale-customer"><span>Cliente: <strong>{customer.name}</strong> <WholesaleTag customer={customer} />{customer.document && <small> · DNI {customer.document}</small>}</span>
         <span className="sale-customer-actions">
           <button type="button" className="sale-link" disabled={locked} onClick={() => setChoosingCustomer(true)}>Cambiar</button>
           <button type="button" className="sale-link" disabled={locked || onCredit && paymentVisible} onClick={() => setCustomer(null)}>Quitar</button>
@@ -816,7 +829,9 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
           <div className="sale-customer-picker-head"><strong>{onCredit && paymentVisible ? '¿A quién le fiás?' : reserving ? '¿Para quién lo apartás?' : '¿Quién compra?'}</strong>
             {choosingCustomer && <button type="button" className="sale-link" onClick={() => setChoosingCustomer(false)}>Cancelar</button>}</div>
           <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Nombre, DNI o teléfono" onSelect={(selected) => {
-            setCustomer(selected); setChoosingCustomer(false); setPaymentIssue(null); setReserveError('');
+            setCustomer(selected); setChoosingCustomer(false); setPaymentIssue(null); setReserveError(''); setMarkWholesale(true);
+            // Wholesale customers pay in cash.
+            if (selected?.wholesale && method !== 'cash' && method !== 'creditSale' && checkoutOpen) selectPayment('cash');
           }} />
         </div>
         : <div className="sale-customer"><span>Cliente: <strong>Consumidor final</strong></span>
@@ -825,7 +840,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     {cartValid && listSubtotal !== total && <div><dt>Subtotal</dt><dd>{display(decimalText(listSubtotal))}</dd></div>}
     {cartValid && totals.list > totals.subtotal && <div className="off"><dt>Descuento en prendas</dt><dd>− {display(decimalText(totals.list - totals.subtotal))}</dd></div>}
     {cartValid && totals.adjustment !== 0n && <div className={totals.adjustment < 0n ? 'off' : 'up'}>
-      <dt>{totals.adjustment < 0n ? 'Descuento' : 'Recargo'} {Math.abs(adjustmentPercent)} %{adjustmentSource === 'payment' ? ' por ' + methodName(method).toLowerCase() : ''}</dt>
+      <dt>{totals.adjustment < 0n ? 'Descuento' : 'Recargo'} {Math.abs(adjustmentPercent)} %{adjustmentSource === 'payment' ? (wholesaleSale && method === 'cash' && wholesale.cashPercent ? ' mayorista en efectivo' : ' por ' + methodName(method).toLowerCase()) : ''}</dt>
       <dd>{totals.adjustment < 0n ? '− ' : '+ '}{display(decimalText(adjustmentAbs))}</dd></div>}
     {reservation?.deposit && <div className="off"><dt>Seña que ya dejó</dt><dd>− {display(reservation.deposit.amount)}</dd></div>}
     <div className="sale-total"><dt>{paymentVisible || reservation?.deposit ? 'A cobrar' : 'Total'}</dt>
@@ -936,6 +951,12 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
               {paymentVisible && !payMoved ? <details className="sale-summary"><summary>{cartUnits} {cartUnits === 1 ? 'prenda' : 'prendas'} · ver detalle</summary>{lines}</details> : lines}
               <div className="sale-meta">
               {customerRow}
+              {wholesaleSale && cart.length > 0 && <div className="sale-wholesale">
+                <p><b>Venta mayorista</b>{wholesale.cashPercent ? ' · ' + Math.abs(wholesale.cashPercent) + ' % de descuento en efectivo' : ''}
+                  {wholesaleByUnits && !customer?.wholesale && <small> Lleva {wholesale.minUnits} prendas o más.</small>}</p>
+                {offerMark && <label><input type="checkbox" checked={markWholesale} disabled={locked} onChange={(event) => setMarkWholesale(event.target.checked)} />
+                  Dejar a {customer!.name} como cliente mayorista</label>}
+              </div>}
               {paymentIssue?.field === 'customer' && <p id={paymentErrorId} role="alert" className="sale-note-error">{paymentIssue.message}</p>}
               {!paymentVisible && !reservation && registers?.canDiscount && !discountOpen && !manualAdjustment && <button type="button" className="sale-link sale-discount-open"
                 disabled={locked} onClick={() => setDiscountOpen(true)}>Hacer un descuento</button>}
@@ -971,7 +992,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                   <fieldset className="sale-methods" tabIndex={-1} data-payment-focus="method" aria-describedby={paymentIssue?.field === 'method' ? paymentErrorId : undefined}>
                     <legend>¿Cómo paga?</legend>
                     {([...paymentMethods, 'creditSale', 'mixed'] as const).map((entry) => {
-                      const percent = (paymentMethods as readonly string[]).includes(entry) ? methodAdjustments[entry as SalePaymentMethod] ?? 0 : 0;
+                      const percent = (paymentMethods as readonly string[]).includes(entry) ? adjustments[entry as SalePaymentMethod] ?? 0 : 0;
                       return <button key={entry} type="button" className={entry === 'mixed' ? 'sale-method minor' : 'sale-method'} aria-pressed={method === entry} disabled={locked}
                         onClick={() => { if (method !== entry) selectPayment(entry); }}>
                         {methodName(entry)}{percent !== 0 && <small data-tone={percent < 0 ? 'off' : 'up'}>{percentText(percent)}</small>}

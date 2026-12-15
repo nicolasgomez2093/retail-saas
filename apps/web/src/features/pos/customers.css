@@ -128,3 +128,14 @@ main.app-shell.commercial-shell .cd-list .cd-owes { margin-left: 46px; }
 main.app-shell.commercial-shell .cd-list button:has(.cd-owes) .cd-who { flex-basis: calc(100% - 46px); }
 main.app-shell.commercial-shell .workspace-header .cd-new { font-size: 16px; }
 main.app-shell.commercial-shell .cd-actions :is(a, button) { color: var(--side); }
+
+/* Wholesale customers: a small tag by the name, and the checkbox in the customer form. */
+.customer-wholesale-tag { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 2px 8px; border-radius: 99px; background: #e8f1fb; color: #1d4f86; font-size: 12px; font-weight: 700; line-height: 1.4; }
+.customer-wholesale-field { display: flex !important; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line, #d9e2dc); border-radius: 10px; cursor: pointer; }
+.app-shell .customer-wholesale-field input[type="checkbox"] { width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; flex: none; accent-color: var(--green, #1f6b4f); }
+.customer-wholesale-field span { display: grid; gap: 2px; font-weight: 400; }
+.customer-wholesale-field small { color: var(--muted, #64756e); font-size: 13px; }
+.customer-fields>label.customer-wholesale-field{flex-direction:row;align-items:flex-start}
+.app-shell .customer-fields>label.customer-wholesale-field>input[type="checkbox"]{width:20px}
+.customer-fields>label.customer-wholesale-field small{display:block}
+.cd-who .customer-wholesale-tag{justify-self:start;margin:2px 0 0}

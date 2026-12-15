@@ -10,6 +10,7 @@ import (
 
 	"retail-platform/api/internal/modules/auth"
 	"retail-platform/api/internal/modules/cash"
+	"retail-platform/api/internal/modules/payments"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -27,6 +28,8 @@ type Customer struct {
 	Email    string `json:"email"`
 	Address  string `json:"address"`
 	Document string `json:"document"`
+	// Wholesale customers pay with the wholesale percents of each payment method.
+	Wholesale bool `json:"wholesale"`
 }
 
 // Input creates or edits a customer. Email, Address and Document are optional: on an edit, a field left out
@@ -38,9 +41,11 @@ type Input struct {
 	Email    *string `json:"email"`
 	Address  *string `json:"address"`
 	Document *string `json:"document"`
+	// Wholesale left out keeps what the customer had. Changing it needs pricing:manage.
+	Wholesale *bool `json:"wholesale"`
 }
 
-const columns = "id,name,phone,email,address,document"
+const columns = "id,name,phone,email,address,document,wholesale"
 
 type details struct {
 	name, phone              string
@@ -90,6 +95,18 @@ func validDocument(value string) bool {
 	return true
 }
 
+// requirePricing: marking a customer as wholesale changes what they pay, so it takes the same permission as prices.
+func requirePricing(ctx context.Context, tx pgx.Tx, actor auth.Identity) error {
+	allowed, err := payments.CanManagePricing(ctx, tx, actor)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return auth.ErrForbidden
+	}
+	return nil
+}
+
 func orEmpty(value *string) string {
 	if value == nil {
 		return ""
@@ -98,7 +115,7 @@ func orEmpty(value *string) string {
 }
 
 func scan(row pgx.Row, customer *Customer) error {
-	return row.Scan(&customer.ID, &customer.Name, &customer.Phone, &customer.Email, &customer.Address, &customer.Document)
+	return row.Scan(&customer.ID, &customer.Name, &customer.Phone, &customer.Email, &customer.Address, &customer.Document, &customer.Wholesale)
 }
 
 type Balance struct {
@@ -129,10 +146,16 @@ func (s Service) Create(ctx context.Context, actor auth.Identity, input Input) (
 		return Customer{}, ErrInvalid
 	}
 	var customer Customer
+	wholesale := input.Wholesale != nil && *input.Wholesale
 	err := s.cash.WriteStoreSales(ctx, actor, input.StoreID, func(tx pgx.Tx, _ bool) error {
-		return scan(tx.QueryRow(ctx, `INSERT INTO customers(tenant_id,store_id,name,phone,email,address,document,created_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+columns,
-			actor.TenantID, input.StoreID, d.name, d.phone, orEmpty(d.email), orEmpty(d.address), orEmpty(d.document), actor.UserID), &customer)
+		if wholesale {
+			if err := requirePricing(ctx, tx, actor); err != nil {
+				return err
+			}
+		}
+		return scan(tx.QueryRow(ctx, `INSERT INTO customers(tenant_id,store_id,name,phone,email,address,document,created_by,wholesale)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING `+columns,
+			actor.TenantID, input.StoreID, d.name, d.phone, orEmpty(d.email), orEmpty(d.address), orEmpty(d.document), actor.UserID, wholesale), &customer)
 	})
 	return customer, err
 }
@@ -145,10 +168,26 @@ func (s Service) Update(ctx context.Context, actor auth.Identity, id string, inp
 	}
 	var customer Customer
 	err := s.cash.WriteStoreSales(ctx, actor, input.StoreID, func(tx pgx.Tx, _ bool) error {
+		if input.Wholesale != nil {
+			var current bool
+			err := tx.QueryRow(ctx, `SELECT wholesale FROM customers WHERE tenant_id=$1 AND store_id=$2 AND id=$3 FOR UPDATE`,
+				actor.TenantID, input.StoreID, customerID).Scan(&current)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if current != *input.Wholesale {
+				if err := requirePricing(ctx, tx, actor); err != nil {
+					return err
+				}
+			}
+		}
 		err := scan(tx.QueryRow(ctx, `UPDATE customers SET name=$4, phone=$5,
-			email=coalesce($6,email), address=coalesce($7,address), document=coalesce($8,document)
+			email=coalesce($6,email), address=coalesce($7,address), document=coalesce($8,document), wholesale=coalesce($9,wholesale)
 			WHERE tenant_id=$1 AND store_id=$2 AND id=$3 RETURNING `+columns,
-			actor.TenantID, input.StoreID, customerID, d.name, d.phone, d.email, d.address, d.document), &customer)
+			actor.TenantID, input.StoreID, customerID, d.name, d.phone, d.email, d.address, d.document, input.Wholesale), &customer)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}

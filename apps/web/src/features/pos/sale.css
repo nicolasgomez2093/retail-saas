@@ -472,3 +472,12 @@
 .commercial-shell .sale-view .sale-more-panel button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--control); background: #fff; color: var(--side); font-size: 15px; font-weight: 600; }
 .commercial-shell .sale-view .sale-more-panel button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); }
 .commercial-shell .sale-view .sale-more-panel button:hover:not([aria-pressed="true"]) { background: var(--bg); }
+
+/* Wholesale sale: one quiet line under the customer, with the option to leave the customer marked. */
+.commercial-shell .sale-view .sale-wholesale { display: grid; gap: 6px; margin: 4px 0 2px; padding: 10px 12px; border-radius: 12px; background: #e8f1fb; color: #1d4f86; font-size: 14px; }
+.commercial-shell .sale-view .sale-wholesale p { margin: 0; }
+.commercial-shell .sale-view .sale-wholesale small { color: #3d6690; font-size: 13px; }
+.commercial-shell .sale-view .sale-wholesale label { display: flex; align-items: center; gap: 8px; font-weight: 650; color: var(--side); cursor: pointer; }
+.commercial-shell .sale-view .sale-wholesale input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--green); }
+.commercial-shell .sale-view .sale-customer { flex-wrap: wrap; row-gap: 4px; }
+.commercial-shell .sale-view .sale-customer-actions { flex: none; white-space: nowrap; }

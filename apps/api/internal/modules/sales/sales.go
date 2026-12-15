@@ -55,6 +55,9 @@ type Input struct {
 	// it is the percent the commerce set for the single payment method used; "manual" means typed at the till.
 	AdjustmentPercent int32  `json:"adjustmentPercent,omitempty"`
 	AdjustmentSource  string `json:"adjustmentSource,omitempty"`
+	// MarkWholesale leaves the customer marked as wholesale. Allowed when the sale reaches the commerce's
+	// wholesale minimum of units, so any seller can do it without managing prices.
+	MarkWholesale bool `json:"markWholesale,omitempty"`
 }
 
 type ItemInput struct {
@@ -183,6 +186,11 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		}
 		if input.AdjustmentSource == "payment" {
 			if err := checkPaymentAdjustment(ctx, tx, actor, input); err != nil {
+				return err
+			}
+		}
+		if input.MarkWholesale {
+			if err := markWholesale(ctx, tx, actor, input); err != nil {
 				return err
 			}
 		}
@@ -327,6 +335,9 @@ func adjustUnit(unit int64, percent int32) int64 {
 // ErrAdjustmentChanged means the percent sent for the payment method is not the one the commerce has set.
 var ErrAdjustmentChanged = errors.New("el descuento o recargo del medio de pago cambió; revisá el total")
 
+// ErrWholesaleMinimum: the sale does not reach the wholesale minimum, so the customer cannot be marked from the till.
+var ErrWholesaleMinimum = errors.New("la venta no llega a la cantidad mínima para dejar al cliente como mayorista")
+
 // checkPaymentAdjustment verifies that a «payment» adjustment is exactly the commerce setting for the single
 // method paying the sale.
 func checkPaymentAdjustment(ctx context.Context, tx pgx.Tx, actor auth.Identity, input Input) error {
@@ -340,13 +351,44 @@ func checkPaymentAdjustment(ctx context.Context, tx pgx.Tx, actor auth.Identity,
 		return ErrAdjustmentChanged
 	}
 	var percent int32
-	err := tx.QueryRow(ctx, `SELECT coalesce((payment_adjustments->>$2)::smallint,0) FROM tenants WHERE id=$1`,
-		actor.TenantID, method).Scan(&percent)
+	// A wholesale sale (customer marked as wholesale, or at least the minimum units) takes the wholesale percent for
+	// the method when there is one (in practice, cash) and the general one otherwise; any other sale the general one.
+	err := tx.QueryRow(ctx, `SELECT coalesce((CASE WHEN coalesce(c.wholesale,false) OR (t.wholesale_min_units > 0 AND $5 >= t.wholesale_min_units)
+			THEN t.wholesale_payment_adjustments->>$2 END)::smallint, (t.payment_adjustments->>$2)::smallint, 0)
+		FROM tenants t LEFT JOIN customers c ON c.tenant_id=t.id AND c.store_id=$3 AND c.id=NULLIF($4,'')::uuid
+		WHERE t.id=$1`, actor.TenantID, method, input.StoreID, input.CustomerID, units(input)).Scan(&percent)
 	if err != nil {
 		return err
 	}
 	if percent != input.AdjustmentPercent {
 		return ErrAdjustmentChanged
+	}
+	return nil
+}
+
+func units(input Input) int64 {
+	var total int64
+	for _, item := range input.Items {
+		total += int64(item.Quantity)
+	}
+	return total
+}
+
+// markWholesale marks the sale's customer as wholesale when the sale reaches the commerce's minimum of units
+// (or the customer already is one).
+func markWholesale(ctx context.Context, tx pgx.Tx, actor auth.Identity, input Input) error {
+	if input.CustomerID == "" {
+		return ErrCustomerRequired
+	}
+	tag, err := tx.Exec(ctx, `UPDATE customers c SET wholesale=true FROM tenants t
+		WHERE t.id=$1 AND c.tenant_id=t.id AND c.store_id=$2 AND c.id=$3::uuid
+			AND (c.wholesale OR (t.wholesale_min_units > 0 AND $4 >= t.wholesale_min_units))`,
+		actor.TenantID, input.StoreID, input.CustomerID, units(input))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrWholesaleMinimum
 	}
 	return nil
 }

@@ -8,3 +8,5 @@
 .payment-adjust-value{display:inline-flex;align-items:center;gap:6px;font-weight:700}
 .app-shell .payment-adjust-value input{width:64px;min-height:36px;padding:0 8px;text-align:right}
 .app-shell .payment-adjust-card form>button{width:auto}
+.payment-adjust-note{flex-basis:100%;color:var(--muted,#64756e);font-size:13px}
+.payment-adjust-card + .payment-adjust-card{margin-top:16px}

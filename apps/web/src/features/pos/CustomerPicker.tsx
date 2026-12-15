@@ -1,14 +1,25 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, type Customer, type CustomerInput, type CustomerPage } from '../../shared/api/client';
+import { api, ApiError, type Customer, type CustomerInput, type CustomerPage } from '../../shared/api/client';
 import { currencyLabel, posPrice } from './priceDisplay';
+import './customers.css';
 
 const pageSize = 25;
 
 export const readCustomer = (form: HTMLFormElement): CustomerInput => {
   const values = new FormData(form);
   const text = (name: string) => String(values.get(name) ?? '');
-  return { name: text('name'), phone: text('phone'), email: text('email'), document: text('document'), address: text('address') };
+  const wholesale = form.elements.namedItem('wholesale');
+  return { name: text('name'), phone: text('phone'), email: text('email'), document: text('document'), address: text('address'),
+    ...(wholesale instanceof HTMLInputElement ? { wholesale: wholesale.checked } : {}) };
 };
+
+/** Saving a customer can be refused only for the wholesale mark: it changes what the customer pays. */
+export const customerSaveError = (cause: unknown, fallback: string) => cause instanceof ApiError && cause.status === 403
+  ? 'Marcar o desmarcar a un cliente como mayorista lo hace quien administra precios.' : cause instanceof Error ? cause.message : fallback;
+
+/** «Mayorista» next to a customer's name. */
+export const WholesaleTag = ({ customer }: { customer?: Pick<Customer, 'wholesale'> | null }) =>
+  customer?.wholesale ? <span className="customer-wholesale-tag">Mayorista</span> : null;
 
 /** Name and phone first (what a sale needs), then the optional details. */
 export function CustomerFields({ customer }: { customer?: Customer }) {
@@ -20,6 +31,8 @@ export function CustomerFields({ customer }: { customer?: Customer }) {
       pattern="[0-9A-Za-z.\- ]*" title="Solo números, letras, puntos y guiones" /></label>
     <label className="customer-fields-wide"><span>Dirección <small>(opcional)</small></span><input name="address" defaultValue={customer?.address} maxLength={200} autoComplete="off"
       placeholder="Calle, número, piso, localidad" /></label>
+    <label className="customer-fields-wide customer-wholesale-field"><input type="checkbox" name="wholesale" defaultChecked={Boolean(customer?.wholesale)} />
+      <span><b>Cliente mayorista</b><small>Paga con el descuento mayorista en efectivo. Lo marca quien administra precios.</small></span></label>
   </div>;
 }
 
@@ -104,7 +117,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
       }
       else setResult(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No pudimos registrar el cliente.');
+      setError(customerSaveError(cause, 'No pudimos registrar el cliente.'));
     } finally {
       creating.current = false;
       setBusy(false);
@@ -125,7 +138,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
       await search(result?.query ?? '', result?.offset ?? 0);
       setNotice('Cliente actualizado.');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No pudimos actualizar el cliente.');
+      setError(customerSaveError(cause, 'No pudimos actualizar el cliente.'));
     } finally {
       setBusy(false);
     }
@@ -151,7 +164,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
       <tbody>{result.page.items.map((item) => {
         const summary = summaries.get(item.id);
         return <tr key={item.id}>
-          <th scope="row">{item.name}{item.document && <small className="customer-doc">DNI {item.document}</small>}</th>
+          <th scope="row">{item.name} <WholesaleTag customer={item} />{item.document && <small className="customer-doc">DNI {item.document}</small>}</th>
           <td data-label="Teléfono">{item.phone || <span className="customers-muted">Sin teléfono</span>}</td>
           <td data-label="Última compra">{summary?.lastPurchase && date
             ? <time dateTime={summary.lastPurchase}>{date.format(new Date(summary.lastPurchase))}</time> : <span className="customers-muted">Sin compras</span>}</td>
@@ -172,7 +185,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
     {result && (result.page.items.length === 0 ? <p>No hay clientes para esa búsqueda.</p> : !directory &&
       <ul className="catalog-items">{result.page.items.map((item) => <li key={item.id}>
         <button type="button" className="catalog-link" onClick={() => onSelect(item)}>
-          {item.name}{item.phone && ' · ' + item.phone}
+          {item.name}{item.phone && ' · ' + item.phone} <WholesaleTag customer={item} />
         </button>
       </li>)}</ul>)}
     {result && (result.offset > 0 || result.page.hasMore) && <nav className="actions" aria-label="Páginas de clientes">
@@ -180,7 +193,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
       <button type="button" disabled={!result.page.hasMore} onClick={() => void search(result.query, result.offset + pageSize)}>Siguiente</button>
     </nav>}
     {directory && profile && <section className="feature-panel customer-profile" aria-label="Ficha de cliente">
-      <h3 tabIndex={-1} ref={profileHeading}>{profile.name}</h3>
+      <h3 tabIndex={-1} ref={profileHeading}>{profile.name} <WholesaleTag customer={profile} /></h3>
       {editing ? <form aria-label="Editar cliente" onSubmit={(event) => void update(event)}>
         <CustomerFields customer={profile} />
         <div className="actions">

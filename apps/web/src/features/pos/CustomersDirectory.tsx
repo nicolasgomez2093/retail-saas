@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, type CashRegisters, type Customer, type Receivable, type SalePaymentMethod } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import { CustomerAccount } from './CustomerAccount';
-import { CustomerFacts, CustomerFields, readCustomer } from './CustomerPicker';
+import { CustomerFacts, CustomerFields, WholesaleTag, customerSaveError, readCustomer } from './CustomerPicker';
 import { paymentLabels, paymentMethods } from './SalePayments';
 import { currencyLabel, posPrice } from './priceDisplay';
 
@@ -97,7 +97,7 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
       setReload((value) => value + 1);
       setSelected({ id: customer.id, name: customer.name, customer });
     } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : 'No pudimos guardar el cliente.');
+      setFormError(customerSaveError(cause, 'No pudimos guardar el cliente.'));
     } finally {
       setBusy(false);
     }
@@ -121,7 +121,7 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
         : <ul className="cd-list">{current.rows.map((row) => <li key={row.id}>
           <button type="button" aria-current={selected?.id === row.id || undefined} disabled={locked && selected?.id !== row.id} onClick={() => pick(row)}>
             <span className="cd-avatar" aria-hidden="true">{initials(row.name)}</span>
-            <span className="cd-who"><b>{row.name}</b>{row.phone && <small>{row.phone}</small>}</span>
+            <span className="cd-who"><b>{row.name}</b>{row.phone && <small>{row.phone}</small>}<WholesaleTag customer={row.customer} /></span>
             {row.owes && <span className="cd-owes">Debe {row.owes}</span>}
           </button>
         </li>)}</ul>)}
@@ -175,7 +175,7 @@ function CustomerCard({ person, refresh, storeId, registers, revision, disabled,
       setEditing(false);
       onSaved(updated);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No pudimos guardar los cambios.');
+      setError(customerSaveError(cause, 'No pudimos guardar los cambios.'));
     } finally {
       setBusy(false);
     }
@@ -184,7 +184,7 @@ function CustomerCard({ person, refresh, storeId, registers, revision, disabled,
   const phone = customer?.phone.replace(/[^\d]/g, '') ?? '';
   return <div className="cd-card">
     <header className="cd-card-head">
-      <div><h2>{person.name}</h2>{customer?.phone && <span className="cd-muted">{customer.phone}</span>}</div>
+      <div><h2>{person.name} <WholesaleTag customer={customer} /></h2>{customer?.phone && <span className="cd-muted">{customer.phone}</span>}</div>
       <div className="cd-actions">
         {phone.length >= 8 && <a className="cd-ghost" href={'https://wa.me/' + (phone.startsWith('54') ? phone : '54' + phone)} target="_blank" rel="noreferrer">Escribir por WhatsApp</a>}
         {customer && !editing && <button type="button" className="cd-ghost" disabled={disabled} onClick={() => setEditing(true)}>Editar datos</button>}

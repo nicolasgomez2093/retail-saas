@@ -205,6 +205,8 @@ func respondSale(c *gin.Context, status int, result any, err error) {
 		fail(c, 409, "sale_price_missing", err.Error())
 	case errors.Is(err, sales.ErrAdjustmentChanged):
 		fail(c, 409, "sale_adjustment_changed", err.Error())
+	case errors.Is(err, sales.ErrWholesaleMinimum):
+		fail(c, 409, "sale_wholesale_minimum", err.Error())
 	case errors.Is(err, sales.ErrPriceChanged):
 		fail(c, 409, "sale_price_changed", err.Error())
 	case errors.Is(err, sales.ErrPaymentTotal):

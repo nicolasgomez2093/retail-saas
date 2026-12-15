@@ -9,6 +9,7 @@ import { LabelSettings } from './LabelSettings';
 import { AIKeySettings } from './AIKeySettings';
 import { SellerSettings } from './SellerSettings';
 import { PaymentAdjustmentSettings } from './PaymentAdjustmentSettings';
+import { WholesaleSettings } from './WholesaleSettings';
 import './configuration.css';
 
 export const configurationViews = [
@@ -33,7 +34,7 @@ const groups: [string, Card[]][] = [
     { kind: 'view', id: 'configuracion/usuarios', label: 'Quién entra al sistema', description: 'Usuarios, contraseñas y qué puede hacer cada uno.', icon: 'M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5A4 4 0 0 1 15 7zM16 9h.01', tone: 'blue' },
   ]],
   ['Cobrar e imprimir', [
-    { kind: 'part', id: 'pagos', label: 'Medios de pago y recargos', description: 'Descuento en efectivo, recargo con tarjeta.', icon: 'M2 6h20v12H2zM2 10h20M6 15h4', tone: 'amber' },
+    { kind: 'part', id: 'pagos', label: 'Medios de pago y mayoristas', description: 'Descuento en efectivo, recargo con tarjeta, venta mayorista.', icon: 'M2 6h20v12H2zM2 10h20M6 15h4', tone: 'amber' },
     { kind: 'part', id: 'etiquetas', label: 'Etiquetas', description: 'Tamaño y si llevan precio.', icon: 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', tone: 'amber' },
     { kind: 'part', id: 'facturas', label: 'Cargar facturas con una foto', description: 'La lectura automática de facturas de compra.', icon: 'M4 3h12l4 4v14H4zM8 12h8M8 16h5M15 3v5h5', tone: 'violet' },
   ]],
@@ -85,7 +86,7 @@ export function Configuration({ view, branch, storeRevision, onStoresChanged, on
     {view === 'configuracion' && part && <div className="cfg-part">
       <button type="button" className="cfg-back" onClick={() => open(null)}>‹ Configuración</button>
       {part === 'vendedores' && <SellerSettings />}
-      {part === 'pagos' && <PaymentAdjustmentSettings />}
+      {part === 'pagos' && <><PaymentAdjustmentSettings /><WholesaleSettings /></>}
       {part === 'etiquetas' && <LabelSettings />}
       {part === 'facturas' && <AIKeySettings />}
     </div>}

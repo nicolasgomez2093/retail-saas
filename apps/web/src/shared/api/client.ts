@@ -279,9 +279,9 @@ export type CashSessionSummary = {
 };
 export type CashMovementInput = { storeId: string; type: 'manual_in' | 'manual_out'; amount: string; reason: string };
 
-export type Customer = { id: string; name: string; phone: string; email: string; address: string; document: string };
+export type Customer = { id: string; name: string; phone: string; email: string; address: string; document: string; wholesale?: boolean };
 /** Email, address and document left out keep what the customer already had. */
-export type CustomerInput = { name: string; phone: string; email?: string; address?: string; document?: string };
+export type CustomerInput = { name: string; phone: string; email?: string; address?: string; document?: string; wholesale?: boolean };
 export type CustomerSummary = { customerId: string; lastPurchase: string | null; balances: { currency: string; amount: string }[] };
 export type CustomerPage = { items: Customer[]; hasMore: boolean; summaries?: CustomerSummary[]; timezone?: string };
 export type SaleCredit = { id: string; customerId: string; customerName: string; originalAmount: string };
@@ -330,7 +330,7 @@ export type SaleAdjustmentSource = 'payment' | 'manual';
 export type SaleInput = {
   storeId: string; cashSessionId: string; locationId: string; reservationId?: string; expectedDeposit?: string;
   items: { variantId: string; quantity: number; expectedUnitPrice: string; discountPercent?: number }[];
-  customerId?: string; sellerId?: string; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource;
+  customerId?: string; sellerId?: string; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource; markWholesale?: boolean;
 } & (
   { cashReceived: string } |
   { payments: (SalePayment & { cashReceived?: string })[]; onCredit?: true }
@@ -338,6 +338,8 @@ export type SaleInput = {
 export type SaleCustomer = { id: string; name: string; document: string };
 /** Percent per payment method for the whole cart: e.g. { cash: -10, credit: 15 }. */
 export type PaymentAdjustments = Record<SalePaymentMethod, number>;
+/** Wholesale sales: cash discount (negative percent) and from how many units a sale is wholesale (0 = only marked customers). */
+export type WholesaleSettings = { cashPercent: number; minUnits: number };
 export type Sale = {
   id: string; storeId: string; cashSessionId: string; locationId: string; number: string; currency: string;
   total: string; cashReceived: string; change: string; createdBy: string; createdAt: string; payments: SalePayment[]; credit?: SaleCredit; deposit?: SalePayment;
@@ -682,6 +684,8 @@ export const api = {
     request<PriceAdjustResult>('/price-lists/' + encodeURIComponent(listId) + '/adjustments', json('POST', input)),
   labelSettings: () => request<LabelSettings>('/settings/labels'),
   paymentAdjustments: () => request<PaymentAdjustments>('/settings/payment-adjustments'),
+  wholesaleSettings: () => request<WholesaleSettings>('/settings/wholesale'),
+  saveWholesaleSettings: (data: WholesaleSettings) => request<WholesaleSettings>('/settings/wholesale', json('PUT', data)),
   savePaymentAdjustments: (data: Partial<PaymentAdjustments>) => request<PaymentAdjustments>('/settings/payment-adjustments', json('PUT', data)),
   saveLabelSettings: (data: LabelSettings) => request<LabelSettings>('/settings/labels', json('PUT', data)),
   createPriceList: (name: string) => request<PriceList>('/price-lists', json('POST', { name })),

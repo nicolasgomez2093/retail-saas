@@ -130,8 +130,8 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 	product, _ := json.Marshal(map[string]any{"product": map[string]string{"name": "Remera"}, "storeId": one.StoreID, "locationId": location,
 		"attributes": []map[string]string{{"name": "Talle", "role": "size"}},
 		"variants": []map[string]any{
-			{"values": []string{"M"}, "sku": "", "barcode": map[string]string{"mode": "internal", "code": ""}, "price": "10000.55", "quantity": 20},
-			{"values": []string{"L"}, "sku": "", "barcode": map[string]string{"mode": "internal", "code": ""}, "price": "333.33", "quantity": 20}}})
+			{"values": []string{"M"}, "sku": "", "barcode": map[string]string{"mode": "internal", "code": ""}, "price": "10000.55", "quantity": 40},
+			{"values": []string{"L"}, "sku": "", "barcode": map[string]string{"mode": "internal", "code": ""}, "price": "333.33", "quantity": 40}}})
 	var created struct {
 		Variants []struct{ Variant struct{ ID, Size string } }
 	}
@@ -225,6 +225,56 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		if cash.Total != "18901.00" {
 			t.Fatalf("descuento por efectivo: %+v", cash)
 		}
+	})
+
+	t.Run("Mayoristas", func(t *testing.T) {
+		// Only who manages prices sets the wholesale discount and minimum, and marks a customer as wholesale by hand.
+		request("GET", "/api/v1/settings/wholesale", "", cashier, 200)
+		request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":-20,"minUnits":6}`, cashier, 403)
+		request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":-60,"minUnits":6}`, owner, 400)
+		request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":10,"minUnits":6}`, owner, 400)
+		request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":-20,"minUnits":-1}`, owner, 400)
+		if saved := request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":-20,"minUnits":6}`, owner, 200).Body.String(); saved != `{"cashPercent":-20,"minUnits":6}` {
+			t.Fatalf("ajuste mayorista: %s", saved)
+		}
+		if general := request("GET", "/api/v1/settings/payment-adjustments", "", cashier, 200).Body.String(); !strings.Contains(general, `"cash":-10`) {
+			t.Fatalf("la tabla general cambió: %s", general)
+		}
+		body, _ := json.Marshal(map[string]any{"storeId": one.StoreID, "name": "Mayorista SA", "phone": "22", "wholesale": true})
+		request("POST", "/api/v1/customers", string(body), cashier, 403)
+		wholesaleID := readID(request("POST", "/api/v1/customers", string(body), owner, 201))
+		edit, _ := json.Marshal(map[string]any{"storeId": one.StoreID, "name": "Ana Pérez", "phone": "11", "wholesale": true})
+		request("PATCH", "/api/v1/customers/"+customerID, string(edit), cashier, 403)
+		// Editing a wholesale customer without touching the mark is fine for a cashier.
+		same, _ := json.Marshal(map[string]any{"storeId": one.StoreID, "name": "Mayorista SA", "phone": "23", "wholesale": true})
+		if res := request("PATCH", "/api/v1/customers/"+wholesaleID, string(same), cashier, 200).Body.String(); !strings.Contains(res, `"wholesale":true`) {
+			t.Fatalf("cliente mayorista: %s", res)
+		}
+		// Cash −20 % for wholesale: M 10000.55 → 8000.44 ×2 = 16000.88; L 333.33 → 266.66 ×3 = 799.98. Total 16800.86.
+		withCustomer := `"customerId":"` + wholesaleID + `","cashReceived":"20000",`
+		sale(cashier, "mayorista-general", withCustomer+`"adjustmentPercent":-10,"adjustmentSource":"payment",`, `null`, 409)
+		if wholesale := read(sale(cashier, "mayorista-efectivo", withCustomer+`"adjustmentPercent":-20,"adjustmentSource":"payment",`, `null`, 201)); wholesale.Total != "16800.86" {
+			t.Fatalf("descuento mayorista: %+v", wholesale)
+		}
+		// With another method there is no wholesale percent: the general one applies (credit +15 %).
+		sale(cashier, "mayorista-credito", `"customerId":"`+wholesaleID+`","adjustmentPercent":15,"adjustmentSource":"payment",`, `[{"method":"credit","amount":"24151.25"}]`, 201)
+		// A new customer buying 5 units, under the minimum of 6: general percent, and cannot be marked.
+		newcomer, _ := json.Marshal(map[string]any{"storeId": one.StoreID, "name": "Compra grande", "phone": "33"})
+		newID := readID(request("POST", "/api/v1/customers", string(newcomer), cashier, 201))
+		withNew := `"customerId":"` + newID + `","cashReceived":"20000",`
+		sale(cashier, "chico-mayorista", withNew+`"adjustmentPercent":-20,"adjustmentSource":"payment",`, `null`, 409)
+		sale(cashier, "chico-marcar", withNew+`"adjustmentPercent":-10,"adjustmentSource":"payment","markWholesale":true,`, `null`, 409)
+		sale(cashier, "sin-cliente-marcar", `"cashReceived":"20000","adjustmentPercent":-10,"adjustmentSource":"payment","markWholesale":true,`, `null`, 400)
+		// At 5 units the sale reaches the minimum: any seller applies the wholesale discount and marks the customer.
+		request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":-20,"minUnits":5}`, owner, 200)
+		sale(cashier, "grande-sin-cliente", `"cashReceived":"20000","adjustmentPercent":-20,"adjustmentSource":"payment",`, `null`, 201)
+		sale(cashier, "grande-marcar", withNew+`"adjustmentPercent":-20,"adjustmentSource":"payment","markWholesale":true,`, `null`, 201)
+		if list := request("GET", "/api/v1/customers?store_id="+one.StoreID+"&q=Compra+grande&offset=0", "", cashier, 200).Body.String(); !strings.Contains(list, `"wholesale":true`) {
+			t.Fatalf("el cliente no quedó mayorista: %s", list)
+		}
+		// A customer who is not wholesale, under the minimum, keeps the general percent.
+		request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":-20,"minUnits":0}`, owner, 200)
+		sale(cashier, "minorista-con-mayorista", `"customerId":"`+customerID+`","cashReceived":"20000","adjustmentPercent":-20,"adjustmentSource":"payment",`, `null`, 409)
 	})
 
 	t.Run("Descuento o recargo manual", func(t *testing.T) {
