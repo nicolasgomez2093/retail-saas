@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { api, type Seller } from '../../shared/api/client';
 import './ai-key.css';
 import './sellers.css';
@@ -20,6 +21,7 @@ export function SellerSettings() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [retire, setRetire] = useState<Seller | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -95,6 +97,11 @@ export function SellerSettings() {
   const inactive = sellers?.filter((item) => item.status === 'inactive') ?? [];
 
   return <section className="label-settings-card ai-key-card seller-card" aria-labelledby="sellers-title">
+    <ConfirmDialog open={!!retire} danger title={'¿Estás seguro de dar de baja a ' + (retire?.name ?? '') + '?'} confirmLabel="Sí, dar de baja" busy={busy}
+      onCancel={() => setRetire(null)} onConfirm={() => { const seller = retire; if (!seller) return; setRetire(null);
+        void run(() => api.updateSeller(seller.id, { status: 'inactive' }), seller.name + ' ya no aparece en Vender. Sus ventas quedan en el historial.'); }}>
+      <p>Deja de aparecer en Vender. Sus ventas y comisiones quedan en el historial, y se puede reactivar cuando quieras.</p>
+    </ConfirmDialog>
     <h3 id="sellers-title">Vendedores</h3>
     {sellers && !active.length && <p className="ai-key-state" role="status">Sin vendedores: las ventas no piden vendedor.</p>}
     {active.length > 0 && <ul className="seller-list" aria-label="Vendedores activos">{active.map((seller) => <li key={seller.id}>
@@ -117,8 +124,7 @@ export function SellerSettings() {
           onClick={() => setCommission({ id: seller.id, value: seller.commissionPercent ? shortPercent(seller.commissionPercent) : '' })}>
           {seller.commissionPercent ? shortPercent(seller.commissionPercent) + ' % propia' : shortPercent(defaultPercent) + ' % general'}</button>
         <button type="button" className="button-secondary" disabled={busy} onClick={() => setEditing({ id: seller.id, name: seller.name })}>Cambiar nombre</button>
-        <button type="button" className="button-secondary" disabled={busy} onClick={() => void run(() => api.updateSeller(seller.id, { status: 'inactive' }),
-          seller.name + ' ya no aparece en Vender. Sus ventas quedan en el historial.')}>Dar de baja</button>
+        <button type="button" className="button-secondary" disabled={busy} onClick={() => setRetire(seller)}>Dar de baja</button>
       </>}
     </li>)}</ul>}
     {sellers && <form className="seller-default" onSubmit={(event) => void saveDefault(event)}>

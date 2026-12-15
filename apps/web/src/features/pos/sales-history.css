@@ -94,3 +94,20 @@
 }
 .commercial-shell .vh-table td:nth-child(2) { min-width: 9rem; }
 .commercial-shell .vh-table th:nth-child(3), .commercial-shell .vh-table td:nth-child(3) { white-space: nowrap; }
+
+/* Anular venta: discreet link, then a red confirmation box with the reason. */
+.commercial-shell .vh-side .vh-void-open { justify-self: center; margin-top: 4px; min-height: 40px; }
+.commercial-shell .vh-void { border: 1px solid #f0c7c9; background: #fff7f7; border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.commercial-shell .vh-void p { margin: 0; line-height: 1.4; }
+.commercial-shell .vh-void label { display: grid; gap: 6px; font-weight: 700; }
+.commercial-shell .vh-void input { min-height: 44px; border: 1px solid var(--p-line, #dfe6e1); border-radius: 10px; padding: 0 12px; font: inherit; background: #fff; }
+.commercial-shell .vh-void-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.commercial-shell .vh-void-actions > button { flex: 1 1 140px; }
+.commercial-shell .vh-void-confirm { min-height: 46px; border: 0; border-radius: 12px; background: #b4232c; color: #fff; font-weight: 800; cursor: pointer; }
+.commercial-shell .vh-void-confirm:disabled { opacity: .55; cursor: not-allowed; }
+.commercial-shell .vh-voided { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.commercial-shell .vh-owner { display: grid; gap: 10px; border-top: 1px solid var(--p-line, #dfe6e1); padding-top: 12px; margin-top: 4px; }
+.commercial-shell .vh-owner-seller { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: #4b6359; }
+.commercial-shell .vh-owner-seller select { min-height: 44px; border: 1px solid var(--p-line, #dfe6e1); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 15px; color: #17362c; background: #fff; }
+main.app-shell.commercial-shell .vh-side button.vh-void-open { background: none; border: 0; box-shadow: none; color: #b4232c; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 40px; padding: 0 8px; }
+main.app-shell.commercial-shell .vh-side button.vh-void-open:hover:not(:disabled) { color: #8e1b22; background: #fff1f1; }

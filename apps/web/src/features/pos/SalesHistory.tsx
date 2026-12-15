@@ -7,6 +7,7 @@ import { FilterBar, FilterClear, FilterDates, FilterRow, FilterSearch, FilterSel
 import '../purchases/purchases.css';
 import { methodLabels, ReturnOperation } from './ReturnOperation';
 import { beforeAdjustment } from './cartMath';
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import './sales-history.css';
 
 const pageSize = 25;
@@ -20,6 +21,7 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
   const [operation, setOperation] = useState<SaleSummary | null>(null);
   const [expanded, setExpanded] = useState('');
   const [retry, setRetry] = useState(0);
+  const [voided, setVoided] = useState('');
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ query: '', fromDate: '', toDate: '', sellerId: '' });
   const [sellers, setSellers] = useState<Seller[]>([]);
@@ -77,6 +79,8 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
         {filtered && <FilterClear onClear={() => { setSearch(''); setFilters({ ...filters, query: '', fromDate: '', toDate: '', sellerId: '' }); setOffset(0); }} />}
       </FilterRow>
     </FilterBar>
+    {voided && <p className="pu-feedback success vh-voided" role="status">Anulaste la venta N.º {voided}: volvió el stock y salió de la caja, los reportes y las comisiones.
+      <button type="button" className="sale-link" onClick={() => setVoided('')}>Cerrar</button></p>}
     {active && !current && <p className="pu-status" role="status">Buscando ventas…</p>}
     {current?.error && <div className="vh-empty"><p className="pu-alert" role="alert">{current.error}</p>
       <button type="button" className="pu-btn" onClick={() => setRetry((value) => value + 1)}>Probar de nuevo</button></div>}
@@ -109,9 +113,57 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
           <SaleDetail key={selected.id} id={'detalle-' + selected.id} sale={selected} storeId={storeId} timezone={timezone} />
           <button type="button" className="vh-primary" disabled={disabled} onClick={() => setOperation(selected)}>Cambio o devolución</button>
           <button type="button" className="vh-secondary" disabled={ticketBusy} onClick={(event) => onTicket(selected.id, event.currentTarget)}>Imprimir ticket</button>
+          <OwnerActions key={'dueno-' + selected.id} sale={selected} storeId={storeId} sellers={sellers} disabled={disabled}
+            onChanged={() => setRetry((value) => value + 1)} onVoided={(number) => {
+            setExpanded(''); setVoided(number); setRetry((value) => value + 1); onReturned(); requestAnimationFrame(() => listHeading.current?.focus()); }} />
         </aside>}
       </div>)}
   </section>;
+}
+
+/** What only the owner can do on a sale: change who sold it and void it. Both ask "¿Estás seguro?" first. */
+function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided }: {
+  sale: SaleSummary; storeId: string; sellers: Seller[]; disabled: boolean; onChanged: () => void; onVoided: (number: string) => void;
+}) {
+  const [rights, setRights] = useState({ canVoid: false, canEdit: false });
+  const [confirm, setConfirm] = useState<'' | 'void' | 'seller'>('');
+  const [reason, setReason] = useState('');
+  const [sellerId, setSellerId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    void api.sale(storeId, sale.id).then((detail) => { if (current) setRights({ canVoid: Boolean(detail.canVoid), canEdit: Boolean(detail.canEdit) }); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [storeId, sale.id]);
+  const active = sellers.filter((seller) => seller.status !== 'inactive');
+  const chosen = active.find((seller) => seller.id === sellerId);
+  if (!rights.canVoid && !rights.canEdit) return null;
+  const close = () => { setConfirm(''); setError(''); setBusy(false); setReason(''); setSellerId(''); };
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setError('');
+    try { await action(); close(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'No pudimos hacerlo.'); setBusy(false); }
+  }
+  return <div className="vh-owner">
+    {rights.canEdit && active.length > 0 && <label className="vh-owner-seller">{sale.seller ? 'Cambiar quién vendió' : 'Asignar vendedor'}
+      <select value="" disabled={disabled} onChange={(event) => { if (event.target.value) { setSellerId(event.target.value); setConfirm('seller'); } }}>
+        <option value="">{sale.seller ? 'Vendió ' + sale.seller + ' · elegí otro' : 'Sin vendedor · elegí uno'}</option>
+        {active.filter((seller) => seller.name !== sale.seller).map((seller) => <option key={seller.id} value={seller.id}>{seller.name}</option>)}
+      </select></label>}
+    {rights.canVoid && <button type="button" className="vh-void-open sale-link danger" disabled={disabled} onClick={() => setConfirm('void')}>Anular venta</button>}
+    <ConfirmDialog open={confirm === 'seller'} title={'¿Estás seguro de cambiar el vendedor de la venta N.º ' + sale.number + '?'}
+      confirmLabel={'Sí, la vendió ' + (chosen?.name ?? '')} busy={busy} error={error} onCancel={close}
+      onConfirm={() => void run(async () => { await api.changeSaleSeller(storeId, sale.id, sellerId); onChanged(); })}>
+      <p>{sale.seller ? <>Pasa de <b>{sale.seller}</b> a <b>{chosen?.name}</b>.</> : <>La venta no tenía vendedor; queda a nombre de <b>{chosen?.name}</b>.</>} La comisión
+        de esta venta se calcula para quien elijas. Queda registrado quién hizo el cambio.</p>
+    </ConfirmDialog>
+    <ConfirmDialog open={confirm === 'void'} danger title={'¿Estás seguro de anular la venta N.º ' + sale.number + '?'} confirmLabel="Sí, anular venta"
+      busy={busy} error={error} disabled={reason.trim().length < 3} onCancel={close}
+      onConfirm={() => void run(async () => { const done = await api.voidSale(storeId, sale.id, reason.trim()); onVoided(done.number); })}>
+      <p>Se borra del historial, las prendas vuelven al stock y el cobro sale de la caja, los reportes y las comisiones. <b>No se puede deshacer.</b></p>
+      <label>Motivo <input value={reason} maxLength={200} placeholder="Ej.: era una prueba, se cargó mal" disabled={busy} onChange={(event) => setReason(event.target.value)} /></label>
+    </ConfirmDialog>
+  </div>;
 }
 
 const plural = (units: number) => units + (units === 1 ? ' prenda' : ' prendas');

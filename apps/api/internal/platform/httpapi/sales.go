@@ -100,6 +100,26 @@ func registerSales(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.
 		})
 		respondSale(c, http.StatusOK, result, err)
 	}))
+	router.PUT("/sales/:id/seller", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		var input struct {
+			StoreID  string `json:"storeId"`
+			SellerID string `json:"sellerId"`
+		}
+		if readAdminJSON(c, &input) {
+			result, err := svc.ChangeSeller(c.Request.Context(), actor, input.StoreID, c.Param("id"), input.SellerID)
+			respondSale(c, http.StatusOK, result, err)
+		}
+	}))
+	router.POST("/sales/:id/void", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		var input struct {
+			StoreID string `json:"storeId"`
+			Reason  string `json:"reason"`
+		}
+		if readAdminJSON(c, &input) {
+			result, err := svc.Void(c.Request.Context(), actor, input.StoreID, c.Param("id"), input.Reason)
+			respondSale(c, http.StatusOK, result, err)
+		}
+	}))
 	router.GET("/sales/:id/returns", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
 		limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "20"))
 		offset, offsetErr := strconv.Atoi(c.DefaultQuery("offset", "0"))
@@ -205,6 +225,16 @@ func respondSale(c *gin.Context, status int, result any, err error) {
 		fail(c, 409, "sale_price_missing", err.Error())
 	case errors.Is(err, sales.ErrAdjustmentChanged):
 		fail(c, 409, "sale_adjustment_changed", err.Error())
+	case errors.Is(err, sales.ErrVoidReason):
+		fail(c, 400, "sale_void_reason", err.Error())
+	case errors.Is(err, sales.ErrVoidClosed):
+		fail(c, 409, "sale_void_closed", err.Error())
+	case errors.Is(err, sales.ErrVoidBlocked):
+		fail(c, 409, "sale_void_blocked", err.Error())
+	case errors.Is(err, sales.ErrVoidStock):
+		fail(c, 409, "sale_void_stock", err.Error())
+	case errors.Is(err, sales.ErrVoidCash):
+		fail(c, 409, "sale_void_cash", err.Error())
 	case errors.Is(err, sales.ErrWholesaleMinimum):
 		fail(c, 409, "sale_wholesale_minimum", err.Error())
 	case errors.Is(err, sales.ErrPriceChanged):

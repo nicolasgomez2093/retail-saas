@@ -582,4 +582,172 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		request("GET", "/api/v1/products?created_from=2026-13-01", "", owner, 400)
 		request("GET", "/api/v1/products?sort=precio", "", owner, 400)
 	})
+
+	t.Run("Cambiar el vendedor de una venta", func(t *testing.T) {
+		var ids []string
+		rows, err := db.Query(ctx, "SELECT s.id FROM sellers s JOIN tenants t ON t.id=s.tenant_id WHERE t.slug='tienda-uno' AND s.status='active' ORDER BY s.name")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, id)
+		}
+		if len(ids) < 2 {
+			t.Fatalf("hacen falta dos vendedores: %v", ids)
+		}
+		// A sale left without seller, as when nobody was chosen.
+		var noSeller string
+		if err := db.QueryRow(ctx, "SELECT id FROM sales WHERE seller_id IS NULL ORDER BY created_at LIMIT 1").Scan(&noSeller); err != nil {
+			t.Fatalf("no hay venta sin vendedor: %v", err)
+		}
+		change := func(actor *http.Cookie, sale, seller string, want int) string {
+			t.Helper()
+			return request("PUT", "/api/v1/sales/"+sale+"/seller", `{"storeId":"`+one.StoreID+`","sellerId":"`+seller+`"}`, actor, want).Body.String()
+		}
+		change(cashier, noSeller, ids[0], 403)
+		change(manager, noSeller, ids[0], 403)
+		change(owner, noSeller, "no-es-uuid", 400)
+		if res := change(owner, noSeller, ids[0], 200); !strings.Contains(res, `"seller":{"id":"`+ids[0]) {
+			t.Fatalf("asignar vendedor: %s", res)
+		}
+		change(owner, noSeller, ids[1], 200)
+		change(owner, noSeller, ids[1], 200)
+		var changes int
+		var last string
+		if err := db.QueryRow(ctx, "SELECT count(*),max(to_seller_id::text) FILTER (WHERE from_seller_id IS NOT NULL) FROM sale_seller_changes WHERE sale_id=$1", noSeller).Scan(&changes, &last); err != nil || changes != 2 || last != ids[1] {
+			t.Fatalf("registro de cambios de vendedor: %d %s %v", changes, last, err)
+		}
+		if detail := request("GET", "/api/v1/sales/"+noSeller+"?store_id="+one.StoreID, "", owner, 200).Body.String(); !strings.Contains(detail, `"canEdit":true`) {
+			t.Fatalf("el dueño puede editar: %s", detail)
+		}
+	})
+
+	t.Run("Anular venta", func(t *testing.T) {
+		// Earlier steps left discounts and sellers configured: start from plain prices with one seller.
+		execSQL(t, ctx, db, "UPDATE tenants SET payment_adjustments='{}',wholesale_payment_adjustments='{}',wholesale_min_units=0")
+		var seller string
+		if err := db.QueryRow(ctx, "SELECT s.id FROM sellers s JOIN tenants t ON t.id=s.tenant_id WHERE t.slug='tienda-uno' AND s.status='active' ORDER BY s.name LIMIT 1").Scan(&seller); err != nil {
+			t.Fatal(err)
+		}
+		stock := func() (m, l int) {
+			t.Helper()
+			if err := db.QueryRow(ctx, `SELECT (SELECT quantity_on_hand FROM stock_balances WHERE variant_id=$1 AND location_id=$3),
+				(SELECT quantity_on_hand FROM stock_balances WHERE variant_id=$2 AND location_id=$3)`, medium, large, location).Scan(&m, &l); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		cash := func() string {
+			t.Helper()
+			var expected string
+			if err := db.QueryRow(ctx, `SELECT (cs.opening_cash+coalesce((SELECT sum(amount) FROM cash_movements WHERE cash_session_id=cs.id),0))::text
+				FROM cash_sessions cs WHERE id=$1`, session).Scan(&expected); err != nil {
+				t.Fatal(err)
+			}
+			return expected
+		}
+		withSeller := `"sellerId":"` + seller + `",`
+		m0, l0 := stock()
+		cash0 := cash()
+		id := readID(sale(cashier, "anular-efectivo", withSeller, `[{"method":"cash","amount":"21001.09","cashReceived":"21001.09"}]`, 201))
+		if m, l := stock(); m != m0-2 || l != l0-3 {
+			t.Fatalf("la venta no descontó stock: %d %d", m, l)
+		}
+		detail := request("GET", "/api/v1/sales/"+id+"?store_id="+one.StoreID, "", owner, 200).Body.String()
+		if !strings.Contains(detail, `"canVoid":true`) {
+			t.Fatalf("el dueño debería poder anular: %s", detail)
+		}
+		if detail := request("GET", "/api/v1/sales/"+id+"?store_id="+one.StoreID, "", cashier, 200).Body.String(); !strings.Contains(detail, `"canVoid":false`) {
+			t.Fatalf("la cajera no anula: %s", detail)
+		}
+		void := func(actor *http.Cookie, sale, reason string, want int) string {
+			t.Helper()
+			body, _ := json.Marshal(map[string]string{"storeId": one.StoreID, "reason": reason})
+			return request("POST", "/api/v1/sales/"+sale+"/void", string(body), actor, want).Body.String()
+		}
+		void(cashier, id, "Era una prueba", 403)
+		void(manager, id, "Era una prueba", 403)
+		void(otherOwner, id, "Era una prueba", 404)
+		void(owner, id, "x", 400)
+		if res := void(owner, id, "Era una prueba", 200); !strings.Contains(res, `"total":"21001.09"`) {
+			t.Fatalf("anulación: %s", res)
+		}
+		if m, l := stock(); m != m0 || l != l0 {
+			t.Fatalf("el stock no volvió: %d %d (antes %d %d)", m, l, m0, l0)
+		}
+		if got := cash(); got != cash0 {
+			t.Fatalf("el efectivo de la venta sigue en la caja: %s, antes %s", got, cash0)
+		}
+		request("GET", "/api/v1/sales/"+id+"?store_id="+one.StoreID, "", owner, 404)
+		void(owner, id, "Era una prueba", 404)
+		var reason, snapshot string
+		if err := db.QueryRow(ctx, "SELECT reason,snapshot->'items'->0->>'sku' FROM sale_voids WHERE sale_id=$1", id).Scan(&reason, &snapshot); err != nil || reason != "Era una prueba" || snapshot == "" {
+			t.Fatalf("registro de la anulación: %q %q %v", reason, snapshot, err)
+		}
+		// Outside a void the records stay immutable.
+		if _, err := db.Exec(ctx, "DELETE FROM stock_movements WHERE variant_id=$1", medium); err == nil || !strings.Contains(err.Error(), "inmutables") {
+			t.Fatalf("los movimientos de stock deberían seguir inmutables: %v", err)
+		}
+		if _, err := db.Exec(ctx, "DELETE FROM sale_voids"); err == nil {
+			t.Fatal("las anulaciones deberían ser inmutables")
+		}
+
+		// Like a test sale returned the same day: the sale, its return and the cash refund all go.
+		m0, l0 = stock()
+		cash0 = cash()
+		returned := readID(sale(cashier, "anular-devuelta", withSeller, `[{"method":"cash","amount":"21001.09","cashReceived":"21001.09"}]`, 201))
+		request("POST", "/api/v1/sales/"+returned+"/return-operations", `{"storeId":"`+one.StoreID+`","reason":"Prueba",
+			"items":[{"variantId":"`+medium+`","quantity":1,"locationId":"`+location+`","disposition":"sellable"}],
+			"refund":{"cashSessionId":"`+session+`","payments":[{"method":"cash","amount":"10000.55"}]}}`, cashier, 201, map[string]string{"Idempotency-Key": "anular-devuelve"})
+		void(owner, returned, "Venta de prueba", 200)
+		if m, l := stock(); m != m0 || l != l0 {
+			t.Fatalf("stock tras anular una venta devuelta: %d %d (antes %d %d)", m, l, m0, l0)
+		}
+		if got := cash(); got != cash0 {
+			t.Fatalf("caja tras anular una venta devuelta: %s, antes %s", got, cash0)
+		}
+		var left int
+		if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM sale_returns WHERE sale_id=$1)+(SELECT count(*) FROM sale_return_refunds WHERE sale_id=$1)
+			+(SELECT count(*) FROM stock_movements WHERE sale_id=$1)+(SELECT count(*) FROM cash_movements WHERE sale_id=$1)`, returned).Scan(&left); err != nil || left != 0 {
+			t.Fatalf("quedaron registros de la venta anulada: %d %v", left, err)
+		}
+
+		// A fiado without payments goes with its debt; one with payments does not.
+		fiado := readID(sale(cashier, "anular-fiado", withSeller+`"customerId":"`+customerID+`","onCredit":true,`, `[]`, 201))
+		void(owner, fiado, "Cliente equivocado", 200)
+		var debts int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM receivables WHERE sale_id=$1", fiado).Scan(&debts); err != nil || debts != 0 {
+			t.Fatalf("el fiado anulado sigue: %d %v", debts, err)
+		}
+		var credit struct{ Credit struct{ ID string } }
+		paidFiado := sale(cashier, "anular-fiado-abonado", withSeller+`"customerId":"`+customerID+`","onCredit":true,`, `[]`, 201)
+		if err := json.Unmarshal(paidFiado.Body.Bytes(), &credit); err != nil {
+			t.Fatal(err)
+		}
+		request("POST", "/api/v1/receivables/"+credit.Credit.ID+"/payments", `{"storeId":"`+one.StoreID+`","cashSessionId":"`+session+`","method":"cash","amount":"100"}`,
+			cashier, 201, map[string]string{"Idempotency-Key": "abono-anular"})
+		if res := void(owner, readID(paidFiado), "Cliente equivocado", 409); !strings.Contains(res, "sale_void_blocked") {
+			t.Fatalf("fiado con abonos: %s", res)
+		}
+
+		// A sale whose cash went out of the drawer cannot be voided: the count would go below zero.
+		spent := readID(sale(cashier, "anular-sin-efectivo", withSeller, `[{"method":"cash","amount":"21001.09","cashReceived":"21001.09"}]`, 201))
+		out := cash()
+		request("POST", "/api/v1/cash-sessions/"+session+"/movements", `{"storeId":"`+one.StoreID+`","type":"manual_out","amount":"`+out+`","reason":"Retiro"}`,
+			owner, 201, map[string]string{"Idempotency-Key": "retiro-todo"})
+		if res := void(owner, spent, "Prueba", 409); !strings.Contains(res, "sale_void_cash") {
+			t.Fatalf("sin efectivo en la caja: %s", res)
+		}
+
+		// Once the cash session is closed, a sale of it is solved with a return instead.
+		closed := readID(sale(cashier, "anular-caja-cerrada", withSeller, `[{"method":"debit","amount":"21001.09"}]`, 201))
+		request("POST", "/api/v1/cash-sessions/"+session+"/close", `{"storeId":"`+one.StoreID+`","declaredCash":"`+cash()+`"}`, cashier, 200)
+		if res := void(owner, closed, "Prueba", 409); !strings.Contains(res, "sale_void_closed") {
+			t.Fatalf("caja cerrada: %s", res)
+		}
+	})
 }

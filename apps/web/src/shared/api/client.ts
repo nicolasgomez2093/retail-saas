@@ -343,7 +343,7 @@ export type WholesaleSettings = { cashPercent: number; minUnits: number };
 export type Sale = {
   id: string; storeId: string; cashSessionId: string; locationId: string; number: string; currency: string;
   total: string; cashReceived: string; change: string; createdBy: string; createdAt: string; payments: SalePayment[]; credit?: SaleCredit; deposit?: SalePayment;
-  customer?: SaleCustomer; seller?: { id: string; name: string }; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource | '';
+  customer?: SaleCustomer; seller?: { id: string; name: string }; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource | ''; canVoid?: boolean; canEdit?: boolean;
   items: { variantId: string; product: string; sku: string; size: string; color: string; quantity: number; unitPrice: string; subtotal: string; discountPercent?: number; listUnitPrice?: string | null }[];
 };
 
@@ -884,6 +884,11 @@ export const api = {
     '/sales/' + encodeURIComponent(saleId) + '/returns/' + encodeURIComponent(returnId) + '/exchange',
     { ...json('POST', input), headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key } },
   ),
+  sale: (storeId: string, id: string) => request<Sale>('/sales/' + encodeURIComponent(id) + '?' + new URLSearchParams({ store_id: storeId })),
+  changeSaleSeller: (storeId: string, id: string, sellerId: string) => request<Sale>(
+    '/sales/' + encodeURIComponent(id) + '/seller', json('PUT', { storeId, sellerId })),
+  voidSale: (storeId: string, id: string, reason: string) => request<{ saleId: string; number: string; total: string }>(
+    '/sales/' + encodeURIComponent(id) + '/void', json('POST', { storeId, reason })),
   saleTicket: (storeId: string, id: string) => request<SaleTicket>(
     '/sales/' + encodeURIComponent(id) + '/ticket?' + new URLSearchParams({ store_id: storeId }),
   ),

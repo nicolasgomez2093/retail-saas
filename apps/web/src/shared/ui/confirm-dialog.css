@@ -1,0 +1,17 @@
+.confirm-dialog { border: 0; border-radius: 18px; padding: 24px; width: min(460px, calc(100vw - 32px)); box-shadow: 0 24px 60px #0f2a2133; color: #17362c; font: inherit; }
+.confirm-dialog::backdrop { background: #0d1f1999; }
+.confirm-dialog h2 { margin: 0 0 12px; font-size: 1.25rem; line-height: 1.25; }
+.confirm-dialog p { margin: 0 0 12px; line-height: 1.45; }
+.confirm-dialog label { display: grid; gap: 6px; font-weight: 700; margin-bottom: 12px; }
+.confirm-dialog :is(input, select) { min-height: 46px; border: 1px solid #d5dfd9; border-radius: 10px; padding: 0 12px; font: inherit; background: #fff; }
+.confirm-dialog-error { color: #a1232b; font-weight: 600; }
+.confirm-dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.confirm-dialog-actions > button { flex: 1 1 150px; min-height: 48px; border-radius: 12px; font: inherit; font-weight: 800; cursor: pointer; }
+.confirm-dialog-cancel { background: #fff; border: 1px solid #cfdcd5; color: #17362c; }
+.confirm-dialog-ok { background: #1f6b52; border: 0; color: #fff; }
+.confirm-dialog.danger .confirm-dialog-ok { background: #b4232c; }
+.confirm-dialog-actions > button:disabled { opacity: .55; cursor: not-allowed; }
+/* Win over the app's general button colors. */
+main.app-shell dialog.confirm-dialog button.confirm-dialog-cancel { background: #fff; border: 1px solid #cfdcd5; color: #17362c; box-shadow: none; }
+main.app-shell dialog.confirm-dialog button.confirm-dialog-ok { background: #1f6b52; border: 0; color: #fff; }
+main.app-shell dialog.confirm-dialog.danger button.confirm-dialog-ok { background: #b4232c; }

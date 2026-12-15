@@ -4,6 +4,7 @@ import {
   api, type SellerCommission, type SellerCommissionDetail, type SellerCommissions, type SellerMovementKind, type SellerSettlement,
 } from '../../shared/api/client';
 import { Modal } from '../purchases/PurchaseParts';
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { FilterBar, FilterChips } from '../../shared/ui/FilterBar';
 import { money, percent, shortDate, signedMoney } from './format';
 import { dateKey } from './salesWindow';
@@ -64,14 +65,18 @@ export function SellerCommissionsView({ active }: { active: boolean }) {
     setRange(next);
   }
 
-  async function unsettle(item: SellerCommission, settlementId: string) {
-    if (!window.confirm('¿Anular el pago registrado de ' + item.name + '? La comisión vuelve a figurar como pendiente.')) return;
+  const [undo, setUndo] = useState<{ item: SellerCommission; settlementId: string; busy?: boolean; error?: string } | null>(null);
+  function unsettle(item: SellerCommission, settlementId: string) { setUndo({ item, settlementId }); }
+  async function confirmUnsettle() {
+    if (!undo) return;
+    setUndo({ ...undo, busy: true, error: '' });
     try {
-      await api.unsettleSeller(item.sellerId, settlementId);
-      setNotice('Se anuló el pago de ' + item.name + '.');
+      await api.unsettleSeller(undo.item.sellerId, undo.settlementId);
+      setNotice('Se anuló el pago de ' + undo.item.name + '.');
+      setUndo(null);
       setRevision((value) => value + 1);
     } catch (cause) {
-      setNotice(cause instanceof Error ? cause.message : 'No pudimos anular el pago.');
+      setUndo({ ...undo, busy: false, error: cause instanceof Error ? cause.message : 'No pudimos anular el pago.' });
     }
   }
 
@@ -80,6 +85,10 @@ export function SellerCommissionsView({ active }: { active: boolean }) {
   const total = data?.items.reduce((sum, item) => sum + Math.round(Number(item.commission) * 100), 0) ?? 0;
 
   return <section className="sc" aria-labelledby={uid}>
+    <ConfirmDialog open={!!undo} danger title={'¿Estás seguro de anular el pago a ' + (undo?.item.name ?? '') + '?'} confirmLabel="Sí, anular el pago"
+      busy={undo?.busy} error={undo?.error} onCancel={() => setUndo(null)} onConfirm={() => void confirmUnsettle()}>
+      <p>La comisión de ese período vuelve a figurar como pendiente de pago.</p>
+    </ConfirmDialog>
     <FilterBar label="Período de las comisiones" className="fb-card">
       <div className="fb-row sc-period">
         <FilterChips label="Cómo liquidás" value={kind} onChange={chooseKind} options={periodKinds.map((entry) => ({ value: entry.id, label: entry.label }))} />

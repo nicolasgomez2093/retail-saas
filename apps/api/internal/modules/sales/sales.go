@@ -115,6 +115,10 @@ type Sale struct {
 	// AdjustmentPercent is the discount (negative) or surcharge applied to the whole cart, already included in each line.
 	AdjustmentPercent int32  `json:"adjustmentPercent"`
 	AdjustmentSource  string `json:"adjustmentSource"`
+	// CanVoid: the reader may void it now (owner, and its cash session still open).
+	CanVoid bool `json:"canVoid"`
+	// CanEdit: the reader may change who made it (owner).
+	CanEdit bool `json:"canEdit"`
 }
 
 type Service struct{ cash cash.Service }
@@ -452,7 +456,15 @@ func (s Service) Sale(ctx context.Context, actor auth.Identity, storeID, id stri
 	err := s.cash.ReadStoreSales(ctx, actor, storeID, func(tx pgx.Tx, supervise bool) error {
 		var err error
 		result, err = loadSale(ctx, tx, actor, storeID, id, supervise)
-		return err
+		if err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_code=ur.role_code
+			WHERE ur.tenant_id=$1 AND ur.user_id=$2 AND rp.permission_code='sales:void')
+			AND EXISTS(SELECT 1 FROM cash_sessions WHERE tenant_id=$1 AND id=$3 AND status='OPEN'),
+			EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_code=ur.role_code
+			WHERE ur.tenant_id=$1 AND ur.user_id=$2 AND rp.permission_code='sales:edit')`,
+			actor.TenantID, actor.UserID, result.SessionID).Scan(&result.CanVoid, &result.CanEdit)
 	})
 	return result, err
 }
