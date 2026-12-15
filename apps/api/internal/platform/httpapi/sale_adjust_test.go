@@ -626,6 +626,79 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		}
 	})
 
+	t.Run("Corregir venta", func(t *testing.T) {
+		execSQL(t, ctx, db, "UPDATE tenants SET payment_adjustments='{}',wholesale_payment_adjustments='{}',wholesale_min_units=0")
+		var sellers []string
+		rows, err := db.Query(ctx, "SELECT s.id FROM sellers s JOIN tenants t ON t.id=s.tenant_id WHERE t.slug='tienda-uno' AND s.status='active' ORDER BY s.name")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id string
+			_ = rows.Scan(&id)
+			sellers = append(sellers, id)
+		}
+		balance := func(variant string) (n int) {
+			t.Helper()
+			if err := db.QueryRow(ctx, "SELECT quantity_on_hand FROM stock_balances WHERE variant_id=$1 AND location_id=$2", variant, location).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		expected := func() (v string) {
+			t.Helper()
+			if err := db.QueryRow(ctx, `SELECT (cs.opening_cash+coalesce((SELECT sum(amount) FROM cash_movements WHERE cash_session_id=cs.id),0))::text
+				FROM cash_sessions cs WHERE id=$1`, session).Scan(&v); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		m0, l0, cash0 := balance(medium), balance(large), expected()
+		original := read(sale(cashier, "corregir-original", `"sellerId":"`+sellers[0]+`",`, `[{"method":"cash","amount":"21001.09","cashReceived":"21001.09"}]`, 201))
+		var number string
+		_ = db.QueryRow(ctx, "SELECT sale_number::text FROM sales WHERE id=$1", original.ID).Scan(&number)
+		// The size was wrong (only one L, not 2 M + 3 L) and it was paid with debit, by the other seller.
+		fix := func(actor *http.Cookie, key string, want int) *httptest.ResponseRecorder {
+			t.Helper()
+			body := `{"storeId":"` + one.StoreID + `","cashSessionId":"` + session + `","locationId":"` + location + `","replacesSaleId":"` + original.ID + `",` +
+				`"sellerId":"` + sellers[1] + `","items":[{"variantId":"` + large + `","quantity":1,"expectedUnitPrice":"333.33"}],"payments":[{"method":"debit","amount":"333.33"}]}`
+			return request("POST", "/api/v1/sales", body, actor, want, map[string]string{"Idempotency-Key": key})
+		}
+		fix(cashier, "corregir-cajera", 403)
+		fix(manager, "corregir-encargada", 403)
+		fixed := read(fix(owner, "corregir-duena", 201))
+		if fixed.ID != original.ID || fixed.Total != "333.33" {
+			t.Fatalf("la venta corregida conserva su id: %+v", fixed)
+		}
+		var after, payments string
+		var count int
+		if err := db.QueryRow(ctx, `SELECT sale_number::text,(SELECT string_agg(method||':'||amount,',') FROM sale_payments WHERE sale_id=s.id),
+			(SELECT count(*) FROM sales WHERE sale_number=s.sale_number AND store_id=s.store_id) FROM sales s WHERE id=$1`, original.ID).Scan(&after, &payments, &count); err != nil {
+			t.Fatal(err)
+		}
+		if after != number || payments != "debit:333.33" || count != 1 {
+			t.Fatalf("número %s→%s, pagos %s, repetidas %d", number, after, payments, count)
+		}
+		if balance(medium) != m0 || balance(large) != l0-1 {
+			t.Fatalf("stock tras corregir: M %d (antes %d), L %d (antes %d)", balance(medium), m0, balance(large), l0)
+		}
+		if got := expected(); got != cash0 {
+			t.Fatalf("el efectivo de la venta original sigue en la caja: %s, antes %s", got, cash0)
+		}
+		var corrections int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM sale_corrections WHERE sale_id=$1 AND before_snapshot->'sale'->>'total'='21001.09'", original.ID).Scan(&corrections); err != nil || corrections != 1 {
+			t.Fatalf("registro de la corrección: %d %v", corrections, err)
+		}
+		// Retrying the same charge does not correct twice.
+		if again := read(fix(owner, "corregir-duena", 201)); again.ID != original.ID {
+			t.Fatalf("reintento: %+v", again)
+		}
+		if res := request("POST", "/api/v1/sales", `{"storeId":"`+one.StoreID+`","cashSessionId":"`+session+`","locationId":"`+location+`","replacesSaleId":"no-es-uuid","items":[{"variantId":"`+large+`","quantity":1,"expectedUnitPrice":"333.33"}],"payments":[{"method":"debit","amount":"333.33"}]}`,
+			owner, 400, map[string]string{"Idempotency-Key": "corregir-malo"}).Body.String(); !strings.Contains(res, "invalid") {
+			t.Fatalf("id inválido: %s", res)
+		}
+	})
+
 	t.Run("Anular venta", func(t *testing.T) {
 		// Earlier steps left discounts and sellers configured: start from plain prices with one seller.
 		execSQL(t, ctx, db, "UPDATE tenants SET payment_adjustments='{}',wholesale_payment_adjustments='{}',wholesale_min_units=0")

@@ -1,6 +1,6 @@
 import { currencyLabel } from './priceDisplay';
 import { useEffect, useId, useRef, useState } from 'react';
-import { api, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type Seller, type StockLocation } from '../../shared/api/client';
+import { api, type Sale, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type Seller, type StockLocation } from '../../shared/api/client';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import { formatAmount } from '../catalog/quickProduct';
 import { FilterBar, FilterClear, FilterDates, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
@@ -13,9 +13,9 @@ import './sales-history.css';
 const pageSize = 25;
 const show = (currency: string, amount: string | bigint) => currencyLabel(currency) + ' ' + formatAmount(typeof amount === 'string' ? amount : decimalText(amount));
 
-export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, locations, registers, disabled, onTicket, onReturnPending, onReturned }: {
+export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, locations, registers, disabled, onTicket, onReturnPending, onReturned, onEdit }: {
   active: boolean; storeId: string; timezone: string; revision: number; ticketBusy: boolean; locations: StockLocation[]; registers: CashRegisters; disabled: boolean;
-  onTicket: (id: string, opener: HTMLButtonElement) => void; onReturnPending: (locked: boolean) => void; onReturned: () => void;
+  onTicket: (id: string, opener: HTMLButtonElement) => void; onReturnPending: (locked: boolean) => void; onReturned: () => void; onEdit: (sale: Sale) => void;
 }) {
   const uid = useId();
   const [operation, setOperation] = useState<SaleSummary | null>(null);
@@ -113,7 +113,7 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
           <SaleDetail key={selected.id} id={'detalle-' + selected.id} sale={selected} storeId={storeId} timezone={timezone} />
           <button type="button" className="vh-primary" disabled={disabled} onClick={() => setOperation(selected)}>Cambio o devolución</button>
           <button type="button" className="vh-secondary" disabled={ticketBusy} onClick={(event) => onTicket(selected.id, event.currentTarget)}>Imprimir ticket</button>
-          <OwnerActions key={'dueno-' + selected.id} sale={selected} storeId={storeId} sellers={sellers} disabled={disabled}
+          <OwnerActions key={'dueno-' + selected.id} sale={selected} storeId={storeId} sellers={sellers} disabled={disabled} onEdit={onEdit}
             onChanged={() => setRetry((value) => value + 1)} onVoided={(number) => {
             setExpanded(''); setVoided(number); setRetry((value) => value + 1); onReturned(); requestAnimationFrame(() => listHeading.current?.focus()); }} />
         </aside>}
@@ -122,10 +122,11 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
 }
 
 /** What only the owner can do on a sale: change who sold it and void it. Both ask "¿Estás seguro?" first. */
-function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided }: {
-  sale: SaleSummary; storeId: string; sellers: Seller[]; disabled: boolean; onChanged: () => void; onVoided: (number: string) => void;
+function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided, onEdit }: {
+  sale: SaleSummary; storeId: string; sellers: Seller[]; disabled: boolean; onChanged: () => void; onVoided: (number: string) => void; onEdit: (sale: Sale) => void;
 }) {
   const [rights, setRights] = useState({ canVoid: false, canEdit: false });
+  const [detail, setDetail] = useState<Sale | null>(null);
   const [confirm, setConfirm] = useState<'' | 'void' | 'seller'>('');
   const [reason, setReason] = useState('');
   const [sellerId, setSellerId] = useState('');
@@ -133,7 +134,7 @@ function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided }:
   const [error, setError] = useState('');
   useEffect(() => {
     let current = true;
-    void api.sale(storeId, sale.id).then((detail) => { if (current) setRights({ canVoid: Boolean(detail.canVoid), canEdit: Boolean(detail.canEdit) }); }).catch(() => undefined);
+    void api.sale(storeId, sale.id).then((value) => { if (current) { setDetail(value); setRights({ canVoid: Boolean(value.canVoid), canEdit: Boolean(value.canEdit) }); } }).catch(() => undefined);
     return () => { current = false; };
   }, [storeId, sale.id]);
   const active = sellers.filter((seller) => seller.status !== 'inactive');
@@ -150,6 +151,8 @@ function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided }:
         <option value="">{sale.seller ? 'Vendió ' + sale.seller + ' · elegí otro' : 'Sin vendedor · elegí uno'}</option>
         {active.filter((seller) => seller.name !== sale.seller).map((seller) => <option key={seller.id} value={seller.id}>{seller.name}</option>)}
       </select></label>}
+    {/* Correct it in the cart: only while its cash session is open, as voiding. */}
+    {rights.canVoid && rights.canEdit && detail && !sale.returns && <button type="button" className="vh-secondary" disabled={disabled} onClick={() => onEdit(detail)}>Editar venta</button>}
     {rights.canVoid && <button type="button" className="vh-void-open sale-link danger" disabled={disabled} onClick={() => setConfirm('void')}>Anular venta</button>}
     <ConfirmDialog open={confirm === 'seller'} title={'¿Estás seguro de cambiar el vendedor de la venta N.º ' + sale.number + '?'}
       confirmLabel={'Sí, la vendió ' + (chosen?.name ?? '')} busy={busy} error={error} onCancel={close}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"retail-platform/api/internal/modules/auth"
@@ -58,6 +59,8 @@ type Input struct {
 	// MarkWholesale leaves the customer marked as wholesale. Allowed when the sale reaches the commerce's
 	// wholesale minimum of units, so any seller can do it without managing prices.
 	MarkWholesale bool `json:"markWholesale,omitempty"`
+	// ReplacesSaleID: this charge corrects that sale (owner only): it takes its place with the same number and time.
+	ReplacesSaleID string `json:"replacesSaleId,omitempty"`
 }
 
 type ItemInput struct {
@@ -133,7 +136,7 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 	if input.OnCredit && !validID(input.CustomerID) || input.CustomerID != "" && !validID(input.CustomerID) {
 		return Sale{}, ErrCustomerRequired
 	}
-	if input.SellerID != "" && !validID(input.SellerID) {
+	if input.SellerID != "" && !validID(input.SellerID) || input.ReplacesSaleID != "" && (!validID(input.ReplacesSaleID) || input.ReservationID != "") {
 		return Sale{}, ErrInvalid
 	}
 	if input.AdjustmentPercent < -50 || input.AdjustmentPercent > 50 ||
@@ -217,6 +220,24 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 			}
 			return err
 		}
+		var replaced *removedSale
+		if input.ReplacesSaleID != "" {
+			allowed, err := hasPermission(ctx, tx, actor, "sales:edit")
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return auth.ErrForbidden
+			}
+			removed, err := removeSale(ctx, tx, actor, input.StoreID, input.ReplacesSaleID)
+			if err != nil {
+				return err
+			}
+			if removed.SessionID != session.ID {
+				return ErrVoidClosed
+			}
+			replaced = &removed
+		}
 		var depositAmount int64
 		if input.ReservationID != "" {
 			quantities := make([]reservations.Quantity, 0, len(input.Items))
@@ -262,22 +283,26 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 			return err
 		}
 		var number int64
-		err = tx.QueryRow(ctx, `INSERT INTO sale_sequences(tenant_id,store_id,next_number) VALUES ($1,$2,2)
+		var replacedID string
+		var replacedAt *time.Time
+		if replaced != nil {
+			number, _ = strconv.ParseInt(replaced.Number, 10, 64)
+			replacedID, replacedAt = input.ReplacesSaleID, &replaced.CreatedAt
+		} else if err = tx.QueryRow(ctx, `INSERT INTO sale_sequences(tenant_id,store_id,next_number) VALUES ($1,$2,2)
 			ON CONFLICT (tenant_id,store_id) DO UPDATE SET next_number=sale_sequences.next_number+1
-			RETURNING next_number-1`, actor.TenantID, input.StoreID).Scan(&number)
-		if err != nil {
+			RETURNING next_number-1`, actor.TenantID, input.StoreID).Scan(&number); err != nil {
 			return err
 		}
 		err = tx.QueryRow(ctx, `INSERT INTO sales(tenant_id,store_id,cash_session_id,location_id,sale_number,currency,total,
 			idempotency_key,request_hash,created_by,merchant_name_snapshot,store_code_snapshot,store_name_snapshot,
 			store_address_snapshot,timezone_snapshot,customer_id,customer_name_snapshot,customer_document_snapshot,
-			adjustment_percent,adjustment_source,seller_id,seller_name_snapshot)
+			adjustment_percent,adjustment_source,seller_id,seller_name_snapshot,id,created_at)
 			SELECT r.tenant_id,r.id,$3,$4,$5,$6,$7::text::numeric,$8,$9,$10,t.name,r.code,r.name,r.address,t.timezone,
-				NULLIF($11,'')::uuid,$12,$13,$14,$15,NULLIF($16,'')::uuid,$17
+				NULLIF($11,'')::uuid,$12,$13,$14,$15,NULLIF($16,'')::uuid,$17,coalesce(NULLIF($18,'')::uuid,gen_random_uuid()),coalesce($19,clock_timestamp())
 			FROM stores r JOIN tenants t ON t.id=r.tenant_id WHERE r.tenant_id=$1 AND r.id=$2
 			RETURNING id`, actor.TenantID, input.StoreID, input.SessionID, input.LocationID, number, currency,
 			money.Format(total), key, digest[:], actor.UserID, input.CustomerID, customerName, customerDocument,
-			input.AdjustmentPercent, input.AdjustmentSource, input.SellerID, sellerName).Scan(&id)
+			input.AdjustmentPercent, input.AdjustmentSource, input.SellerID, sellerName, replacedID, replacedAt).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -319,6 +344,15 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		}
 		if input.ReservationID != "" {
 			if err := reservations.CompleteSale(ctx, tx, actor, input.StoreID, input.ReservationID, id); err != nil {
+				return err
+			}
+		}
+		if replaced != nil {
+			if err := requireCashNotNegative(ctx, tx, actor, session.ID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO sale_corrections(tenant_id,store_id,sale_id,sale_number,before_snapshot,edited_by)
+				VALUES ($1,$2,$3,$4,$5,$6)`, actor.TenantID, input.StoreID, id, number, replaced.Snapshot, actor.UserID); err != nil {
 				return err
 			}
 		}

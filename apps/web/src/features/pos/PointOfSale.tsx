@@ -11,6 +11,8 @@ import { Receivables } from './Receivables';
 import { paymentLabels, paymentMethods, SalePaymentBreakdown } from './SalePayments';
 import { SalesHistory } from './SalesHistory';
 import { SellerPicker } from './SellerPicker';
+import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
+import { routeHref } from '../../app/routes';
 import { currencyLabel, posPrice } from './priceDisplay';
 import { cartTotals, lineTotal, validAdjustment, validDiscount, validQuantity } from './cartMath';
 import './pos-cart.css';
@@ -22,14 +24,15 @@ type ManualAdjustment = { mode: 'discount' | 'surcharge'; value: string };
 
 /** «Justo» plus the next round amounts a customer usually hands over (in minor units). */
 const wholeMoney = (minor: bigint) => '$ ' + (minor / 100n).toLocaleString('es-AR');
-type SavedCart = { cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null };
+type Editing = { saleId: string; number: string };
+type SavedCart = { cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null; editing?: Editing | null };
 function readSavedCart(key: string): SavedCart | null {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (!value || typeof value !== 'object' || !Array.isArray((value as SavedCart).cart)) return null;
     const saved = value as SavedCart;
     const cart = saved.cart.filter((line) => line && typeof line.id === 'string' && typeof line.product === 'string' && typeof line.quantity === 'string');
-    return cart.length ? { cart, customer: saved.customer ?? null, manualAdjustment: saved.manualAdjustment ?? null } : null;
+    return cart.length ? { cart, customer: saved.customer ?? null, manualAdjustment: saved.manualAdjustment ?? null, editing: saved.editing ?? null } : null;
   } catch {
     return null;
   }
@@ -115,6 +118,9 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const cartHeading = useRef<HTMLHeadingElement>(null);
   const [saved] = useState(() => readSavedCart(cartKey));
   const [cart, setCart] = useState<CartLine[]>(() => saved?.cart ?? []);
+  // Correcting a sale already charged (owner): the cart holds it, and charging replaces it keeping its number.
+  const [editing, setEditing] = useState<Editing | null>(() => saved?.editing ?? null);
+  const [editConfirm, setEditConfirm] = useState<SaleAttempt | null>(null);
   const [searchFocus, setSearchFocus] = useState(1);
   const [pickerKey, setPickerKey] = useState(0);
   // Coming back to Vender reloads the products: stock may have changed in another screen meanwhile.
@@ -212,12 +218,12 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   // The cart survives a reload (F5) or a closed tab: it is kept in this browser until it is sold, put aside or emptied.
   useEffect(() => {
     try {
-      if (cart.length && !reservation) localStorage.setItem(cartKey, JSON.stringify({ cart, customer, manualAdjustment }));
+      if (cart.length && !reservation) localStorage.setItem(cartKey, JSON.stringify({ cart, customer, manualAdjustment, editing }));
       else localStorage.removeItem(cartKey);
     } catch {
       // Without browser storage the cart still works; it just does not survive a reload.
     }
-  }, [cart, customer, manualAdjustment, reservation, cartKey]);
+  }, [cart, customer, manualAdjustment, reservation, cartKey, editing]);
   const [error, setError] = useState('');
   type SetupRead = { status: 'loading' | 'ready' | 'error' | 'denied' | 'session'; message?: string };
   const [setup, setSetup] = useState<{ cash: SetupRead; locations: SetupRead }>({ cash: { status: 'loading' }, locations: { status: 'loading' } });
@@ -405,6 +411,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     try {
       const confirmed = await api.confirmSale(current.input, current.key);
       attempt.current = null;
+      if (current.input.replacesSaleId) { setEditing(null); notify('Corregiste la venta N.º ' + confirmed.number); }
       setUncertain(false);
       setCart([]);
       setReservation(null);
@@ -462,9 +469,12 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         ...(sellerId ? { sellerId } : {}),
         ...(adjustmentSource ? { adjustmentPercent, adjustmentSource } : {}),
         ...(offerMark && markWholesale ? { markWholesale: true } : {}),
+        ...(editing ? { replacesSaleId: editing.saleId } : {}),
         ...paymentInput(),
       };
       const next = { input, key: crypto.randomUUID() };
+      // A correction replaces a sale already charged: ask first.
+      if (editing) { setEditConfirm(next); return; }
       attempt.current = next;
       void confirm(next);
     } catch (cause) {
@@ -550,6 +560,50 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       })));
       showTransaction(false);
       if (prices.some((price) => price.amount === null)) setError('La reserva incluye una variante sin precio para esta sucursal.');
+    } catch (cause) {
+      setError(message(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startEdit(detail: Sale) {
+    if (locked) return;
+    if (cart.length && editing?.saleId !== detail.id) {
+      setError('Vaciá el carrito antes de corregir una venta: hay una venta en curso.');
+      window.location.hash = routeHref('vender');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const prices = await Promise.all(detail.items.map((line) => api.resolvePrice(storeId, line.variantId)));
+      setReservation(null);
+      setSale(null);
+      setCheckoutOpen(false);
+      setCart(detail.items.map((line, index) => ({
+        id: line.variantId, sku: line.sku, product: line.product, size: line.size, color: line.color,
+        quantity: String(line.quantity), price: prices[index].amount, discountPercent: line.discountPercent ? String(line.discountPercent) : undefined,
+      })));
+      setCustomer(detail.customer ? { id: detail.customer.id, name: detail.customer.name, document: detail.customer.document ?? '', phone: '', email: '', address: '' } : null);
+      setSellerId(detail.seller?.id ?? '');
+      setManualAdjustment(detail.adjustmentSource === 'manual' && detail.adjustmentPercent
+        ? { mode: detail.adjustmentPercent < 0 ? 'discount' : 'surcharge', value: String(Math.abs(detail.adjustmentPercent)) } : null);
+      const paid = detail.payments;
+      setTender('');
+      if (detail.credit) {
+        setMethod('creditSale');
+        setAllocations(Object.fromEntries(paid.map((payment) => [payment.method, payment.amount])));
+      } else if (paid.length > 1) {
+        setMethod('mixed');
+        setAllocations(Object.fromEntries(paid.map((payment) => [payment.method, payment.amount])));
+      } else {
+        setMethod((paid[0]?.method as SalePaymentMethod | undefined) ?? 'cash');
+        setAllocations({});
+      }
+      setEditing({ saleId: detail.id, number: detail.number });
+      window.location.hash = routeHref('vender');
+      showTransaction(false);
     } catch (cause) {
       setError(message(cause));
     } finally {
@@ -686,6 +740,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
 
   function clearCart() {
     setCart([]);
+    setEditing(null);
     setDiscountOpen(false);
     setCheckoutOpen(false);
     setTender('');
@@ -978,6 +1033,15 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                 : <button type="button" className="sale-link danger" disabled={locked} onClick={() => setConfirmClear(true)}>Vaciar carrito</button>)}
               </span>
             </div>}
+            {editing && <div className="sale-editing" role="status">
+              <span>Estás corrigiendo la <strong>venta N.º {editing.number}</strong>. Cambiá lo que haga falta y cobrá: se reemplaza con el mismo número.</span>
+              <button type="button" className="sale-link danger" disabled={locked} onClick={clearCart}>Cancelar corrección</button>
+            </div>}
+            <ConfirmDialog open={!!editConfirm} title={'¿Estás seguro de corregir la venta N.º ' + (editing?.number ?? '') + '?'} confirmLabel="Sí, guardar la corrección"
+              onCancel={() => setEditConfirm(null)} onConfirm={() => { const next = editConfirm; setEditConfirm(null); if (!next) return; attempt.current = next; void confirm(next); }}>
+              <p>La venta queda como está ahora en el carrito, con el mismo número y la misma hora. El stock, la caja, los reportes y las comisiones se ajustan solos.
+                Queda registrado cómo era antes y quién la corrigió.</p>
+            </ConfirmDialog>
             {!cart.length ? <div className="sale-empty">
               <p>Tocá una prenda para sumarla<br />o pasá el código por el lector.</p>
             </div> : <div className="sale-form" role="group" aria-label="Venta en curso"
@@ -1133,7 +1197,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         {registers && <SalesHistory active={active && view === 'history'} storeId={storeId} timezone={registers.timezone} revision={historyRevision}
           ticketBusy={ticketBusy} locations={allLocations} registers={registers} disabled={busy || uncertain || collectionLocked || reservationLocked}
           onReturnPending={(pending) => { setReturnLocked(pending); onPending(pending, 'ventas'); }}
-          onReturned={onSold} onTicket={(id, opener) => void openTicket(id, opener)} />}
+          onReturned={onSold} onTicket={(id, opener) => void openTicket(id, opener)} onEdit={(detail) => void startEdit(detail)} />}
       </section>
       <section hidden={view !== 'customers'} aria-label="Clientes y fiados">
         {!registers && setup.cash.status === 'loading' && <p role="status">Cargando clientes…</p>}

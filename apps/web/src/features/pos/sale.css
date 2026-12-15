@@ -494,3 +494,5 @@
    methods take as many per row as fit whole ("Transferencia" never splits). */
 .commercial-shell .sale-grid .sale-card-name { -webkit-line-clamp: 2; }
 .commercial-shell .sale-methods { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+/* Correcting a sale already charged. */
+.commercial-shell .sale-editing { display: flex; gap: 10px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff8e6; border: 1px solid #f1d58f; color: #5c4300; border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: 14px; line-height: 1.35; }

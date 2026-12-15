@@ -330,7 +330,7 @@ export type SaleAdjustmentSource = 'payment' | 'manual';
 export type SaleInput = {
   storeId: string; cashSessionId: string; locationId: string; reservationId?: string; expectedDeposit?: string;
   items: { variantId: string; quantity: number; expectedUnitPrice: string; discountPercent?: number }[];
-  customerId?: string; sellerId?: string; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource; markWholesale?: boolean;
+  customerId?: string; sellerId?: string; adjustmentPercent?: number; adjustmentSource?: SaleAdjustmentSource; markWholesale?: boolean; replacesSaleId?: string;
 } & (
   { cashReceived: string } |
   { payments: (SalePayment & { cashReceived?: string })[]; onCredit?: true }
