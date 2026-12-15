@@ -74,14 +74,17 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
 
   // Open the first customer so the right side never sits empty on a wide screen.
   const rows = current?.rows;
+  // Side by side or stacked depends on the room the menu leaves (see customers.css), so ask the layout itself.
+  const root = useRef<HTMLDivElement>(null);
+  const stacked = () => root.current ? getComputedStyle(root.current).gridTemplateColumns.trim().split(/\s+/).length < 2 : window.matchMedia('(max-width: 900px)').matches;
   useEffect(() => {
-    if (!selected && !adding && rows?.length && window.matchMedia('(min-width: 901px)').matches) setSelected({ id: rows[0].id, name: rows[0].name, customer: rows[0].customer });
+    if (!selected && !adding && rows?.length && !stacked()) setSelected({ id: rows[0].id, name: rows[0].name, customer: rows[0].customer });
   }, [rows, selected, adding]);
 
   function pick(row: Row) {
     setAdding(false);
     setSelected({ id: row.id, name: row.name, customer: row.customer });
-    if (window.matchMedia('(max-width: 900px)').matches) requestAnimationFrame(() => detail.current?.scrollIntoView({ behavior: 'smooth' }));
+    if (stacked()) requestAnimationFrame(() => detail.current?.scrollIntoView({ behavior: 'smooth' }));
   }
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -103,7 +106,7 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
     }
   }
 
-  return <div className="cd">
+  return <div className="cd" ref={root}>
     <section className="cd-side" aria-label="Lista de clientes">
       <div className="cd-side-head">
         <label className="cd-search"><span className="pos-sr-only">Buscar cliente</span>

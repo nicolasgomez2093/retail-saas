@@ -481,3 +481,16 @@
 .commercial-shell .sale-view .sale-wholesale input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--green); }
 .commercial-shell .sale-view .sale-customer { flex-wrap: wrap; row-gap: 4px; }
 .commercial-shell .sale-view .sale-customer-actions { flex: none; white-space: nowrap; }
+
+/* Between phone and desktop (also a small laptop with a big font) the menu stays on the left: the «Ver carrito» bar
+   sits at the bottom of the sales column instead of across the whole screen, so it does not cover the menu. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .commercial-shell .sale-layout > .sale-cart-bar { position: sticky !important; bottom: 0; left: auto; right: auto; grid-column: 1 / -1; margin: 0 -4px; padding: 10px 4px calc(10px + env(safe-area-inset-bottom)); }
+  .sale-layout { padding-bottom: 0; }
+}
+.commercial-shell .sale-cart-head-actions { display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+.commercial-shell .sale-cart-head { flex-wrap: wrap; row-gap: 6px; }
+/* Narrow pane (old 14" screen with big font): the names show in two lines instead of being cut, and the payment
+   methods take as many per row as fit whole ("Transferencia" never splits). */
+.commercial-shell .sale-grid .sale-card-name { -webkit-line-clamp: 2; }
+.commercial-shell .sale-methods { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }

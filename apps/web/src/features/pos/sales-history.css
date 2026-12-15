@@ -84,3 +84,13 @@
   .commercial-shell .vh-cols { grid-template-columns: minmax(0, 1fr); }
 }
 .commercial-shell .vh-table .vh-pick b { white-space: nowrap; }
+
+/* The list and the chosen sale side by side only when there is room for both: measured on the space left by the
+   menu (a 14" screen with a big font is ~900px wide), not on the whole screen. */
+.commercial-shell .vh { container-type: inline-size; }
+@container (max-width: 820px) {
+  .commercial-shell .vh-cols { grid-template-columns: minmax(0, 1fr); }
+  .commercial-shell .vh-side { position: static; }
+}
+.commercial-shell .vh-table td:nth-child(2) { min-width: 9rem; }
+.commercial-shell .vh-table th:nth-child(3), .commercial-shell .vh-table td:nth-child(3) { white-space: nowrap; }

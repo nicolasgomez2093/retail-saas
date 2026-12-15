@@ -103,7 +103,7 @@
 .pu-table tr.invalid>:first-child{box-shadow:inset 3px 0 var(--danger,#b4232c)}
 .pu-table tfoot td,.pu-table tfoot th{background:#f8faf7;font-weight:800}
 .pu-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
-@container (max-width:640px){
+@container (max-width:820px){
   .pu-table thead{display:none}
   .pu-table,.pu-table tbody,.pu-table tfoot,.pu-table tr{display:block}
   .pu-table tr{border-top:1px solid var(--p-line);padding:12px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}

@@ -76,7 +76,11 @@
 .pg-warn { color: #8a4b00; font-weight: 600; margin: 0; }
 
 /* Redesign: the products list as the approved prototype's table. */
-main.app-shell.commercial-shell .products-view .products-toolbar { display: flex; justify-content: flex-end; margin: -64px 0 18px auto; width: max-content; max-width: 100%; }
+main.app-shell.commercial-shell .products-view .products-toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; margin: 0 0 14px; width: auto; }
+/* Beside the tabs only when both fit; on a narrower screen (or a big font) the actions get their own row instead of covering the tabs. */
+@media (min-width: 1241px) {
+  main.app-shell.commercial-shell .products-view .products-toolbar { margin: -64px 0 18px auto; width: max-content; max-width: 100%; }
+}
 main.app-shell.commercial-shell .products-view .catalog-toolbar-actions { display: flex; gap: 8px; }
 main.app-shell.commercial-shell .products-view .catalog-toolbar-actions button { min-height: 48px; padding: 0 18px; border-radius: 12px; font-size: 15px; font-weight: 600; }
 main.app-shell.commercial-shell .products-view .catalog-toolbar-actions button:not(.button-secondary) { background: var(--green); color: #fff; font-weight: 700; }

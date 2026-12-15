@@ -585,6 +585,37 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   }
 
   const paymentVisible = checkoutOpen && cart.length > 0;
+
+  // The browser's (or the mouse's) Back button walks back the steps of Vender instead of leaving it: payment → cart,
+  // and on a narrow screen cart → products. Each step is one history entry on the same address.
+  const step = !active ? 0 : paymentVisible ? 2 : !wide && compactPane === 'transaction' ? 1 : 0;
+  const pushedSteps = useRef(0);
+  const ignoredPops = useRef(0);
+  useEffect(() => {
+    if (!active) { pushedSteps.current = 0; return; }
+    if (step > pushedSteps.current) {
+      for (let next = pushedSteps.current + 1; next <= step; next++) window.history.pushState({ posStep: next }, '');
+      pushedSteps.current = step;
+    } else if (step < pushedSteps.current && (window.history.state as { posStep?: number } | null)?.posStep === pushedSteps.current) {
+      // Left a step with a button on screen: drop the entries it had, so Back does not replay it.
+      ignoredPops.current += 1;
+      window.history.go(step - pushedSteps.current);
+      pushedSteps.current = step;
+    } else if (step < pushedSteps.current) pushedSteps.current = step;
+  }, [step, active]);
+  useEffect(() => {
+    if (!active) return;
+    const onPop = (event: PopStateEvent) => {
+      if (ignoredPops.current > 0) { ignoredPops.current -= 1; return; }
+      const target = (event.state as { posStep?: number } | null)?.posStep ?? 0;
+      if (target >= pushedSteps.current) { pushedSteps.current = target; return; }
+      pushedSteps.current = target;
+      if (target < 2 && checkoutOpen) setCheckoutOpen(false);
+      if (target < 1 && !wide) showCatalog();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  });
   const sellerMissing = sellers.length > 0 && !sellerId;
   const canOpenCheckout = canSell && cartValid && due >= 0n;
   const canCheckout = canOpenCheckout && !sellerMissing;
@@ -627,7 +658,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   }
 
   function showTransaction(payment: boolean) {
-    if (compactPane === 'products' && window.matchMedia('(max-width: 900px)').matches) {
+    if (compactPane === 'products' && window.matchMedia('(max-width: 1000px)').matches) {
       catalogScroll.current = window.scrollY;
     }
     setCompactPane('transaction');
@@ -642,7 +673,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     setCompactPane('products');
     if (focusSearch) setSearchFocus(value => value + 1);
     requestAnimationFrame(() => {
-      if (window.matchMedia('(max-width: 900px)').matches && !focusSearch) window.scrollTo(0, catalogScroll.current);
+      if (window.matchMedia('(max-width: 1000px)').matches && !focusSearch) window.scrollTo(0, catalogScroll.current);
     });
   }
 
@@ -938,7 +969,14 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
             </div>)}
             {(!paymentVisible || payMoved) && <div className="sale-cart-head">
               <h3 ref={paymentVisible ? undefined : cartHeading} tabIndex={-1} id={instanceId + '-cart-title'}>Carrito{cartUnits ? ' · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : ''}</h3>
+              <span className="sale-cart-head-actions">
               {!paymentVisible && <button type="button" className="sale-link sale-only-phone" onClick={() => showCatalog()}>‹ Productos</button>}
+              {/* Start over from the top of the cart, where it is seen even on a short screen. */}
+              {!paymentVisible && !reservation && cart.length > 0 && (confirmClear
+                ? <span className="sale-confirm-clear">¿Vaciar? <button type="button" className="sale-link danger" onClick={clearCart}>Sí, vaciar</button>
+                  <button type="button" className="sale-link" onClick={() => setConfirmClear(false)}>No</button></span>
+                : <button type="button" className="sale-link danger" disabled={locked} onClick={() => setConfirmClear(true)}>Vaciar carrito</button>)}
+              </span>
             </div>}
             {!cart.length ? <div className="sale-empty">
               <p>Tocá una prenda para sumarla<br />o pasá el código por el lector.</p>
@@ -1067,9 +1105,6 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
               {!paymentVisible && !reservation && <div className="sale-cart-actions">
                 {!reserving ? <button type="button" className="sale-link" disabled={locked || !cartValid} onClick={() => { setReserving(true); setReserveError(''); }}>Apartar con seña</button>
                   : <span />}
-                {confirmClear ? <span className="sale-confirm-clear">¿Vaciar? <button type="button" className="sale-link danger" onClick={clearCart}>Sí, vaciar</button>
-                  <button type="button" className="sale-link" onClick={() => setConfirmClear(false)}>No</button></span>
-                  : <button type="button" className="sale-link danger" disabled={locked} onClick={() => setConfirmClear(true)}>Vaciar carrito</button>}
               </div>}
               {reserving && !paymentVisible && <div className="sale-reserve">
                 <strong>Apartar estas prendas</strong>

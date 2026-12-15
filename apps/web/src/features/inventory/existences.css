@@ -34,7 +34,7 @@
 .existences .existences-summary>div{background:#fff;border:1px solid var(--p-line);border-radius:14px;padding:14px 16px;display:grid;gap:4px;align-content:start}
 .existences .existences-summary dt{font-size:12px;color:var(--p-muted)}
 .existences .existences-summary dd{font-size:24px;font-weight:800;letter-spacing:-.6px;line-height:1.1}
-@container existences (max-width: 650px){
+@container existences (max-width: 820px){
   .existences .existences-table .existences-variant{gap:8px 10px;padding:12px 14px;border-top:1px solid var(--p-line)}
   .existences .existences-table .existences-variant>:is(th,td){padding:0;border:0;text-align:left!important}
   .existences .existences-table .existences-group th{padding:10px 14px}
@@ -96,7 +96,7 @@
 .existences-cost-table tbody tr:focus-within{background:#f3f8f3}
 .existences-cost-reason{margin-top:14px}
 .existences-cost-total{margin-right:auto;font-weight:800;color:var(--p-ink,#20342d)}
-@container existences (max-width: 650px){
+@container existences (max-width: 820px){
   .existences .existences-table .existences-group th>button.existences-group-cost{float:none;margin:8px 0 0;display:flex}
   .existences .existences-value>strong{font-size:22px}
 }
@@ -120,7 +120,7 @@
 .existences .existences-table.with-costs thead th:nth-child(8){width:13%}
 /* Between the card layout (650px) and wide screens the eight columns do not fit with the roomy padding:
    give cost, status and detail the width their buttons need and let the headings wrap. */
-@container existences (min-width: 651px) and (max-width: 1000px) {
+@container existences (min-width: 821px) and (max-width: 1000px) {
   .existences .existences-table.with-costs :where(th,td){padding-inline:6px}
   .existences .existences-table.with-costs thead th{white-space:normal;letter-spacing:0}
   .existences .existences-table.with-costs thead th:first-child{width:20%}

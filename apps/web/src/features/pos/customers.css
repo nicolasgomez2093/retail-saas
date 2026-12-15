@@ -139,3 +139,10 @@ main.app-shell.commercial-shell .cd-actions :is(a, button) { color: var(--side);
 .app-shell .customer-fields>label.customer-wholesale-field>input[type="checkbox"]{width:20px}
 .customer-fields>label.customer-wholesale-field small{display:block}
 .cd-who .customer-wholesale-tag{justify-self:start;margin:2px 0 0}
+
+/* List and customer side by side only when both have room, measured on the space the menu leaves (14" + big font ≈ 900px). */
+.commercial-shell :has(> .cd) { container-type: inline-size; }
+@container (max-width: 800px) {
+  main.app-shell.commercial-shell .cd { grid-template-columns: minmax(0, 1fr); }
+  .cd-main > p.cd-card { display: none; }
+}

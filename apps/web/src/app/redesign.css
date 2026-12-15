@@ -89,3 +89,7 @@ main.app-shell.commercial-shell .sale-search label:focus-within { border-color: 
 main.app-shell.commercial-shell :is(.pu-search, .fb-dates, .fb-chips > label, .sale-stepper, .pg-stepper, .pu-pay-amount-field, .cd-money, .qa-money) input:is(:hover, :focus-visible) { box-shadow: none; outline: none; }
 main.app-shell.commercial-shell .pu-search:hover { border-color: #9fb4ab; }
 main.app-shell.commercial-shell .pu-search:focus-within { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px #d5ebe2; background: #fff; }
+
+/* Figure cards (Reportes, Compras…): an amount never splits in two lines; the cards drop to fewer per row instead. */
+main.app-shell.commercial-shell .pu-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+main.app-shell.commercial-shell .pu-metric strong { white-space: nowrap; }
