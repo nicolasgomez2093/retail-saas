@@ -251,7 +251,9 @@ export function App() {
       if (choice) setLoginChoice(choice);
       else await refresh();
     } catch (cause) {
-      showError(cause);
+      // On the login form a 401 means the data does not match, not an expired session.
+      if (cause instanceof ApiError && cause.status === 401) setError('El correo o la contraseña no coinciden. Revisá mayúsculas, números y símbolos de la contraseña.');
+      else showError(cause);
     } finally {
       setBusy(false);
     }
