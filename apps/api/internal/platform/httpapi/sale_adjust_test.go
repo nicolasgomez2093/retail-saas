@@ -344,6 +344,38 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		}
 	})
 
+	t.Run("Reserva que se lleva otra prenda", func(t *testing.T) {
+		reserved := func() (held int32) {
+			if err := db.QueryRow(ctx, "SELECT quantity_reserved FROM stock_balances WHERE location_id=$1 AND variant_id=$2", location, large).Scan(&held); err != nil {
+				t.Fatal(err)
+			}
+			return held
+		}
+		before := reserved()
+		reservation := readID(request("POST", "/api/v1/reservations", `{"storeId":"`+one.StoreID+`","locationId":"`+location+`","customerId":"`+customerID+`",
+			"items":[{"variantId":"`+large+`","quantity":1}]}`, cashier, 201, map[string]string{"Idempotency-Key": "reserva-otra-prenda"}))
+		request("POST", "/api/v1/reservations/"+reservation+"/deposit", `{"storeId":"`+one.StoreID+`","cashSessionId":"`+session+`","method":"cash","amount":"100"}`,
+			cashier, 201, map[string]string{"Idempotency-Key": "sena-otra-prenda"})
+		if reserved() != before+1 {
+			t.Fatal("la reserva no apartó la prenda")
+		}
+		// The customer takes the other size instead, with 10 % off: 10000.55 → 9000.50, minus the 100 of the deposit.
+		res := request("POST", "/api/v1/sales", `{"storeId":"`+one.StoreID+`","cashSessionId":"`+session+`","locationId":"`+location+`",
+			"reservationId":"`+reservation+`","expectedDeposit":"100.00",
+			"items":[{"variantId":"`+medium+`","quantity":1,"expectedUnitPrice":"10000.55","discountPercent":10}],
+			"payments":[{"method":"debit","amount":"8900.50"}]}`, manager, 201, map[string]string{"Idempotency-Key": "entrega-otra-prenda"}).Body.String()
+		if !strings.Contains(res, `"total":"9000.50"`) {
+			t.Fatalf("entrega con otra prenda: %s", res)
+		}
+		if reserved() != before {
+			t.Fatal("la prenda reservada sigue apartada después de entregar la reserva")
+		}
+		var status string
+		if err := db.QueryRow(ctx, "SELECT status FROM reservations WHERE id=$1", reservation).Scan(&status); err != nil || status != "FULFILLED" {
+			t.Fatalf("la reserva quedó %s (%v)", status, err)
+		}
+	})
+
 	t.Run("Cambio con diferencia a fiado", func(t *testing.T) {
 		// A sale of the cheap size with a customer; the customer swaps it for the expensive one and pays part.
 		body := `{"storeId":"` + one.StoreID + `","cashSessionId":"` + session + `","locationId":"` + location + `","customerId":"` + customerID + `",` +

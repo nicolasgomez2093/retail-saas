@@ -149,6 +149,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const [reservationsOpen, setReservationsOpen] = useState(false);
   const [depositFor, setDepositFor] = useState('');
   const [activeReservations, setActiveReservations] = useState(0);
+  const [historyTab, setHistoryTab] = useState<'sales' | 'reservations'>('sales');
   // «Ver reservas» from Inicio lands here with the panel open.
   useEffect(() => {
     if (active && view === 'checkout' && /[?&]reservas=1/.test(window.location.hash)) {
@@ -854,7 +855,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       : !validDiscount(line.discountPercent) ? 'Poné un número entero entre 0 y 80.' : '';
     const lineErrorId = instanceId + '-line-' + line.id;
     const editingDiscount = !paymentVisible && (discountLine === line.id || Boolean(discountError));
-    const frozen = paymentVisible || Boolean(reservation);
+    const frozen = paymentVisible;
     return <li key={line.id} className="sale-line" data-invalid={invalidQuantity || Boolean(discountError) || line.price === null || undefined}>
       <div className="sale-line-head">
         <div>
@@ -1000,12 +1001,12 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         {(setupReady && activeLocation || cart.length > 0 || reservation || sale) && <div className="sale-layout" data-pane={compactPane} data-paying={paymentVisible || undefined}>
           <div className="sale-products">
             <div ref={setPaySlot} className="sale-pay-slot" />
-            {setupReady && activeLocation && !reservation && <SaleProductPicker key={pickerKey} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
+            {setupReady && activeLocation && <SaleProductPicker key={pickerKey} storeId={storeId} disabled={locked || paymentVisible} focusRequest={searchFocus} onSelect={(selected) => {
               if (!cart.length) setCheckoutOpen(false);
               return add(selected);
             }} />}
             {reservation && <div className="sale-reservation-note"><strong>Estás entregando la reserva de {reservation.customerName}.</strong>
-              <p>Para sumar otras prendas, primero cobrá esta.</p></div>}
+              <p>Si se lleva otra cosa, quitá o sumá prendas: la seña{reservation.deposit ? ' de ' + display(reservation.deposit.amount) : ''} se descuenta igual. También podés hacer descuentos o recargos.</p></div>}
           </div>
           <aside className="sale-cart" aria-labelledby={instanceId + '-cart-title'}>
             {sale && !cart.length ? <div className="sale-done">
@@ -1060,9 +1061,9 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                   Dejar a {customer!.name} como cliente mayorista</label>}
               </div>}
               {paymentIssue?.field === 'customer' && <p id={paymentErrorId} role="alert" className="sale-note-error">{paymentIssue.message}</p>}
-              {!paymentVisible && !reservation && registers?.canDiscount && !discountOpen && !manualAdjustment && <button type="button" className="sale-link sale-discount-open"
+              {!paymentVisible && registers?.canDiscount && !discountOpen && !manualAdjustment && <button type="button" className="sale-link sale-discount-open"
                 disabled={locked} onClick={() => setDiscountOpen(true)}>Hacer un descuento</button>}
-              {!paymentVisible && !reservation && registers?.canDiscount && (discountOpen || manualAdjustment) && <div className="sale-discounts" role="group" aria-label="Descuento a toda la venta">
+              {!paymentVisible && registers?.canDiscount && (discountOpen || manualAdjustment) && <div className="sale-discounts" role="group" aria-label="Descuento a toda la venta">
                 <span>Descuento</span>
                 {discountChips.map(percent => {
                   const on = !otherAdjustment && manualAdjustment?.mode === 'discount' && manualAdjustment.value === String(percent);
@@ -1194,7 +1195,18 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       </section>
       <section hidden={view !== 'history'} aria-label="Historial de ventas">
         {!registers && setup.cash.status === 'loading' && <p role="status">Cargando historial…</p>}
-        {registers && <SalesHistory active={active && view === 'history'} storeId={storeId} timezone={registers.timezone} revision={historyRevision}
+        {registers && <div className="vh-tabs" role="tablist" aria-label="Ventas y reservas">
+          <button type="button" role="tab" aria-selected={historyTab === 'sales'} onClick={() => setHistoryTab('sales')}>Ventas</button>
+          <button type="button" role="tab" aria-selected={historyTab === 'reservations'} onClick={() => setHistoryTab('reservations')}>
+            Reservas{activeReservations ? ' (' + activeReservations + ')' : ''}</button>
+        </div>}
+        {registers && historyTab === 'reservations' && <div role="tabpanel" className="sale-reservations vh-reservations">
+          <Reservations storeId={storeId} locations={locations} registers={registers} revision={historyRevision}
+            disabled={busy || uncertain || collectionLocked || returnLocked || Boolean(reservation)} onPending={(pending) => { setReservationLocked(pending); onPending(pending, 'ventas'); }}
+            onChanged={onSold} onClose={() => setHistoryTab('sales')}
+            onCheckout={(item) => { window.location.hash = routeHref('vender'); void loadReservation(item); }} />
+        </div>}
+        {registers && historyTab === 'sales' && <SalesHistory active={active && view === 'history'} storeId={storeId} timezone={registers.timezone} revision={historyRevision}
           ticketBusy={ticketBusy} locations={allLocations} registers={registers} disabled={busy || uncertain || collectionLocked || reservationLocked}
           onReturnPending={(pending) => { setReturnLocked(pending); onPending(pending, 'ventas'); }}
           onReturned={onSold} onTicket={(id, opener) => void openTicket(id, opener)} onEdit={(detail) => void startEdit(detail)} />}

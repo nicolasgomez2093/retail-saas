@@ -2092,7 +2092,6 @@ func TestIdentityAcrossTenants(t *testing.T) {
 	bindReservation := func(sale, target string) string {
 		return strings.Replace(sale, `"payments":`, fmt.Sprintf(`"reservationId":"%s","payments":`, target), 1)
 	}
-	expect(keyedCash(salesPath, bindReservation(ordinarySale, heldID), "reservation-mismatch", manager), 409)
 	conversion := strings.Replace(payBody(managerCollect, `[{"method":"qr","amount":"60"}]`), `"quantity":1`, `"quantity":2`, 1)
 	conversion = bindReservation(conversion, heldID)
 	expect(keyedCash(salesPath, strings.Replace(conversion, `"amount":"60"`, `"amount":"59"`, 1), "reservation-bad-payment", manager), 409)

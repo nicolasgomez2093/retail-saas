@@ -229,27 +229,25 @@ func (s Service) Release(ctx context.Context, actor auth.Identity, storeID, id, 
 	return result, err
 }
 
-func LockForSale(ctx context.Context, tx pgx.Tx, tenantID, storeID, id, locationID, creditCustomer string, lines []Quantity) (*Deposit, error) {
+// LockForSale locks an active reservation that a sale delivers. The sale may
+// carry other garments than the reserved ones: the customer changed their mind
+// and the deposit still counts. The caller releases the reserved stock.
+func LockForSale(ctx context.Context, tx pgx.Tx, tenantID, storeID, id, locationID, creditCustomer string) (Reservation, error) {
 	state, elapsed, err := lock(ctx, tx, tenantID, storeID, id)
 	if err != nil {
-		return nil, err
+		return Reservation{}, err
 	}
 	if state != "ACTIVE" || elapsed {
-		return nil, ErrState
+		return Reservation{}, ErrState
 	}
 	reservation, err := read(ctx, tx, tenantID, storeID, id)
 	if err != nil {
-		return nil, err
+		return Reservation{}, err
 	}
-	if locationID != reservation.LocationID || (creditCustomer != "" && creditCustomer != reservation.CustomerID) || len(lines) != len(reservation.Items) {
-		return nil, ErrMismatch
+	if locationID != reservation.LocationID || (creditCustomer != "" && creditCustomer != reservation.CustomerID) {
+		return Reservation{}, ErrMismatch
 	}
-	for i, line := range lines {
-		if line.VariantID != reservation.Items[i].VariantID || line.Quantity != reservation.Items[i].Quantity {
-			return nil, ErrMismatch
-		}
-	}
-	return reservation.Deposit, nil
+	return reservation, nil
 }
 
 func CompleteSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id, saleID string) error {

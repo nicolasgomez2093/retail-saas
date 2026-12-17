@@ -240,20 +240,21 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 		}
 		var depositAmount int64
 		if input.ReservationID != "" {
-			quantities := make([]reservations.Quantity, 0, len(input.Items))
-			for _, item := range input.Items {
-				quantities = append(quantities, reservations.Quantity{VariantID: item.VariantID, Quantity: item.Quantity})
-			}
-			deposit, err := reservations.LockForSale(ctx, tx, actor.TenantID, input.StoreID, input.ReservationID, input.LocationID,
-				input.CustomerID, quantities)
+			reservation, err := reservations.LockForSale(ctx, tx, actor.TenantID, input.StoreID, input.ReservationID, input.LocationID, input.CustomerID)
 			if err != nil {
 				return err
 			}
-			if deposit != nil {
-				depositAmount, _ = money.Parse(deposit.Amount)
+			if reservation.Deposit != nil {
+				depositAmount, _ = money.Parse(reservation.Deposit.Amount)
 			}
 			if depositAmount != expectedDeposit {
 				return reservations.ErrDepositChanged
+			}
+			// Free what was held before selling: the cart may take the same garments or others.
+			for _, line := range reservation.Items {
+				if err := inventory.ChangeReserved(ctx, tx, actor.TenantID, reservation.LocationID, line.VariantID, -line.Quantity); err != nil {
+					return err
+				}
 			}
 		}
 		lines, total, err := quote(ctx, tx, actor, input)
@@ -319,11 +320,6 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 				line.Size, line.Color, line.Quantity, line.UnitPrice, line.UnitCostSnapshot, line.DiscountPercent, line.ListUnitPrice)
 			if err != nil {
 				return err
-			}
-			if input.ReservationID != "" {
-				if err := inventory.ChangeReserved(ctx, tx, actor.TenantID, input.LocationID, line.VariantID, -line.Quantity); err != nil {
-					return err
-				}
 			}
 			if err := inventory.PostSaleMovement(ctx, tx, actor, id, input.LocationID, line.VariantID, line.SKU, line.Quantity); err != nil {
 				return err

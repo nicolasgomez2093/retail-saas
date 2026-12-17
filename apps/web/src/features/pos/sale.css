@@ -496,3 +496,9 @@
 .commercial-shell .sale-methods { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
 /* Correcting a sale already charged. */
 .commercial-shell .sale-editing { display: flex; gap: 10px 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff8e6; border: 1px solid #f1d58f; color: #5c4300; border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: 14px; line-height: 1.35; }
+
+/* Ventas: tabs for sales and reservations. */
+.vh-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line, #d9e2dc); }
+.app-shell .vh-tabs button { width: auto; min-width: 0; min-height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  background: none; color: var(--muted, #64756e); font-weight: 750; font-size: 15px; box-shadow: none; }
+.app-shell .vh-tabs button[aria-selected="true"] { border-bottom-color: var(--accent, #22664f); color: var(--ink, #20342d); }
