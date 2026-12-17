@@ -41,7 +41,7 @@ type Input struct {
 	Email    *string `json:"email"`
 	Address  *string `json:"address"`
 	Document *string `json:"document"`
-	// Wholesale left out keeps what the customer had. Changing it needs pricing:manage.
+	// Wholesale left out keeps what the customer had. Changing it needs pricing:manage or customers:wholesale.
 	Wholesale *bool `json:"wholesale"`
 }
 
@@ -95,11 +95,21 @@ func validDocument(value string) bool {
 	return true
 }
 
-// requirePricing: marking a customer as wholesale changes what they pay, so it takes the same permission as prices.
+// requirePricing: marking a customer as wholesale changes what they pay, so it takes the permission of
+// prices or the narrower customers:wholesale (the Mostrador role), which does not open prices.
 func requirePricing(ctx context.Context, tx pgx.Tx, actor auth.Identity) error {
 	allowed, err := payments.CanManagePricing(ctx, tx, actor)
 	if err != nil {
 		return err
+	}
+	if !allowed {
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_code=ur.role_code
+			JOIN users u ON (u.tenant_id,u.id)=(ur.tenant_id,ur.user_id)
+			WHERE ur.tenant_id=$1 AND ur.user_id=$2 AND rp.permission_code='customers:wholesale' AND u.status='active')`,
+			actor.TenantID, actor.UserID).Scan(&allowed)
+		if err != nil {
+			return err
+		}
 	}
 	if !allowed {
 		return auth.ErrForbidden

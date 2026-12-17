@@ -734,6 +734,14 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		request("PUT", "/api/v1/settings/seller-commission", `{"percent":"10"}`, counter, 403)
 		request("POST", "/api/v1/locations", `{"storeId":"`+one.StoreID+`","code":"X","name":"X","type":"sales_floor","isSellable":true}`, counter, 403)
 		request("GET", "/api/v1/users", "", counter, 403)
+		// Creates and edits customers, and marks them as wholesale without being able to touch prices.
+		created := readID(request("POST", "/api/v1/customers", `{"storeId":"`+one.StoreID+`","name":"Mayorista del mostrador","phone":"","wholesale":true}`, counter, 201))
+		edited := request("PATCH", "/api/v1/customers/"+created, `{"storeId":"`+one.StoreID+`","name":"Mayorista del mostrador SRL","phone":"11","wholesale":false}`, counter, 200).Body.String()
+		if !strings.Contains(edited, `"wholesale":false`) || !strings.Contains(edited, "SRL") {
+			t.Fatalf("el mostrador no pudo editar el cliente: %s", edited)
+		}
+		request("PATCH", "/api/v1/customers/"+created, `{"storeId":"`+one.StoreID+`","name":"Mayorista del mostrador SRL","phone":"11","wholesale":true}`, cashier, 403)
+		request("PUT", "/api/v1/settings/wholesale", `{"cashPercent":-30,"minUnits":0}`, counter, 403)
 	})
 
 	t.Run("Corregir venta", func(t *testing.T) {

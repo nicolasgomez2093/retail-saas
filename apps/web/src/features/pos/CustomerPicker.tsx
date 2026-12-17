@@ -15,7 +15,7 @@ export const readCustomer = (form: HTMLFormElement): CustomerInput => {
 
 /** Saving a customer can be refused only for the wholesale mark: it changes what the customer pays. */
 export const customerSaveError = (cause: unknown, fallback: string) => cause instanceof ApiError && cause.status === 403
-  ? 'Marcar o desmarcar a un cliente como mayorista lo hace quien administra precios.' : cause instanceof Error ? cause.message : fallback;
+  ? 'Marcar o desmarcar a un cliente como mayorista lo hacen el dueño y el mostrador.' : cause instanceof Error ? cause.message : fallback;
 
 /** «Mayorista» next to a customer's name. */
 export const WholesaleTag = ({ customer }: { customer?: Pick<Customer, 'wholesale'> | null }) =>
@@ -32,7 +32,7 @@ export function CustomerFields({ customer }: { customer?: Customer }) {
     <label className="customer-fields-wide"><span>Dirección <small>(opcional)</small></span><input name="address" defaultValue={customer?.address} maxLength={200} autoComplete="off"
       placeholder="Calle, número, piso, localidad" /></label>
     <label className="customer-fields-wide customer-wholesale-field"><input type="checkbox" name="wholesale" defaultChecked={Boolean(customer?.wholesale)} />
-      <span><b>Cliente mayorista</b><small>Paga con el descuento mayorista en efectivo. Lo marca quien administra precios.</small></span></label>
+      <span><b>Cliente mayorista</b><small>Paga con el descuento mayorista en efectivo. Lo marcan el dueño y el mostrador.</small></span></label>
   </div>;
 }
 
