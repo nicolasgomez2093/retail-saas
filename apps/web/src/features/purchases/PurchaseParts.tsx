@@ -45,9 +45,11 @@ function errorText(cause: unknown) {
  * a name or SKU lists products and their variants to choose from. Nothing is
  * added unless the code matches one variant or the person picks it.
  */
-export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label = 'Buscar o escanear producto' }: {
+export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label = 'Buscar o escanear producto', inStockAt }: {
   disabled: boolean; chosen: Set<string>; onPick: (picked: Picked, via: 'scan' | 'click') => void;
   onCreateProduct?: () => void; label?: string;
+  /** Selling (an exchange): list only what has stock to sell in this branch. Purchases leave it out. */
+  inStockAt?: string;
 }) {
   const uid = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -56,6 +58,8 @@ export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label
   const [feedback, setFeedback] = useState<{ tone: '' | 'warn' | 'danger'; text: string } | null>(null);
   const [results, setResults] = useState<{ query: string; products: Product[]; hasMore: boolean } | null>(null);
   const [open, setOpen] = useState<Record<string, Variant[] | 'loading' | { error: string }>>({});
+  const [left, setLeft] = useState<Record<string, number>>({});
+  const sellable = async (variantId: string) => inStockAt ? (await api.existence(inStockAt, variantId)).item.sellable ?? 0 : null;
 
   async function expand(product: Product) {
     if (Array.isArray(open[product.id])) {
@@ -65,7 +69,13 @@ export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label
     setOpen((current) => ({ ...current, [product.id]: 'loading' }));
     try {
       const detail = await api.product(product.id);
-      setOpen((current) => ({ ...current, [product.id]: detail.variants.filter((variant) => variant.status === 'active') }));
+      let variants = detail.variants.filter((variant) => variant.status === 'active');
+      if (inStockAt) {
+        const counts = await Promise.all(variants.map((variant) => sellable(variant.id).catch(() => 0)));
+        setLeft((current) => ({ ...current, ...Object.fromEntries(variants.map((variant, index) => [variant.id, counts[index] ?? 0])) }));
+        variants = variants.filter((_, index) => (counts[index] ?? 0) > 0);
+      }
+      setOpen((current) => ({ ...current, [product.id]: variants }));
     } catch (cause) {
       setOpen((current) => ({ ...current, [product.id]: { error: errorText(cause) } }));
     }
@@ -86,6 +96,10 @@ export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label
             setFeedback({ tone: 'danger', text: match.product.name + ' · ' + itemLabel(match.variant) + ' está inactiva y no se puede comprar.' });
             return;
           }
+          if (inStockAt && ((await sellable(match.variant.id)) ?? 0) <= 0) {
+            setFeedback({ tone: 'warn', text: match.product.name + ' · ' + itemLabel(match.variant) + ': no hay stock para entregar.' });
+            return;
+          }
           onPick({ product: match.product, variant: match.variant }, 'scan');
           setFeedback({ tone: '', text: '✓ ' + match.product.name + ' · ' + itemLabel(match.variant) + ' (' + match.variant.sku + ')' });
           setQuery('');
@@ -95,7 +109,7 @@ export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label
           if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
         }
       }
-      const page = await api.products(text, 0);
+      const page = inStockAt ? await api.products(text, 0, undefined, inStockAt, { stock: 'in' }) : await api.products(text, 0);
       const products = page.items.filter((product) => product.status === 'active');
       setResults({ query: text, products, hasMore: page.hasMore });
       setOpen({});
@@ -125,19 +139,20 @@ export function VariantFinder({ disabled, chosen, onPick, onCreateProduct, label
         const state = open[product.id];
         return <li key={product.id}>
           <div className="pu-result-head">
-            <div><b>{product.name}</b><small>{Array.isArray(state) ? state.length + (state.length === 1 ? ' variante activa' : ' variantes activas') : 'Elegí la variante exacta'}</small></div>
+            <div><b>{product.name}</b><small>{Array.isArray(state) ? state.length + (inStockAt ? (state.length === 1 ? ' talle con stock' : ' talles con stock')
+              : state.length === 1 ? ' variante activa' : ' variantes activas') : 'Elegí la variante exacta'}</small></div>
             <button type="button" className="pu-link" aria-expanded={Array.isArray(state)} disabled={disabled} onClick={() => void expand(product)}>
               {Array.isArray(state) ? 'Ocultar variantes' : 'Ver variantes'}</button>
           </div>
           {state === 'loading' && <p className="pu-hint" style={{ padding: '0 16px 14px' }} role="status">Cargando variantes…</p>}
           {state && !Array.isArray(state) && state !== 'loading' && <p className="pu-error" style={{ padding: '0 16px 14px' }} role="alert">{state.error}</p>}
           {Array.isArray(state) && <div className="pu-variants" role="group" aria-label={'Variantes de ' + product.name}>
-            {state.length === 0 && <span className="pu-hint">No tiene variantes activas.</span>}
+            {state.length === 0 && <span className="pu-hint">{inStockAt ? 'No queda stock de ningún talle.' : 'No tiene variantes activas.'}</span>}
             {state.map((variant) => <button key={variant.id} type="button" className="pu-chip" disabled={disabled}
               aria-pressed={chosen.has(variant.id)} onClick={() => {
                 onPick({ product, variant }, 'click');
                 setFeedback({ tone: '', text: '✓ ' + product.name + ' · ' + itemLabel(variant) });
-              }}>{itemLabel(variant)}<small>{variant.sku}</small></button>)}
+              }}>{itemLabel(variant)}<small>{inStockAt && left[variant.id] !== undefined ? 'quedan ' + left[variant.id] : variant.sku}</small></button>)}
           </div>}
         </li>;
       })}

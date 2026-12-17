@@ -1044,7 +1044,15 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                 Queda registrado cómo era antes y quién la corrigió.</p>
             </ConfirmDialog>
             {!cart.length ? <div className="sale-empty">
-              <p>Tocá una prenda para sumarla<br />o pasá el código por el lector.</p>
+              {/* Swapping the reserved garment empties the cart for a moment: the reservation is still being delivered. */}
+              {reservation ? <div className="sale-reservation-waiting" role="status">
+                <p><strong>Seguís entregando la reserva de {reservation.customerName}.</strong>
+                  {' '}Elegí la prenda que se lleva{reservation.deposit ? ': la seña de ' + display(reservation.deposit.amount) + ' se descuenta igual' : ''}.</p>
+                <p className="sale-reservation-hint">La reserva no se canceló.</p>
+                <button type="button" className="sale-link" disabled={locked} onClick={() => {
+                  setReservation(null); setCart([]); setMethod('cash'); setCustomer(null); setTender(''); setAllocations({}); setError('');
+                }}>Dejar la reserva para otro momento</button>
+              </div> : <p>Tocá una prenda para sumarla<br />o pasá el código por el lector.</p>}
             </div> : <div className="sale-form" role="group" aria-label="Venta en curso"
               onKeyDown={(event) => { if (paymentVisible && event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
               {reservation && !paymentVisible && <div className="sale-reservation-bar"><span>Reserva de <strong>{reservation.customerName}</strong></span>
@@ -1185,9 +1193,10 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
             </div>)}
             </>}
           </aside>
-          {(cart.length > 0 || uncertain) && <div className="sale-cart-bar">
-            <button type="button" onClick={() => showTransaction(paymentVisible)} disabled={!cart.length && !uncertain}>
-              <span>{uncertain ? 'Terminar el cobro' : cart.length ? 'Ver carrito · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas') : 'Carrito vacío'}</span>
+          {(cart.length > 0 || uncertain || reservation) && <div className="sale-cart-bar">
+            <button type="button" onClick={() => showTransaction(paymentVisible)} disabled={!cart.length && !uncertain && !reservation}>
+              <span>{uncertain ? 'Terminar el cobro' : cart.length ? 'Ver carrito · ' + cartUnits + (cartUnits === 1 ? ' prenda' : ' prendas')
+                : reservation ? 'Reserva de ' + reservation.customerName + ' · elegí la prenda' : 'Carrito vacío'}</span>
               <strong>{cartTotalLabel}</strong>
             </button>
           </div>}

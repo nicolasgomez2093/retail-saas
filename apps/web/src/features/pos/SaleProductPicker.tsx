@@ -183,8 +183,10 @@ export function SaleProductPicker({ storeId, disabled, onSelect, focusRequest }:
     return <div className="sale-sizes">
       <span className="sale-sizes-head">Elegí el talle</span>
       {!target.options ? <p role="status">Buscando talles…</p> : !target.options.length ? <p>Este producto no tiene talles activos.</p> :
+        // Only sizes that can be sold: one without stock is not listed.
+        !target.options.some(option => option.failed || (option.sellable ?? 0) > 0) ? <p>No queda stock de ningún talle.</p> :
         <div className="sale-size-grid">
-          {target.options.map(option => {
+          {target.options.filter(option => option.failed || (option.sellable ?? 0) > 0).map(option => {
             const ok = canAdd(option);
             const left = option.sellable ?? 0;
             const label = variantLabel(option.variant) || option.variant.sku;

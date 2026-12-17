@@ -20,8 +20,56 @@ type Condition = 'sellable' | 'quarantine';
 type Row = { quantity: string; condition: Condition };
 // adjust: percent off the price of today (positive) or surcharge (negative), as discountPercent in the cart.
 type Replacement = Picked & { quantity: string; adjust?: number; available?: number | null };
-const discountSteps = [5, 10, 15, 20, 25, 30, 35, 40, 50];
-const surchargeSteps = [5, 10, 15, 20, 25, 30];
+const discountChips = [5, 10, 15, 20];
+
+/**
+ * Discount or surcharge of one replacement, as in the cart: quick discount chips and «Otro» for
+ * any percent, discount or surcharge. value: positive discount, negative surcharge.
+ */
+function ExchangeAdjust({ value, canDiscount, disabled, label, onChange }: {
+  value: number; canDiscount: boolean; disabled: boolean; label: string; onChange: (value: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [other, setOther] = useState(false);
+  const [mode, setMode] = useState<'discount' | 'surcharge'>(value < 0 || !canDiscount ? 'surcharge' : 'discount');
+  const [text, setText] = useState(value ? String(Math.abs(value)) : '');
+  const chip = value > 0 && discountChips.includes(value) && !other;
+  if (!open) return <span className="ro-adjust-closed">
+    {value !== 0 && <b>{value > 0 ? 'Descuento ' + value + ' %' : 'Recargo ' + -value + ' %'}</b>}
+    <button type="button" className="ro-adjust-link" disabled={disabled} onClick={() => setOpen(true)}>
+      {value !== 0 ? 'Cambiar' : canDiscount ? 'Descuento o recargo' : 'Recargo'}</button>
+  </span>;
+  const apply = (next: number) => onChange(next);
+  return <div className="ro-adjust" role="group" aria-label={'Descuento o recargo de ' + label}>
+    {canDiscount && <div className="sale-discounts">
+      {discountChips.map((percent) => <button key={percent} type="button" aria-pressed={chip && value === percent} disabled={disabled}
+        onClick={() => { setOther(false); apply(value === percent && !other ? 0 : percent); }}>{percent} %</button>)}
+      <button type="button" aria-pressed={other || (value !== 0 && !chip)} disabled={disabled}
+        onClick={() => { setOther(true); setText(value ? String(Math.abs(value)) : ''); }}>Otro</button>
+    </div>}
+    {(other || !canDiscount || (value !== 0 && !chip)) && <div className="sale-adjust-other">
+      <div role="group" aria-label="Tipo de ajuste" className="sale-segment">
+        <button type="button" aria-pressed={mode === 'discount'} disabled={disabled || !canDiscount}
+          onClick={() => { setMode('discount'); const n = Number(text); if (n) apply(Math.min(n, 80)); }}>Descuento</button>
+        <button type="button" aria-pressed={mode === 'surcharge'} disabled={disabled}
+          onClick={() => { setMode('surcharge'); const n = Number(text); if (n) apply(-Math.min(n, 100)); }}>Recargo</button>
+      </div>
+      <label><span className="pos-sr-only">Porcentaje</span>
+        <input inputMode="numeric" maxLength={3} value={text} placeholder="%" disabled={disabled} aria-label={'Porcentaje de ' + label}
+          onChange={(event) => {
+            const digits = event.target.value.replace(/\D/g, '');
+            setText(digits);
+            const n = Number(digits) || 0;
+            apply(mode === 'discount' ? Math.min(n, 80) : -Math.min(n, 100));
+          }} /> %</label>
+    </div>}
+    <span className="ro-adjust-actions">
+      <button type="button" className="ro-adjust-link" disabled={disabled} onClick={() => { setOpen(false); setOther(false); }}>Listo</button>
+      {value !== 0 && <button type="button" className="ro-adjust-link danger" disabled={disabled}
+        onClick={() => { apply(0); setText(''); setOther(false); setOpen(false); }}>Quitar</button>}
+    </span>
+  </div>;
+}
 type Attempt = { input: ReturnOperationInput; key: string };
 
 const cents = (amount: string) => minorUnits(amount);
@@ -356,7 +404,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
                   <b>{title}</b><small>{help}</small></button>)}
             </div>
             {mode === 'exchange' && <>
-              <VariantFinder disabled={locked} chosen={new Set(replacements.map((item) => item.variant.id))} label="Buscar o escanear reemplazo"
+              <VariantFinder disabled={locked} inStockAt={storeId} chosen={new Set(replacements.map((item) => item.variant.id))} label="Buscar o escanear reemplazo"
                 onPick={(picked) => setReplacements((list) => list.some((item) => item.variant.id === picked.variant.id)
                   ? list.map((item) => item.variant.id === picked.variant.id ? { ...item, quantity: String((count(item.quantity) ?? 0) + 1) } : item)
                   : [...list, { ...picked, quantity: '1' }])} />
@@ -372,13 +420,9 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
                       <td data-label="Cantidad"><input className="qty" inputMode="numeric" value={item.quantity} disabled={locked} aria-label={'Cantidad de ' + item.variant.sku}
                         aria-invalid={quantity === undefined || !quantity || short || undefined}
                         onChange={(event) => setReplacements((list) => list.map((entry) => entry.variant.id === item.variant.id ? { ...entry, quantity: event.target.value } : entry))} /></td>
-                      <td data-label="Ajuste"><select className="pu-condition" value={direct ? 0 : item.adjust ?? 0} disabled={locked || direct}
-                        aria-label={'Descuento o recargo de ' + item.variant.sku}
-                        onChange={(event) => setReplacements((list) => list.map((entry) => entry.variant.id === item.variant.id ? { ...entry, adjust: Number(event.target.value) } : entry))}>
-                        <option value={0}>Sin ajuste</option>
-                        {registers.canDiscount && <optgroup label="Descuento">{discountSteps.map((step) => <option key={step} value={step}>Descuento {step} %</option>)}</optgroup>}
-                        <optgroup label="Recargo">{surchargeSteps.map((step) => <option key={-step} value={-step}>Recargo {step} %</option>)}</optgroup>
-                      </select></td>
+                      <td data-label="Ajuste">{direct ? <span className="pu-hint">Cambio directo</span>
+                        : <ExchangeAdjust value={item.adjust ?? 0} canDiscount={Boolean(registers.canDiscount)} disabled={locked} label={item.variant.sku}
+                          onChange={(adjust) => setReplacements((list) => list.map((entry) => entry.variant.id === item.variant.id ? { ...entry, adjust } : entry))} />}</td>
                       <td data-label="Precio" className="num">{priced ? <>{priced.listUnitPrice && priced.listUnitPrice !== priced.unitPrice &&
                         <s className="pu-hint" style={{ display: 'block' }}>{show(currency, priced.listUnitPrice)}</s>}{show(currency, priced.unitPrice)}</> : '…'}</td>
                       <td className="pu-cell-actions"><button type="button" className="pu-icon" disabled={locked} aria-label={'Quitar ' + item.variant.sku}
