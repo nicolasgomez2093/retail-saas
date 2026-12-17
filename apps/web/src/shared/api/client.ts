@@ -888,6 +888,9 @@ export const api = {
   sale: (storeId: string, id: string) => request<Sale>('/sales/' + encodeURIComponent(id) + '?' + new URLSearchParams({ store_id: storeId })),
   changeSaleSeller: (storeId: string, id: string, sellerId: string) => request<Sale>(
     '/sales/' + encodeURIComponent(id) + '/seller', json('PUT', { storeId, sellerId })),
+  /** An empty customerId leaves the sale as «Consumidor final». */
+  changeSaleCustomer: (storeId: string, id: string, customerId: string) => request<Sale>(
+    '/sales/' + encodeURIComponent(id) + '/customer', json('PUT', { storeId, customerId })),
   voidSale: (storeId: string, id: string, reason: string) => request<{ saleId: string; number: string; total: string }>(
     '/sales/' + encodeURIComponent(id) + '/void', json('POST', { storeId, reason })),
   saleTicket: (storeId: string, id: string) => request<SaleTicket>(

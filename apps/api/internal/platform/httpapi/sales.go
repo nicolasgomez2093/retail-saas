@@ -110,6 +110,16 @@ func registerSales(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.
 			respondSale(c, http.StatusOK, result, err)
 		}
 	}))
+	router.PUT("/sales/:id/customer", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		var input struct {
+			StoreID    string `json:"storeId"`
+			CustomerID string `json:"customerId"`
+		}
+		if readAdminJSON(c, &input) {
+			result, err := svc.ChangeCustomer(c.Request.Context(), actor, input.StoreID, c.Param("id"), input.CustomerID)
+			respondSale(c, http.StatusOK, result, err)
+		}
+	}))
 	router.POST("/sales/:id/void", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
 		var input struct {
 			StoreID string `json:"storeId"`
@@ -215,6 +225,8 @@ func respondSale(c *gin.Context, status int, result any, err error) {
 		fail(c, 422, "sale_seller_required", err.Error())
 	case errors.Is(err, sales.ErrSellerNotFound):
 		fail(c, 409, "sale_seller_unavailable", err.Error())
+	case errors.Is(err, sales.ErrFiadoCustomer):
+		fail(c, 422, "sale_fiado_customer", err.Error())
 	case errors.Is(err, sales.ErrCustomerNotFound):
 		fail(c, 404, "sale_customer_not_found", err.Error())
 	case errors.Is(err, sales.ErrCreditBalance):

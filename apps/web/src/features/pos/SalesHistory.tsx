@@ -1,6 +1,6 @@
 import { currencyLabel } from './priceDisplay';
 import { useEffect, useId, useRef, useState } from 'react';
-import { api, type Sale, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type Seller, type StockLocation } from '../../shared/api/client';
+import { api, type Customer, type Sale, type CashRegisters, type ReturnHistory, type SaleHistoryPage, type SaleSummary, type SaleTicket, type Seller, type StockLocation } from '../../shared/api/client';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import { formatAmount } from '../catalog/quickProduct';
 import { FilterBar, FilterClear, FilterDates, FilterRow, FilterSearch, FilterSelect } from '../../shared/ui/FilterBar';
@@ -8,6 +8,7 @@ import '../purchases/purchases.css';
 import { methodLabels, ReturnOperation } from './ReturnOperation';
 import { beforeAdjustment } from './cartMath';
 import { ConfirmDialog } from '../../shared/ui/ConfirmDialog';
+import { CustomerPicker } from './CustomerPicker';
 import './sales-history.css';
 
 const pageSize = 25;
@@ -127,7 +128,9 @@ function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided, o
 }) {
   const [rights, setRights] = useState({ canVoid: false, canEdit: false });
   const [detail, setDetail] = useState<Sale | null>(null);
-  const [confirm, setConfirm] = useState<'' | 'void' | 'seller'>('');
+  const [confirm, setConfirm] = useState<'' | 'void' | 'seller' | 'customer'>('');
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [finalConsumer, setFinalConsumer] = useState(false);
   const [reason, setReason] = useState('');
   const [sellerId, setSellerId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -140,7 +143,7 @@ function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided, o
   const active = sellers.filter((seller) => seller.status !== 'inactive');
   const chosen = active.find((seller) => seller.id === sellerId);
   if (!rights.canVoid && !rights.canEdit) return null;
-  const close = () => { setConfirm(''); setError(''); setBusy(false); setReason(''); setSellerId(''); };
+  const close = () => { setConfirm(''); setError(''); setBusy(false); setReason(''); setSellerId(''); setCustomer(null); setFinalConsumer(false); };
   async function run(action: () => Promise<void>) {
     setBusy(true); setError('');
     try { await action(); close(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'No pudimos hacerlo.'); setBusy(false); }
@@ -151,6 +154,9 @@ function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided, o
         <option value="">{sale.seller ? 'Vendió ' + sale.seller + ' · elegí otro' : 'Sin vendedor · elegí uno'}</option>
         {active.filter((seller) => seller.name !== sale.seller).map((seller) => <option key={seller.id} value={seller.id}>{seller.name}</option>)}
       </select></label>}
+    {/* The customer does not move money: it can be fixed also after the cash session closed. */}
+    {rights.canEdit && <button type="button" className="vh-secondary" disabled={disabled} onClick={() => setConfirm('customer')}>
+      {sale.customer ? 'Cambiar cliente' : 'Asignar cliente'}</button>}
     {/* Correct it in the cart: only while its cash session is open, as voiding. */}
     {rights.canVoid && rights.canEdit && detail && !sale.returns && <button type="button" className="vh-secondary" disabled={disabled} onClick={() => onEdit(detail)}>Editar venta</button>}
     {rights.canVoid && <button type="button" className="vh-void-open sale-link danger" disabled={disabled} onClick={() => setConfirm('void')}>Anular venta</button>}
@@ -159,6 +165,15 @@ function OwnerActions({ sale, storeId, sellers, disabled, onChanged, onVoided, o
       onConfirm={() => void run(async () => { await api.changeSaleSeller(storeId, sale.id, sellerId); onChanged(); })}>
       <p>{sale.seller ? <>Pasa de <b>{sale.seller}</b> a <b>{chosen?.name}</b>.</> : <>La venta no tenía vendedor; queda a nombre de <b>{chosen?.name}</b>.</>} La comisión
         de esta venta se calcula para quien elijas. Queda registrado quién hizo el cambio.</p>
+    </ConfirmDialog>
+    <ConfirmDialog open={confirm === 'customer'} title={'Cliente de la venta N.º ' + sale.number}
+      confirmLabel={finalConsumer ? 'Sí, dejarla sin cliente' : customer ? 'Sí, es de ' + customer.name : 'Elegí un cliente'}
+      busy={busy} error={error} disabled={!customer && !finalConsumer} onCancel={close}
+      onConfirm={() => void run(async () => { await api.changeSaleCustomer(storeId, sale.id, finalConsumer ? '' : customer!.id); onChanged(); })}>
+      <p>Ahora: <b>{sale.customer || 'Consumidor final'}</b>.{sale.onCredit && ' Si tiene fiado, la deuda pasa al cliente nuevo.'} No cambia la caja. Queda registrado quién hizo el cambio.</p>
+      {!finalConsumer && <CustomerPicker storeId={storeId} disabled={busy} selection={customer} label="Cliente" onSelect={(selected) => setCustomer(selected)} />}
+      {sale.customer && !sale.onCredit && <label className="vh-final-consumer"><input type="checkbox" checked={finalConsumer} disabled={busy}
+        onChange={(event) => { setFinalConsumer(event.target.checked); setCustomer(null); }} /> Dejarla como consumidor final</label>}
     </ConfirmDialog>
     <ConfirmDialog open={confirm === 'void'} danger title={'¿Estás seguro de anular la venta N.º ' + sale.number + '?'} confirmLabel="Sí, anular venta"
       busy={busy} error={error} disabled={reason.trim().length < 3} onCancel={close}

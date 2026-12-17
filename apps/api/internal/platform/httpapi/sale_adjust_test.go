@@ -364,8 +364,8 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 			"reservationId":"`+reservation+`","expectedDeposit":"100.00",
 			"items":[{"variantId":"`+medium+`","quantity":1,"expectedUnitPrice":"10000.55","discountPercent":10}],
 			"payments":[{"method":"debit","amount":"8900.50"}]}`, manager, 201, map[string]string{"Idempotency-Key": "entrega-otra-prenda"}).Body.String()
-		if !strings.Contains(res, `"total":"9000.50"`) {
-			t.Fatalf("entrega con otra prenda: %s", res)
+		if !strings.Contains(res, `"total":"9000.50"`) || !strings.Contains(res, "Ana Pérez") {
+			t.Fatalf("entrega con otra prenda (con el cliente de la reserva): %s", res)
 		}
 		if reserved() != before {
 			t.Fatal("la prenda reservada sigue apartada después de entregar la reserva")
@@ -373,6 +373,39 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		var status string
 		if err := db.QueryRow(ctx, "SELECT status FROM reservations WHERE id=$1", reservation).Scan(&status); err != nil || status != "FULFILLED" {
 			t.Fatalf("la reserva quedó %s (%v)", status, err)
+		}
+	})
+
+	t.Run("Cambiar el cliente de una venta", func(t *testing.T) {
+		other, _ := json.Marshal(map[string]string{"storeId": one.StoreID, "name": "Bruno Díaz", "phone": "22", "document": "20.111.222"})
+		otherID := readID(request("POST", "/api/v1/customers", string(other), cashier, 201))
+		sell := func(key, extra, payments string) string {
+			return readID(request("POST", "/api/v1/sales", `{"storeId":"`+one.StoreID+`","cashSessionId":"`+session+`","locationId":"`+location+`",`+extra+
+				`"items":[{"variantId":"`+large+`","quantity":1,"expectedUnitPrice":"333.33"}],"payments":`+payments+`}`, cashier, 201, map[string]string{"Idempotency-Key": key}))
+		}
+		change := func(saleID, customer string, actor *http.Cookie, want int) string {
+			return request("PUT", "/api/v1/sales/"+saleID+"/customer", `{"storeId":"`+one.StoreID+`","customerId":"`+customer+`"}`, actor, want).Body.String()
+		}
+		paid := sell("cliente-a-cambiar", "", `[{"method":"debit","amount":"333.33"}]`)
+		change(paid, otherID, cashier, 403)
+		change(paid, otherID, manager, 403)
+		if got := change(paid, otherID, owner, 200); !strings.Contains(got, "Bruno Díaz") {
+			t.Fatalf("no quedó el cliente nuevo: %s", got)
+		}
+		if got := change(paid, "", owner, 200); strings.Contains(got, "Bruno Díaz") {
+			t.Fatalf("no volvió a consumidor final: %s", got)
+		}
+		// A fiado moves with the sale and cannot be left without customer.
+		fiado := sell("fiado-a-cambiar", `"onCredit":true,"customerId":"`+customerID+`",`, `[]`)
+		change(fiado, "", owner, 422)
+		change(fiado, otherID, owner, 200)
+		var owes string
+		if err := db.QueryRow(ctx, "SELECT customer_name_snapshot FROM receivables WHERE sale_id=$1", fiado).Scan(&owes); err != nil || owes != "Bruno Díaz" {
+			t.Fatalf("el fiado quedó a nombre de %q (%v)", owes, err)
+		}
+		var logged int
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM sale_customer_changes WHERE sale_id IN ($1,$2)", paid, fiado).Scan(&logged); err != nil || logged != 3 {
+			t.Fatalf("cambios registrados: %d (%v)", logged, err)
 		}
 	})
 

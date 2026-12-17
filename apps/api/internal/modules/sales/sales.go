@@ -250,6 +250,10 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 			if depositAmount != expectedDeposit {
 				return reservations.ErrDepositChanged
 			}
+			// The sale is for the customer who reserved.
+			if input.CustomerID == "" {
+				input.CustomerID = reservation.CustomerID
+			}
 			// Free what was held before selling: the cart may take the same garments or others.
 			for _, line := range reservation.Items {
 				if err := inventory.ChangeReserved(ctx, tx, actor.TenantID, reservation.LocationID, line.VariantID, -line.Quantity); err != nil {
