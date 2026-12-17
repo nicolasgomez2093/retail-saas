@@ -805,11 +805,11 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       setReserveUntil('');
       setDepositFor(created.id);
       setReservationsOpen(true);
-      notify('Apartado para ' + name + '. Si deja seña, cobrala en Reservas.');
+      notify('Reservado para ' + name + '. Si deja seña, cobrala en Reservas.');
       onSold();
     } catch (cause) {
       const ambiguous = !(cause instanceof ApiError) || cause.status === 0 || cause.status >= 500;
-      setReserveError(ambiguous ? 'No sabemos si se guardó. Tocá «Apartar» otra vez: no se duplica.' : message(cause));
+      setReserveError(ambiguous ? 'No sabemos si se guardó. Tocá «Reservar» otra vez: no se duplica.' : message(cause));
       if (!ambiguous) reserveKey.current = crypto.randomUUID();
     } finally {
       setReserveBusy(false);
@@ -912,7 +912,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         </span></div>
       : choosingCustomer || (onCredit && paymentVisible) || reserving
         ? <div className="sale-customer-picker" tabIndex={-1} data-payment-focus="customer">
-          <div className="sale-customer-picker-head"><strong>{onCredit && paymentVisible ? '¿A quién le fiás?' : reserving ? '¿Para quién lo apartás?' : '¿Quién compra?'}</strong>
+          <div className="sale-customer-picker-head"><strong>{onCredit && paymentVisible ? '¿A quién le fiás?' : reserving ? '¿Para quién es la reserva?' : '¿Quién compra?'}</strong>
             {choosingCustomer && <button type="button" className="sale-link" onClick={() => setChoosingCustomer(false)}>Cancelar</button>}</div>
           <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Nombre, DNI o teléfono" onSelect={(selected) => {
             setCustomer(selected); setChoosingCustomer(false); setPaymentIssue(null); setReserveError(''); setMarkWholesale(true);
@@ -981,7 +981,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         {setup.cash.status === 'ready' && registers && !sessions.length && <div className="sale-closed">
           <h3>La caja está cerrada</h3>
           {registers.items.length === 0 ? <p>Todavía no hay ninguna caja creada. <a href="#/finanzas/caja">Crear la caja</a></p> : <>
-            <p>Contá la plata que hay en el cajón y abrila para cobrar. Mientras tanto podés armar el carrito y apartar prendas.</p>
+            <p>Contá la plata que hay en el cajón y abrila para cobrar. Mientras tanto podés armar el carrito y reservar prendas.</p>
             <div className="sale-closed-form">
               {freeRegisters.length > 1 && <label>Caja
                 <select value={tillRegister || freeRegisters[0]?.id} onChange={event => setTillRegister(event.target.value)}>
@@ -1167,17 +1167,17 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                 <button ref={retryButton} type="button" className="sale-primary" disabled={busy} onClick={() => { if (attempt.current) void confirm(attempt.current); }}>Comprobar y terminar el cobro</button>
               </div>}
               {!paymentVisible && !reservation && <div className="sale-cart-actions">
-                {!reserving ? <button type="button" className="sale-link" disabled={locked || !cartValid} onClick={() => { setReserving(true); setReserveError(''); }}>Apartar con seña</button>
+                {!reserving ? <button type="button" className="sale-link" disabled={locked || !cartValid} onClick={() => { setReserving(true); setReserveError(''); }}>Reservar con seña</button>
                   : <span />}
               </div>}
               {reserving && !paymentVisible && <div className="sale-reserve">
-                <strong>Apartar estas prendas</strong>
+                <strong>Reservar estas prendas</strong>
                 <p>Quedan guardadas a nombre del cliente y no se pueden vender a otro. La seña se cobra en el paso siguiente.</p>
                 {!customer && <p className="sale-note-error">Elegí el cliente arriba.</p>}
                 <label>Hasta cuándo (opcional)<input type="datetime-local" value={reserveUntil} onChange={event => setReserveUntil(event.target.value)} /></label>
                 {reserveError && <p role="alert" className="sale-note-error">{reserveError}</p>}
                 <div className="sale-reserve-actions">
-                  <button type="button" className="sale-primary" disabled={!customer || reserveBusy || locked} onClick={() => void reserveCart()}>{reserveBusy ? 'Apartando…' : 'Apartar'}</button>
+                  <button type="button" className="sale-primary" disabled={!customer || reserveBusy || locked} onClick={() => void reserveCart()}>{reserveBusy ? 'Reservando…' : 'Reservar'}</button>
                   <button type="button" className="sale-link" disabled={reserveBusy} onClick={() => { setReserving(false); setReserveError(''); }}>Cancelar</button>
                 </div>
               </div>}

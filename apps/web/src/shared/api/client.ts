@@ -388,7 +388,8 @@ export type SaleMethodFilter = '' | SalePaymentMethod | 'on_credit';
 /** One complete exchange or return, settled in a single server transaction. */
 export type ReturnOperationInput = {
   storeId: string; reason: string; items: ReturnQuantity[];
-  exchange?: { locationId: string; items: SaleInput['items'] };
+  /** direct: the replacements take exactly the value of what comes back (no charge, no refund). */
+  exchange?: { locationId: string; items: SaleInput['items']; direct?: boolean };
   charge?: ReturnExchangeInput['charge'];
   refund?: { cashSessionId: string; payments: SalePayment[] };
   debtCreditAmount?: string;

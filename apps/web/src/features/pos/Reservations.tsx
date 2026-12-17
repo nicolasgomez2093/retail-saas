@@ -6,10 +6,10 @@ import { paymentLabels } from './SalePayments';
 
 const pageSize = 20;
 const statusLabels: Record<ReservationStatus, string> = {
-  ACTIVE: 'Apartadas', FULFILLED: 'Entregadas', CANCELLED: 'Canceladas', EXPIRED: 'Vencidas',
+  ACTIVE: 'Activas', FULFILLED: 'Entregadas', CANCELLED: 'Canceladas', EXPIRED: 'Vencidas',
 };
 
-/** Items put aside for a customer. New ones are made from the cart («Apartar con seña»). */
+/** Items put aside for a customer. New ones are made from the cart («Reservar con seña»). */
 export function Reservations({ storeId, registers, revision, disabled, onPending, onChanged, onCheckout, onClose, depositFor = '' }: {
   storeId: string; locations: StockLocation[]; registers: CashRegisters; revision: number; disabled: boolean;
   onPending: (value: boolean) => void; onChanged: () => void; onClose: () => void;
@@ -80,7 +80,7 @@ export function Reservations({ storeId, registers, revision, disabled, onPending
     {notice && <p role="status" className="sale-note-ok">{notice}</p>}
     {!current && <p role="status">Buscando reservas…</p>}
     {current?.error && <p role="alert" className="sale-note-error">{current.error}</p>}
-    {current?.page?.items.length === 0 && <p className="sale-panel-empty">{status === 'ACTIVE' ? 'No hay nada apartado. Para apartar, armá el carrito y tocá «Apartar con seña».' : 'No hay reservas acá.'}</p>}
+    {current?.page?.items.length === 0 && <p className="sale-panel-empty">{status === 'ACTIVE' ? 'No hay reservas. Para reservar, armá el carrito y tocá «Reservar con seña».' : 'No hay reservas acá.'}</p>}
     {current?.page && current.page.items.length > 0 && <ul className="sale-reservation-list">{current.page.items.map((item) => {
       const expired = item.expiresAt !== null && new Date(item.expiresAt).getTime() <= now;
       return <li key={item.id} data-expired={expired || undefined}>

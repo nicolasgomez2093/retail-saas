@@ -465,7 +465,7 @@ func quote(ctx context.Context, tx pgx.Tx, actor auth.Identity, input Input) ([]
 			return nil, 0, err
 		}
 		line := Item{VariantID: item.VariantID, Quantity: item.Quantity, UnitPrice: money.Format(unit), UnitCostSnapshot: costSnapshot, DiscountPercent: item.DiscountPercent}
-		if item.DiscountPercent > 0 || input.AdjustmentPercent != 0 {
+		if item.DiscountPercent != 0 || input.AdjustmentPercent != 0 {
 			line.ListUnitPrice = price.Amount
 		}
 		// Additional attributes (for example a jean length) are kept next to the

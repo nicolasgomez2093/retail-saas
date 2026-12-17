@@ -22,6 +22,7 @@ var ErrOperationUnsettled = errors.New("resolvÃ© todo el importe de la devoluciÃ
 type ReturnOperationExchange struct {
 	LocationID string      `json:"locationId"`
 	Items      []ItemInput `json:"items"`
+	Direct     bool        `json:"direct,omitempty"`
 }
 
 // ReturnOperationInput is one complete exchange or return: the goods that come
@@ -67,7 +68,7 @@ func normalizeOperation(saleID, key string, input ReturnOperationInput) (normali
 	input.Reason, input.Items = op.ret.Reason, op.ret.Items
 	if input.Exchange != nil {
 		exchange := ReturnExchangeInput{DebtCreditAmount: input.DebtCreditAmount, StoreID: input.StoreID, LocationID: input.Exchange.LocationID,
-			Items: input.Exchange.Items, Charge: input.Charge, Refund: input.Refund}
+			Items: input.Exchange.Items, Direct: input.Exchange.Direct, Charge: input.Charge, Refund: input.Refund}
 		if !validID(exchange.LocationID) || len(exchange.Items) == 0 || len(exchange.Items) > 100 {
 			return op, ErrExchangeInvalid
 		}
@@ -209,7 +210,7 @@ func (s Service) PreviewReturnOperation(ctx context.Context, actor auth.Identity
 			return ReturnPreview{}, ErrExchangeInvalid
 		}
 		for _, item := range input.Exchange.Items {
-			if !validID(item.VariantID) || item.Quantity <= 0 || item.DiscountPercent != 0 {
+			if !validID(item.VariantID) || item.Quantity <= 0 || !validExchangeAdjustment(item.DiscountPercent, input.Exchange.Direct) {
 				return ReturnPreview{}, ErrExchangeInvalid
 			}
 		}
@@ -258,7 +259,7 @@ func (s Service) PreviewReturnOperation(ctx context.Context, actor auth.Identity
 				item.ExpectedPrice = *price.Amount
 				priced[index] = item
 			}
-			preview.Replacements, total, err = quote(ctx, tx, actor, Input{StoreID: input.StoreID, Items: priced})
+			preview.Replacements, total, err = quoteExchange(ctx, tx, actor, input.StoreID, priced, input.Exchange.Direct, reference)
 			if err != nil {
 				return err
 			}

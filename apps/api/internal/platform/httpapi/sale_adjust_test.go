@@ -295,6 +295,55 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 		}
 	})
 
+	t.Run("Cambio directo y ajuste por prenda", func(t *testing.T) {
+		// Sold with 30 % off: 10000.55 → 7000.39. Today the same garment lists at 10000.55.
+		body := `{"storeId":"` + one.StoreID + `","cashSessionId":"` + session + `","locationId":"` + location + `",` +
+			`"items":[{"variantId":"` + medium + `","quantity":1,"expectedUnitPrice":"10000.55","discountPercent":30}],"payments":[{"method":"debit","amount":"7000.39"}]}`
+		saleID := readID(request("POST", "/api/v1/sales", body, manager, 201, map[string]string{"Idempotency-Key": "con-descuento-para-cambio"}))
+		back := `"items":[{"variantId":"` + medium + `","quantity":1,"locationId":"` + location + `","disposition":"sellable"}]`
+		exchange := func(extra, item string) string {
+			return `{"storeId":"` + one.StoreID + `","reason":"Cambio de talle",` + back + `,"exchange":{"locationId":"` + location + `"` + extra +
+				`,"items":[{"variantId":"` + medium + `","quantity":1,"expectedUnitPrice":"10000.55"` + item + `}]}`
+		}
+		preview := func(actor *http.Cookie, extra, item string, want int) ReturnPreviewResult {
+			var out ReturnPreviewResult
+			res := request("POST", "/api/v1/sales/"+saleID+"/return-operations/preview", exchange(extra, item)+`}`, actor, want)
+			if want == 200 {
+				if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return out
+		}
+		// Without adjustment the customer would pay the 3000.16 of the discount again.
+		if got := preview(manager, "", "", 200); got.Charge != "3000.16" {
+			t.Fatalf("sin ajuste: %+v", got)
+		}
+		// Direct: the replacement takes the value of what comes back.
+		if got := preview(manager, `,"direct":true`, "", 200); got.Charge != "0.00" || got.Refund != "0.00" || got.ReplacementTotal != "7000.39" {
+			t.Fatalf("cambio directo: %+v", got)
+		}
+		// The same 30 % on the replacement leaves no difference either.
+		if got := preview(manager, "", `,"discountPercent":30`, 200); got.Charge != "0.00" || got.ReplacementTotal != "7000.39" {
+			t.Fatalf("descuento en la prenda: %+v", got)
+		}
+		// A surcharge needs no permission: 10000.55 + 10 % = 11000.60 (rounded as in the cart).
+		if got := preview(cashier, "", `,"discountPercent":-10`, 200); got.ReplacementTotal != "11000.60" {
+			t.Fatalf("recargo en la prenda: %+v", got)
+		}
+		// Lowering the price needs the discount permission; direct does not mix with an adjustment.
+		preview(cashier, "", `,"discountPercent":30`, 403)
+		preview(cashier, `,"direct":true`, "", 403)
+		preview(manager, `,"direct":true`, `,"discountPercent":10`, 400)
+		preview(manager, "", `,"discountPercent":81`, 400)
+		// Saved: no charge, no cash, the replacement kept at the price paid.
+		res := request("POST", "/api/v1/sales/"+saleID+"/return-operations", exchange(`,"direct":true`, "")+`}`, manager, 201,
+			map[string]string{"Idempotency-Key": "cambio-directo"}).Body.String()
+		if !strings.Contains(res, `"unitPrice":"7000.39"`) || !strings.Contains(res, `"total":"7000.39"`) || strings.Contains(res, `"charge":{`) {
+			t.Fatalf("cambio directo guardado: %s", res)
+		}
+	})
+
 	t.Run("Cambio con diferencia a fiado", func(t *testing.T) {
 		// A sale of the cheap size with a customer; the customer swaps it for the expensive one and pays part.
 		body := `{"storeId":"` + one.StoreID + `","cashSessionId":"` + session + `","locationId":"` + location + `","customerId":"` + customerID + `",` +
@@ -852,4 +901,10 @@ func TestSaleCustomerAndCartAdjustment(t *testing.T) {
 			t.Fatalf("caja cerrada: %s", res)
 		}
 	})
+}
+
+type ReturnPreviewResult struct {
+	ReplacementTotal string `json:"replacementTotal"`
+	Charge           string `json:"charge"`
+	Refund           string `json:"refund"`
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"slices"
 	"time"
 
@@ -24,14 +25,24 @@ var ErrExchangeStock = errors.New("stock disponible insuficiente para entregar l
 var ErrExchangeDifference = errors.New("el cobro o reintegro debe corresponder a la diferencia del cambio")
 var ErrExchangeChargeAmount = errors.New("el importe cobrado debe coincidir con la diferencia del cambio")
 var ErrExchangeKey = errors.New("la clave de idempotencia ya se usó para otro cambio")
+var ErrExchangeDirect = errors.New("no se puede repartir el cambio directo en precios exactos: usá un descuento o recargo por prenda")
+
+// Limits of the adjustment on a replacement: DiscountPercent is a discount when
+// positive and a surcharge when negative.
+const (
+	maxExchangeDiscount  = 80
+	maxExchangeSurcharge = 100
+)
 
 type ReturnExchangeInput struct {
-	DebtCreditAmount *string              `json:"debtCreditAmount,omitempty"`
-	StoreID          string               `json:"storeId"`
-	LocationID       string               `json:"locationId"`
-	Items            []ItemInput          `json:"items"`
-	Charge           *ExchangeChargeInput `json:"charge,omitempty"`
-	Refund           *ExchangeRefundInput `json:"refund,omitempty"`
+	DebtCreditAmount *string `json:"debtCreditAmount,omitempty"`
+	// Direct prices the replacements at exactly the value of what comes back: no charge and no refund.
+	Direct     bool                 `json:"direct,omitempty"`
+	StoreID    string               `json:"storeId"`
+	LocationID string               `json:"locationId"`
+	Items      []ItemInput          `json:"items"`
+	Charge     *ExchangeChargeInput `json:"charge,omitempty"`
+	Refund     *ExchangeRefundInput `json:"refund,omitempty"`
 }
 
 type ExchangeChargeInput struct {
@@ -271,13 +282,16 @@ func postExchange(ctx context.Context, tx pgx.Tx, actor auth.Identity, session *
 				return ErrExchangeUnavailable
 			}
 		}
-		lines, total, err := quote(ctx, tx, actor, Input{StoreID: input.StoreID, Items: input.Items})
+		historical, valid := money.Parse(reference)
+		if !valid {
+			return ErrExchangeDifference
+		}
+		lines, total, err := quoteExchange(ctx, tx, actor, input.StoreID, input.Items, input.Direct, historical)
 		if err != nil {
 			return err
 		}
-		historical, valid := money.Parse(reference)
 		difference := total - historical
-		if !valid || (difference > 0) != (input.Charge != nil) {
+		if (difference > 0) != (input.Charge != nil) {
 			return ErrExchangeDifference
 		}
 		if creditAmount > 0 && (creditAmount > balance || creditAmount > -difference) {
@@ -377,8 +391,8 @@ func normalizeExchangeInput(input *ReturnExchangeInput) (int64, []PaymentInput, 
 	slices.SortFunc(input.Items, func(a, b ItemInput) int { return cmp.Compare(a.VariantID, b.VariantID) })
 	for index := range input.Items {
 		item := &input.Items[index]
-		if !validID(item.VariantID) || item.DiscountPercent != 0 || item.Quantity <= 0 || !normalizeAmount(&item.ExpectedPrice) ||
-			(index > 0 && item.VariantID == input.Items[index-1].VariantID) {
+		if !validID(item.VariantID) || !validExchangeAdjustment(item.DiscountPercent, input.Direct) || item.Quantity <= 0 ||
+			!normalizeAmount(&item.ExpectedPrice) || (index > 0 && item.VariantID == input.Items[index-1].VariantID) {
 			return 0, nil, ErrExchangeInvalid
 		}
 	}
@@ -428,4 +442,75 @@ func normalizeExchangeInput(input *ReturnExchangeInput) (int64, []PaymentInput, 
 		input.DebtCreditAmount = &canonical
 	}
 	return creditAmount, chargePayments, nil
+}
+
+func validExchangeAdjustment(percent int32, direct bool) bool {
+	return percent >= -maxExchangeSurcharge && percent <= maxExchangeDiscount && (!direct || percent == 0)
+}
+
+// quoteExchange prices the replacements at today's price with the discount or
+// surcharge of each one. A direct exchange prices them at exactly the value of
+// what comes back. Lowering a price below the list needs the discount permission.
+func quoteExchange(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID string, items []ItemInput, direct bool, reference int64) ([]Item, int64, error) {
+	lines, total, err := quote(ctx, tx, actor, Input{StoreID: storeID, Items: items})
+	if err != nil {
+		return nil, 0, err
+	}
+	discounted := slices.ContainsFunc(items, func(item ItemInput) bool { return item.DiscountPercent > 0 })
+	if direct && total != reference {
+		discounted = discounted || total > reference
+		if lines, err = directPrices(lines, total, reference); err != nil {
+			return nil, 0, err
+		}
+		total = reference
+	}
+	if discounted {
+		allowed, err := cash.CanDiscount(ctx, tx, actor)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !allowed {
+			return nil, 0, auth.ErrForbidden
+		}
+	}
+	return lines, total, nil
+}
+
+// directPrices spreads target over the lines in proportion to their value, in
+// whole cents per unit; what cannot be split evenly goes to a line that takes it exactly.
+func directPrices(lines []Item, total, target int64) ([]Item, error) {
+	if total <= 0 {
+		return nil, ErrExchangeDirect
+	}
+	out := slices.Clone(lines)
+	units := make([]int64, len(out))
+	var assigned int64
+	for index, line := range out {
+		unit, _ := money.Parse(line.UnitPrice)
+		share := new(big.Int).Mul(big.NewInt(unit), big.NewInt(target))
+		units[index] = share.Quo(share, big.NewInt(total)).Int64()
+		assigned += units[index] * int64(line.Quantity)
+	}
+	rest := target - assigned
+	if rest != 0 {
+		placed := false
+		for index, line := range out {
+			if rest%int64(line.Quantity) == 0 {
+				units[index] += rest / int64(line.Quantity)
+				placed = true
+				break
+			}
+		}
+		if !placed {
+			return nil, ErrExchangeDirect
+		}
+	}
+	for index := range out {
+		if out[index].ListUnitPrice == nil {
+			list := out[index].UnitPrice
+			out[index].ListUnitPrice = &list
+		}
+		out[index].UnitPrice = money.Format(units[index])
+	}
+	return out, nil
 }

@@ -18,7 +18,10 @@ export const methodLabels: Record<SalePaymentMethod, string> = { cash: 'Efectivo
 const reasons = ['Cambio de talle', 'Cambio de color', 'Producto fallado', 'No le gustó'];
 type Condition = 'sellable' | 'quarantine';
 type Row = { quantity: string; condition: Condition };
-type Replacement = Picked & { quantity: string; available?: number | null };
+// adjust: percent off the price of today (positive) or surcharge (negative), as discountPercent in the cart.
+type Replacement = Picked & { quantity: string; adjust?: number; available?: number | null };
+const discountSteps = [5, 10, 15, 20, 25, 30, 35, 40, 50];
+const surchargeSteps = [5, 10, 15, 20, 25, 30];
 type Attempt = { input: ReturnOperationInput; key: string };
 
 const cents = (amount: string) => minorUnits(amount);
@@ -45,6 +48,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [mode, setMode] = useState<'refund' | 'exchange'>('refund');
   const [replacements, setReplacements] = useState<Replacement[]>([]);
+  const [direct, setDirect] = useState(false);
   const [reason, setReason] = useState('');
   const [preview, setPreview] = useState<{ key: string; data?: ReturnPreview; error?: string } | null>(null);
   const [chargeMethod, setChargeMethod] = useState<SalePaymentMethod | 'onCredit'>('cash');
@@ -106,11 +110,12 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
       storeId, reason: reason.trim() || 'Sin motivo',
       items: chosen.map((line) => ({ variantId: line.item.variantId, quantity: line.quantity!, disposition: line.row.condition,
         locationId: line.row.condition === 'sellable' ? returnLocation.id : quarantine!.id })),
-      ...(mode === 'exchange' ? { exchange: { locationId: returnLocation.id, items: replacementRows.map((row) => ({
-        variantId: row.item.variant.id, quantity: row.quantity!, expectedUnitPrice: '' })) } } : {}),
+      ...(mode === 'exchange' ? { exchange: { locationId: returnLocation.id, ...(direct ? { direct: true } : {}), items: replacementRows.map((row) => ({
+        variantId: row.item.variant.id, quantity: row.quantity!, expectedUnitPrice: '',
+        ...(!direct && row.item.adjust ? { discountPercent: row.item.adjust } : {}) })) } } : {}),
     };
     // The request is identified by these inputs; recomputing it on every render is harmless.
-  }, [JSON.stringify([rows, mode, replacements.map((item) => [item.variant.id, item.quantity]), returnLocation?.id, quarantine?.id, storeId, reason])]);
+  }, [JSON.stringify([rows, mode, replacements.map((item) => [item.variant.id, item.quantity, item.adjust]), direct, returnLocation?.id, quarantine?.id, storeId, reason])]);
   const previewKey = request ? JSON.stringify({ ...request, reason: '' }) : '';
 
   // The server calculates every amount; the screen only shows it.
@@ -207,7 +212,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
     if (!request || !quote) return null;
     const input: ReturnOperationInput = { ...request, reason: reason.trim() };
     if (input.exchange) input.exchange.items = input.exchange.items.map((item) => ({ ...item,
-      expectedUnitPrice: quote.replacements.find((line) => line.variantId === item.variantId)?.unitPrice ?? '' }));
+      expectedUnitPrice: (() => { const line = quote.replacements.find((entry) => entry.variantId === item.variantId); return line?.listUnitPrice ?? line?.unitPrice ?? ''; })() }));
     if (charge > 0n && chargeMethod === 'onCredit') input.charge = { cashSessionId: sessionId, onCredit: true,
       ...(creditCustomer ? { customerId: creditCustomer.id } : {}),
       payments: downCents > 0n ? [{ method: downMethod, amount: down!, ...(downMethod === 'cash' ? { cashReceived: down! } : {}) }] : [] };
@@ -343,7 +348,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
         </div>
 
         {chosen.length > 0 && <div className="pu-card">
-          <div className="pu-panelhead"><div><h3>3 · ¿Se lleva otra cosa?</h3><p>Para un cambio, elegí la variante exacta. El precio es el vigente hoy en esta sucursal.</p></div></div>
+          <div className="pu-panelhead"><div><h3>3 · ¿Se lleva otra cosa?</h3><p>Para un cambio, elegí la variante exacta. El precio es el vigente hoy en esta sucursal; podés aplicarle un descuento o recargo, o hacer un cambio directo.</p></div></div>
           <div className="pu-panelbody" style={{ display: 'grid', gap: 14 }}>
             <div className="pu-segment" role="radiogroup" aria-label="Tipo de operación" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 10 }}>
               {([['refund', 'Solo devolución', 'Se reintegra o descuenta del fiado'], ['exchange', 'Cambio por otro producto', 'Talle, color u otro artículo']] as const).map(([value, title, help]) =>
@@ -357,7 +362,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
                   : [...list, { ...picked, quantity: '1' }])} />
               {replacements.length > 0 && <div className="pu-table-wrap">
                 <table className="pu-table">
-                  <thead><tr><th scope="col">Se lleva</th><th scope="col" className="num">Stock</th><th scope="col">Cantidad</th><th scope="col" className="num">Precio actual</th><th scope="col"><span className="pos-sr-only">Quitar</span></th></tr></thead>
+                  <thead><tr><th scope="col">Se lleva</th><th scope="col" className="num">Stock</th><th scope="col">Cantidad</th><th scope="col">Ajuste</th><th scope="col" className="num">Precio</th><th scope="col"><span className="pos-sr-only">Quitar</span></th></tr></thead>
                   <tbody>{replacementRows.map(({ item, quantity }) => {
                     const priced = quote?.replacements.find((line) => line.variantId === item.variant.id);
                     const short = item.available != null && (quantity ?? 0) > item.available;
@@ -367,13 +372,25 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
                       <td data-label="Cantidad"><input className="qty" inputMode="numeric" value={item.quantity} disabled={locked} aria-label={'Cantidad de ' + item.variant.sku}
                         aria-invalid={quantity === undefined || !quantity || short || undefined}
                         onChange={(event) => setReplacements((list) => list.map((entry) => entry.variant.id === item.variant.id ? { ...entry, quantity: event.target.value } : entry))} /></td>
-                      <td data-label="Precio actual" className="num">{priced ? show(currency, priced.unitPrice) : '…'}</td>
+                      <td data-label="Ajuste"><select className="pu-condition" value={direct ? 0 : item.adjust ?? 0} disabled={locked || direct}
+                        aria-label={'Descuento o recargo de ' + item.variant.sku}
+                        onChange={(event) => setReplacements((list) => list.map((entry) => entry.variant.id === item.variant.id ? { ...entry, adjust: Number(event.target.value) } : entry))}>
+                        <option value={0}>Sin ajuste</option>
+                        {registers.canDiscount && <optgroup label="Descuento">{discountSteps.map((step) => <option key={step} value={step}>Descuento {step} %</option>)}</optgroup>}
+                        <optgroup label="Recargo">{surchargeSteps.map((step) => <option key={-step} value={-step}>Recargo {step} %</option>)}</optgroup>
+                      </select></td>
+                      <td data-label="Precio" className="num">{priced ? <>{priced.listUnitPrice && priced.listUnitPrice !== priced.unitPrice &&
+                        <s className="pu-hint" style={{ display: 'block' }}>{show(currency, priced.listUnitPrice)}</s>}{show(currency, priced.unitPrice)}</> : '…'}</td>
                       <td className="pu-cell-actions"><button type="button" className="pu-icon" disabled={locked} aria-label={'Quitar ' + item.variant.sku}
                         onClick={() => setReplacements((list) => list.filter((entry) => entry.variant.id !== item.variant.id))}>×</button></td>
                     </tr>;
                   })}</tbody>
                 </table>
               </div>}
+              {replacements.length > 0 && <label className="pu-check" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <input type="checkbox" checked={direct} disabled={locked} onChange={(event) => setDirect(event.target.checked)} style={{ marginTop: 3 }} />
+                <span><b>Cambio directo, sin pagar nada</b><small className="pu-hint" style={{ display: 'block' }}>Lo que se lleva toma el valor de lo que devuelve: no se cobra ni se devuelve diferencia y la caja no se mueve.{!registers.canDiscount && ' Si lo nuevo sale más caro, hace falta un usuario que pueda hacer descuentos.'}</small></span>
+              </label>}
             </>}
           </div>
         </div>}
@@ -383,7 +400,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
           <div className="pu-panelbody" style={{ display: 'grid', gap: 14 }}>
             <ul className="pu-sum">
               <li><span>Vuelve (precio pagado)</span><b>{show(currency, quote.returnAmount)}</b></li>
-              {mode === 'exchange' && <li><span>Se lleva (precio actual)</span><b>{show(currency, quote.replacementTotal)}</b></li>}
+              {mode === 'exchange' && <li><span>Se lleva {direct ? '(cambio directo)' : replacements.some((item) => item.adjust) ? '(con ajuste)' : '(precio actual)'}</span><b>{show(currency, quote.replacementTotal)}</b></li>}
               <li className="total"><span>{charge > 0n ? 'El cliente paga' : refund + credit > 0n ? 'A favor del cliente' : 'Sin diferencia'}</span>
                 <b>{show(currency, charge > 0n ? quote.charge : decimalText(refund + credit))}</b></li>
             </ul>
