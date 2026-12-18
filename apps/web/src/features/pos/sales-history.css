@@ -111,3 +111,19 @@
 .commercial-shell .vh-owner-seller select { min-height: 44px; border: 1px solid var(--p-line, #dfe6e1); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 15px; color: #17362c; background: #fff; }
 main.app-shell.commercial-shell .vh-side button.vh-void-open { background: none; border: 0; box-shadow: none; color: #b4232c; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 40px; padding: 0 8px; }
 main.app-shell.commercial-shell .vh-side button.vh-void-open:hover:not(:disabled) { color: #8e1b22; background: #fff1f1; }
+
+/* Phone: each sale is a card (date and number, what was taken, total on the right), nothing is cut. */
+@container (max-width: 560px) {
+  .commercial-shell .vh-table, .commercial-shell .vh-table tbody { display: block; }
+  .commercial-shell .vh-table thead { display: none; }
+  .commercial-shell .vh-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 4px;
+    padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
+  .commercial-shell .vh-table tbody tr:last-child { border-bottom: 0; }
+  .commercial-shell .vh-table td { padding: 0; border: 0; min-width: 0; font-size: 15px; }
+  .commercial-shell .vh-table td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .commercial-shell .vh-table td:nth-child(2) { grid-column: 1; grid-row: 2; min-width: 0; overflow-wrap: anywhere; }
+  .commercial-shell .vh-table td:nth-child(3) { display: none; }
+  .commercial-shell .vh-table td.num { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+  .commercial-shell .vh-table .vh-pick { display: flex; gap: 8px; align-items: baseline; text-align: left; }
+  .commercial-shell .vh-table .vh-pick small { display: inline; font-size: 13px; }
+}

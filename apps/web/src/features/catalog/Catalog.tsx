@@ -286,6 +286,8 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
   }, [active, notice]);
   const [uncertain, setUncertain] = useState(false);
   const [access, setAccess] = useState<Access>('unknown');
+  /** May add or remove photos without editing the product (Mostrador). */
+  const [canPhotos, setCanPhotos] = useState(false);
   const accessRef = useRef<Access>('unknown');
   const permissionGeneration = useRef(0);
   const listGeneration = useRef(0);
@@ -346,6 +348,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       .then((result) => {
         if (!current()) return;
         applyAccess(result.canManage ? 'manage' : 'read');
+        setCanPhotos(Boolean(result.canManage || result.canPhotos));
         setList({ key: listKey, page: result });
       }).catch((cause: unknown) => {
         if (!current()) return;
@@ -923,7 +926,8 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
         {(tabEdges.left || tabEdges.right) && <button type="button" className="button-secondary commercial-tabs-scroll" aria-label="Ver secciones anteriores" disabled={!tabEdges.left}
           onClick={() => workspaceTabs.current?.scrollBy({ left: -220, behavior: 'smooth' })}>‹</button>}
         <nav ref={workspaceTabs} onScroll={measureTabs} className="commercial-product-tabs" aria-label="Secciones del producto">
-        {[...(authorizedBranch ? [['stock', 'Stock y precio']] : []), ['general', 'Datos generales'], ['variantes', 'Variantes'], ['precios', 'Precios'], ['mercaderia', 'Mercadería'], ['etiquetas', 'Etiquetas'], ['resumen', 'Resumen']].map(([id,label]) =>
+        {/* Who only adds photos (Mostrador) sees the stock and the photos, nothing to edit. */}
+        {[...(authorizedBranch ? [['stock', 'Stock y precio']] : []), ...(canManage || !canPhotos ? [['general', 'Datos generales'], ['variantes', 'Variantes'], ['precios', 'Precios'], ['mercaderia', 'Mercadería'], ['etiquetas', 'Etiquetas'], ['resumen', 'Resumen']] : [['general', 'Fotos']])].map(([id,label]) =>
           <button type="button" key={id} disabled={busy} aria-current={workspaceTab === id ? 'page' : undefined}
             onClick={event => { setWorkspaceTab(id); event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>{label}</button>)}
         </nav>
@@ -932,7 +936,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       </div>}
       <div className={detail ? 'commercial-workspace-layout' : ''}>
       <div className="commercial-workspace-main">
-      {recordReadable && detail && authorizedBranch && workspaceTab === 'stock' && <ProductAtAGlance key={'glance:' + detail.product.id} detail={detail} branch={authorizedBranch}
+      {recordReadable && detail && authorizedBranch && workspaceTab === 'stock' && <ProductAtAGlance key={'glance:' + detail.product.id} detail={detail} branch={authorizedBranch} manage={canManage || !canPhotos}
         revision={priceRevision + stockRevision + commercialRevision}
         onPrices={() => setWorkspaceTab('precios')} onLabels={() => setWorkspaceTab('etiquetas')}
         onMovements={() => { window.location.hash = movementPath.slice(1) + '?' + new URLSearchParams({ q: detail.product.name }); }}
@@ -1057,7 +1061,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
           )}
           </div>
           <div hidden={workspaceTab !== 'general'}>
-          <ProductPhotos key={'photos:' + detail.product.id} product={detail.product} images={detail.images} canManage={canManage} active={active}
+          <ProductPhotos key={'photos:' + detail.product.id} product={detail.product} images={detail.images} canManage={(canManage || canPhotos) && ready} active={active}
             onChanged={(images) => setDetail((current) =>
               current?.product.id === detail.product.id ? { ...current, images } : current)} />
           </div>

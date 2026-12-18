@@ -161,7 +161,7 @@ export type CatalogPreview = {
   productId: string; photoId: string | null; currency: string | null; minPrice: string | null; maxPrice: string | null;
   pricePartial: boolean; stockReadable: boolean; available: number | null;
 };
-export type CatalogPage = { items: Product[]; hasMore: boolean; canManage: boolean; previews?: CatalogPreview[] };
+export type CatalogPage = { items: Product[]; hasMore: boolean; canManage: boolean; canPhotos?: boolean; previews?: CatalogPreview[] };
 export type BarcodeMatch = { product: Product; variant: Variant };
 
 export type PriceList = { id: string; name: string };

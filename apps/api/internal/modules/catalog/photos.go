@@ -34,7 +34,7 @@ func (s Service) UploadPhoto(ctx context.Context, actor auth.Identity, productID
 	if _, valid := parseID(productID); !valid {
 		return nil, ErrInvalid
 	}
-	err := s.withAccess(ctx, actor, false, func(tx pgx.Tx, manage bool) error {
+	err := s.withPhotoAccess(ctx, actor, false, func(tx pgx.Tx, manage bool) error {
 		if !manage {
 			return auth.ErrForbidden
 		}
@@ -63,7 +63,7 @@ func (s Service) UploadPhoto(ctx context.Context, actor auth.Identity, productID
 		return nil, err
 	}
 	var photos []Photo
-	err = s.withAccess(ctx, actor, true, func(tx pgx.Tx, _ bool) error {
+	err = s.withPhotoAccess(ctx, actor, true, func(tx pgx.Tx, _ bool) error {
 		var count int
 		if err := tx.QueryRow(ctx, "SELECT count(*) FROM product_images WHERE tenant_id=$1 AND product_id=$2",
 			actor.TenantID, productID).Scan(&count); err != nil {
@@ -103,7 +103,7 @@ func (s Service) SetPrimaryPhoto(ctx context.Context, actor auth.Identity, produ
 		return nil, ErrInvalid
 	}
 	var photos []Photo
-	err := s.withAccess(ctx, actor, true, func(tx pgx.Tx, _ bool) error {
+	err := s.withPhotoAccess(ctx, actor, true, func(tx pgx.Tx, _ bool) error {
 		var primary bool
 		err := tx.QueryRow(ctx, "SELECT is_primary FROM product_images WHERE tenant_id=$1 AND product_id=$2 AND id=$3",
 			actor.TenantID, productID, imageID).Scan(&primary)
@@ -131,7 +131,7 @@ func (s Service) DeletePhoto(ctx context.Context, actor auth.Identity, productID
 		return nil, ErrInvalid
 	}
 	var photos []Photo
-	err := s.withAccess(ctx, actor, true, func(tx pgx.Tx, _ bool) error {
+	err := s.withPhotoAccess(ctx, actor, true, func(tx pgx.Tx, _ bool) error {
 		var primary bool
 		err := tx.QueryRow(ctx, "DELETE FROM product_images WHERE tenant_id=$1 AND product_id=$2 AND id=$3 RETURNING is_primary",
 			actor.TenantID, productID, imageID).Scan(&primary)

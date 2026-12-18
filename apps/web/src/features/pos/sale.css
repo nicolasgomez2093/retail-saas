@@ -1,15 +1,15 @@
 /* Vender: products on the left, the cart on the right. Big targets, one clear button. */
 .commercial-shell .sale-view { --sale-radius: 14px; --sale-warn: #b45309; --sale-off: #b4232c; display: grid; gap: 14px; }
-.commercial-shell .sale-view form { max-width: none; }
-.commercial-shell .sale-view button { min-height: 44px; font-weight: 700; }
-.commercial-shell .sale-view :is(.sale-ghost, .sale-secondary, .sale-card, .sale-size, .sale-categories button,
+.commercial-shell :is(.sale-view, .vh-reservations) form { max-width: none; }
+.commercial-shell :is(.sale-view, .vh-reservations) button { min-height: 44px; font-weight: 700; }
+.commercial-shell :is(.sale-view, .vh-reservations) :is(.sale-ghost, .sale-secondary, .sale-card, .sale-size, .sale-categories button,
   .sale-discounts button, .sale-methods button, .sale-bills button, .sale-segment button, .sale-stepper button, .sale-tabs button, .sale-cart-bar button) {
   background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); border-radius: 12px; }
-.commercial-shell .sale-view .sale-primary { background: var(--accent); border: 0; color: #fff; border-radius: 12px; padding: 0 20px; min-height: 48px; font-size: 1rem; }
-.commercial-shell .sale-view .sale-primary.small, .commercial-shell .sale-view .sale-secondary.small { min-height: 40px; padding: 0 14px; font-size: .92rem; }
-.commercial-shell .sale-view .sale-secondary { color: var(--accent); padding: 0 18px; }
-.commercial-shell .sale-view .sale-link { width: auto; border: 0; background: none; color: var(--accent); padding: 4px 6px; min-height: 36px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
-.commercial-shell .sale-view .sale-link.danger { color: var(--sale-off); }
+.commercial-shell :is(.sale-view, .vh-reservations) .sale-primary { background: var(--accent); border: 0; color: #fff; border-radius: 12px; padding: 0 20px; min-height: 48px; font-size: 1rem; }
+.commercial-shell :is(.sale-view, .vh-reservations) .sale-primary.small, .commercial-shell :is(.sale-view, .vh-reservations) .sale-secondary.small { min-height: 40px; padding: 0 14px; font-size: .92rem; }
+.commercial-shell :is(.sale-view, .vh-reservations) .sale-secondary { color: var(--accent); padding: 0 18px; }
+.commercial-shell :is(.sale-view, .vh-reservations) .sale-link { width: auto; border: 0; background: none; color: var(--accent); padding: 4px 6px; min-height: 36px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+.commercial-shell :is(.sale-view, .vh-reservations) .sale-link.danger { color: var(--sale-off); }
 .commercial-shell .sale-view .sale-x { background: none; flex: none; border: 0; width: 36px; min-height: 36px; padding: 0; font-size: 1.4rem; line-height: 1; color: var(--muted); }
 .commercial-shell .sale-view .sale-x:hover:not(:disabled) { color: var(--sale-off); background: #fbeaea; }
 .commercial-shell .sale-view button:disabled { cursor: not-allowed; opacity: .5; }
@@ -107,7 +107,7 @@
 .commercial-shell .sale-view .sale-stepper button { width: 40px; min-height: 40px; padding: 0; font-size: 1.2rem; }
 .commercial-shell .sale-view .sale-stepper input { width: 46px; min-height: 40px; text-align: center; padding: 0; font-weight: 700; font-size: 1rem; -moz-appearance: textfield; }
 .sale-stepper input::-webkit-inner-spin-button { appearance: none; }
-.commercial-shell .sale-view .sale-link-small { border: 0; background: none; color: var(--accent); min-height: 32px; padding: 0 4px; font-size: .85rem; }
+.commercial-shell :is(.sale-view, .vh-reservations) .sale-link-small { border: 0; background: none; color: var(--accent); min-height: 32px; padding: 0 4px; font-size: .85rem; }
 .sale-qty-text { color: var(--muted); font-weight: 600; }
 .sale-line-discount { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .9rem; }
 .sale-line-discount span { display: inline-flex; align-items: center; gap: 4px; }
@@ -196,7 +196,7 @@
 .sale-panel-head h3 { margin: 0; font-size: 1.2rem; }
 .sale-panel-head .sale-x { margin-left: auto; }
 .sale-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.commercial-shell .sale-view .sale-tabs button { min-height: 36px; padding: 0 12px; border-radius: 99px; font-size: .88rem; }
+.commercial-shell :is(.sale-view, .vh-reservations) .sale-tabs button { min-height: 36px; padding: 0 12px; border-radius: 99px; font-size: .88rem; }
 .sale-panel-empty { color: var(--muted); margin: 0; }
 .sale-reservation-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .sale-reservation-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
@@ -524,3 +524,4 @@
   color: var(--accent, #22664f); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .app-shell button.ro-adjust-link.danger { color: #b42318; }
 @container (max-width: 820px) { .pu-table td[data-label="Ajuste"] { grid-column: 1 / -1; } }
+.commercial-shell .vh-reservations .sale-tabs button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); color: var(--side); }

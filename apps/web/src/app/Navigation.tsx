@@ -102,10 +102,10 @@ function probe(resource: AccessResource, branchId?: string, retry = false) {
     case 'catalog':
       if (navigationAccess(key) && !retry) break;
       recordNavigationAccess(key, 'checking');
-      // Whoever edits the catalog or works the stock (adjust, minimums, transfers) keeps Productos in the menu.
+      // Whoever edits the catalog or its photos, or works the stock (adjust, minimums, transfers) keeps Productos in the menu.
       void Promise.all([api.products('', 0), branchId ? api.existences(branchId, '').catch(() => null) : null]).then(([page, stock]) => {
         const works = stock && (stock.access.canAdjust || stock.access.canManageMinimums || stock.access.canTransfer || stock.access.canManageLocations);
-        recordNavigationAccess(key, page.canManage || works ? 'allowed' : 'denied');
+        recordNavigationAccess(key, page.canManage || page.canPhotos || works ? 'allowed' : 'denied');
       }).catch(() => recordNavigationAccess(key, 'error'));
       break;
     case 'reports':

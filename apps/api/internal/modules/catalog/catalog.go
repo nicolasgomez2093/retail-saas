@@ -109,6 +109,8 @@ type Page struct {
 	Items     []Product `json:"items"`
 	HasMore   bool      `json:"hasMore"`
 	CanManage bool      `json:"canManage"`
+	// CanPhotos: may add, remove and choose the main photo of a product (also without managing the catalog).
+	CanPhotos bool      `json:"canPhotos"`
 	Previews  []Preview `json:"previews,omitempty"`
 }
 
@@ -172,6 +174,9 @@ func (s Service) List(ctx context.Context, actor auth.Identity, query string, fi
 		}
 		page.Items, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Product])
 		page.CanManage = manage
+		if err == nil {
+			page.CanPhotos, err = hasPhotoRight(ctx, tx, actor)
+		}
 		if len(page.Items) > limit {
 			page.Items = page.Items[:limit]
 			page.HasMore = offset+limit <= 100000
@@ -301,6 +306,23 @@ func (s Service) Lookup(ctx context.Context, actor auth.Identity, code string) (
 }
 
 func (s Service) withAccess(ctx context.Context, actor auth.Identity, writing bool, operation func(pgx.Tx, bool) error) error {
+	return s.withRights(ctx, actor, writing, false, operation)
+}
+
+// withPhotoAccess is withAccess where catalog:photos is enough to write (photos only).
+func (s Service) withPhotoAccess(ctx context.Context, actor auth.Identity, writing bool, operation func(pgx.Tx, bool) error) error {
+	return s.withRights(ctx, actor, writing, true, operation)
+}
+
+// hasPhotoRight tells whether the actor may change photos (catalog:manage or catalog:photos).
+func hasPhotoRight(ctx context.Context, tx pgx.Tx, actor auth.Identity) (bool, error) {
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_code=ur.role_code
+		WHERE ur.tenant_id=$1 AND ur.user_id=$2 AND rp.permission_code IN ('catalog:manage','catalog:photos'))`, actor.TenantID, actor.UserID).Scan(&ok)
+	return ok, err
+}
+
+func (s Service) withRights(ctx context.Context, actor auth.Identity, writing, photos bool, operation func(pgx.Tx, bool) error) error {
 	options := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	if writing {
 		options = pgx.TxOptions{}
@@ -311,16 +333,20 @@ func (s Service) withAccess(ctx context.Context, actor auth.Identity, writing bo
 				return err
 			}
 		}
-		var read, manage bool
+		var read, manage, photo bool
 		err := tx.QueryRow(ctx, `SELECT coalesce(bool_or(rp.permission_code='catalog:read'),false),
-			coalesce(bool_or(rp.permission_code='catalog:manage'),false)
+			coalesce(bool_or(rp.permission_code='catalog:manage'),false),
+			coalesce(bool_or(rp.permission_code='catalog:photos'),false)
 			FROM user_roles ur JOIN role_permissions rp ON rp.role_code=ur.role_code
 			JOIN users u ON (u.tenant_id,u.id)=(ur.tenant_id,ur.user_id)
 			JOIN tenants t ON t.id=u.tenant_id
 			WHERE ur.tenant_id=$1 AND ur.user_id=$2 AND u.status='active' AND t.status='active'`,
-			actor.TenantID, actor.UserID).Scan(&read, &manage)
+			actor.TenantID, actor.UserID).Scan(&read, &manage, &photo)
 		if err != nil {
 			return err
+		}
+		if photos && photo {
+			manage = true
 		}
 		if (writing && !manage) || (!writing && !read && !manage) {
 			return auth.ErrForbidden

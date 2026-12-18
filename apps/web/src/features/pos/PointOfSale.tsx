@@ -1212,7 +1212,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         {registers && historyTab === 'reservations' && <div role="tabpanel" className="sale-reservations vh-reservations">
           <Reservations storeId={storeId} locations={locations} registers={registers} revision={historyRevision}
             disabled={busy || uncertain || collectionLocked || returnLocked || Boolean(reservation)} onPending={(pending) => { setReservationLocked(pending); onPending(pending, 'ventas'); }}
-            onChanged={onSold} onClose={() => setHistoryTab('sales')}
+            onChanged={onSold}
             onCheckout={(item) => { window.location.hash = routeHref('vender'); void loadReservation(item); }} />
         </div>}
         {registers && historyTab === 'sales' && <SalesHistory active={active && view === 'history'} storeId={storeId} timezone={registers.timezone} revision={historyRevision}

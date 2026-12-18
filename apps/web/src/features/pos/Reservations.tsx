@@ -12,7 +12,7 @@ const statusLabels: Record<ReservationStatus, string> = {
 /** Items put aside for a customer. New ones are made from the cart («Reservar con seña»). */
 export function Reservations({ storeId, registers, revision, disabled, onPending, onChanged, onCheckout, onClose, depositFor = '' }: {
   storeId: string; locations: StockLocation[]; registers: CashRegisters; revision: number; disabled: boolean;
-  onPending: (value: boolean) => void; onChanged: () => void; onClose: () => void;
+  onPending: (value: boolean) => void; onChanged: () => void; /** Leave it out where the panel is a tab and is not closed. */ onClose?: () => void;
   onCheckout: (reservation: Reservation) => void;
   /** A reservation just made from the cart: its deposit form opens right away. */
   depositFor?: string;
@@ -74,7 +74,7 @@ export function Reservations({ storeId, registers, revision, disabled, onPending
         {(Object.keys(statusLabels) as ReservationStatus[]).map(value => <button key={value} type="button" aria-pressed={status === value} disabled={locked}
           onClick={() => { setStatus(value); setDepositTarget(null); setOffset(0); }}>{statusLabels[value]}</button>)}
       </div>
-      <button type="button" className="sale-x" aria-label="Cerrar reservas" onClick={onClose}>×</button>
+      {onClose && <button type="button" className="sale-x" aria-label="Cerrar reservas" onClick={onClose}>×</button>}
     </div>
     {error && <p role="alert" className="sale-note-error">{error}</p>}
     {notice && <p role="status" className="sale-note-ok">{notice}</p>}

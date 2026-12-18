@@ -6,7 +6,9 @@ const reasons = ['Conté y hay otra cantidad', 'Se dañó o se perdió', 'Llegó
 const money = (currency: string, value: string) => currencyLabel(currency) + ' ' + posPrice(value).replace(/,00$/, '');
 
 /** «Stock y precio»: what it costs and what is left of each size, with a two-tap correction. */
-export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels, onMovements, onChanged }: {
+export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels, onMovements, onChanged, manage = true }: {
+  /** False for who only adds photos: no price or label actions. */
+  manage?: boolean;
   detail: ProductDetail; branch: Store; revision: number;
   onPrices: () => void; onLabels: () => void; onMovements: () => void; onChanged: () => void;
 }) {
@@ -47,8 +49,8 @@ export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels,
         {margin !== null && <span>Te cuesta {money(currency, costs[0])}: ganás {money(currency, margin.toFixed(2))} por prenda.</span>}
       </div>
       <div className="pg-actions">
-        <button type="button" onClick={onPrices}>Cambiar precio</button>
-        <button type="button" className="pg-ghost" onClick={onLabels}>Imprimir etiquetas</button>
+        {manage && <button type="button" onClick={onPrices}>Cambiar precio</button>}
+        {manage && <button type="button" className="pg-ghost" onClick={onLabels}>Imprimir etiquetas</button>}
         <button type="button" className="pg-ghost" onClick={onMovements}>Ver movimientos</button>
       </div>
     </div>
