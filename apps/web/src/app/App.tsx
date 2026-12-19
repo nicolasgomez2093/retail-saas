@@ -1,7 +1,7 @@
 import './commercial.css';
 import './tabs.css';
 import { resolveRoute, routeHref, type Destination } from './routes';
-import { ManagementHub, Navigation, SalesShortcut, navigationContext, useRouteAccess } from './Navigation';
+import { ManagementHub, Navigation, SalesShortcut, navigationContext, useRouteAccess, useStockTabs } from './Navigation';
 import { resetNavigationAccess } from '../shared/api/navigationAccess';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Configuration, configurationViews } from '../features/settings/Configuration';
@@ -309,6 +309,7 @@ export function App() {
 
   const activeNavigation = navigationContext(destination);
   const routeAccess = useRouteAccess(activeNavigation, branch?.id);
+  const stockTabs = useStockTabs(branch?.id);
   return (
     <main className={identity ? "app-shell commercial-shell" : "auth-shell"} data-view={destination} aria-busy={busy}>
       {!identity && <header className="brand">retail<span>Gestión comercial</span></header>}
@@ -349,7 +350,7 @@ export function App() {
               {(destination === 'stock' || movementView) && !branch && <p role="status">{stores ? 'No tenés sucursales asignadas.' : 'Cargando sucursales…'}</p>}
               {routeAccess === 'denied' && (destination !== 'stock' && !movementView || branch) && <p role="status">No tenés permiso para acceder a esta sección.</p>}
               <div hidden={routeAccess === 'denied'}>
-                {(destination === 'productos' || stockView) && branch && <nav className="section-tabs inventory-tabs" aria-label="Partes de Productos">
+                {(destination === 'productos' || stockView) && branch && stockTabs && <nav className="section-tabs inventory-tabs" aria-label="Partes de Productos">
                   <a href={catalogHash} aria-current={destination === 'productos' ? 'page' : undefined}>Productos</a>
                   {stockGroups.map((group) => <a key={group.label} href={routeHref(group.views[0])}
                     aria-current={stockView && group.views.includes(stockView) ? 'page' : undefined}>{group.label}</a>)}
@@ -358,7 +359,7 @@ export function App() {
                   <a href={routeHref('compras')} aria-current={purchaseOrdersView ? 'page' : undefined}>Pedidos</a>
                   <a href={routeHref('proveedores')} aria-current={destination === 'proveedores' ? 'page' : undefined}>Proveedores</a>
                 </nav>}
-                {stockView && branch && (stockGroups.find((group) => group.views.includes(stockView))?.views.length ?? 0) > 1 &&
+                {stockView && branch && stockTabs && (stockGroups.find((group) => group.views.includes(stockView))?.views.length ?? 0) > 1 &&
                   <nav className="section-subtabs" aria-label="Partes de esta sección">
                     {stockGroups.find((group) => group.views.includes(stockView))!.views.map((id) => <a key={id} href={routeHref(id)}
                       aria-current={stockView === id ? 'page' : undefined}>{stockViews.find(([view]) => view === id)?.[1]}</a>)}

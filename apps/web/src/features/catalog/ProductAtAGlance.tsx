@@ -51,7 +51,7 @@ export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels,
       <div className="pg-actions">
         {manage && <button type="button" onClick={onPrices}>Cambiar precio</button>}
         {manage && <button type="button" className="pg-ghost" onClick={onLabels}>Imprimir etiquetas</button>}
-        <button type="button" className="pg-ghost" onClick={onMovements}>Ver movimientos</button>
+        {manage && <button type="button" className="pg-ghost" onClick={onMovements}>Ver movimientos</button>}
       </div>
     </div>
     <div className="pg-stock">

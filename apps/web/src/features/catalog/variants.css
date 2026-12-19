@@ -175,3 +175,5 @@ main.app-shell.commercial-shell .size-chips.grouped { display: grid; gap: 6px; }
 main.app-shell.commercial-shell .size-chips-color { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 main.app-shell.commercial-shell .size-chips-color > b { min-width: 96px; font-size: 14px; font-weight: 600; color: var(--muted); }
 @media (max-width: 760px) { main.app-shell.commercial-shell .size-chips-color > b { min-width: 0; width: 100%; } }
+/* Without catalog actions (Mostrador) the toolbar is empty: it must not pull the list over the title. */
+main.app-shell.commercial-shell .products-view .products-toolbar:empty { display: none; }

@@ -81,9 +81,18 @@ function entryAccess(entry: Entry, branchId?: string) {
     }
     return 'allowed';
   }
-  if (resource === 'stock') return branchId ? 'allowed' : 'denied';
+  // Stock, movements and adjustments: hidden only from who just adds photos (Mostrador), who sees the product list alone.
+  if (resource === 'stock') return !branchId ? 'denied' : navigationAccess(stockTabsKey(branchId)) === 'denied' ? 'denied' : 'allowed';
   if ((resource === 'cash' || resource === 'purchases' || resource === 'reports') && !branchId) return 'denied';
   return navigationAccess(accessKey(resource, branchId)) ?? 'checking';
+}
+
+const stockTabsKey = (branchId?: string) => navigationAccessKey('/stock#tabs', branchId);
+
+/** Whether Productos shows the Stock, Movimientos and Ajustes tabs. */
+export function useStockTabs(branchId?: string) {
+  useSyncExternalStore(subscribeNavigationAccess, navigationAccessVersion);
+  return Boolean(branchId) && navigationAccess(stockTabsKey(branchId)) !== 'denied';
 }
 
 function probe(resource: AccessResource, branchId?: string, retry = false) {
@@ -106,6 +115,7 @@ function probe(resource: AccessResource, branchId?: string, retry = false) {
       void Promise.all([api.products('', 0), branchId ? api.existences(branchId, '').catch(() => null) : null]).then(([page, stock]) => {
         const works = stock && (stock.access.canAdjust || stock.access.canManageMinimums || stock.access.canTransfer || stock.access.canManageLocations);
         recordNavigationAccess(key, page.canManage || page.canPhotos || works ? 'allowed' : 'denied');
+        recordNavigationAccess(stockTabsKey(branchId), page.canPhotos && !page.canManage && !works ? 'denied' : 'allowed');
       }).catch(() => recordNavigationAccess(key, 'error'));
       break;
     case 'reports':
