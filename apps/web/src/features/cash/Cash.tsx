@@ -237,6 +237,11 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
   const [closing, setClosing] = useState(false);
   const [moving, setMoving] = useState<'' | 'manual_in' | 'manual_out'>('');
   const [counted, setCounted] = useState('');
+  // At the close: what is taken home is recorded as a withdrawal, and the rest stays for the next session.
+  const [withdrawing, setWithdrawing] = useState<boolean | null>(null);
+  const [withdrawal, setWithdrawal] = useState('');
+  const [withdrawalReason, setWithdrawalReason] = useState('');
+  const withdrawalRetry = useRef<Retry | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const retry = useRef<Retry | null>(null);
@@ -291,17 +296,40 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
 
   function close(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
     void perform(async () => {
-      const result = await api.closeCash(storeId, id, decimalInput(fields.get('declaredCash')));
+      const total = decimalInput(counted);
+      let left = total;
+      if (withdrawing === null) throw new Error('Contestá si hoy retirás plata.');
+      if (withdrawing) {
+        const amount = decimalInput(withdrawal);
+        if (amount === '0.00') throw new Error('Ingresá cuánta plata retirás, o elegí «No».');
+        if (minorUnits(amount) > minorUnits(total)) throw new Error('No podés retirar más de lo que contaste.');
+        left = decimalText(minorUnits(total) - minorUnits(amount));
+        const input: CashMovementInput = { storeId, amount, type: 'manual_out', reason: withdrawalReason.trim() || 'Retiro al cerrar la caja' };
+        const value = JSON.stringify(input);
+        if (withdrawalRetry.current?.value !== value) withdrawalRetry.current = { value, key: crypto.randomUUID() };
+        await api.addCashMovement(id, input, withdrawalRetry.current.key);
+      }
+      const result = await api.closeCash(storeId, id, left);
+      withdrawalRetry.current = null;
       setSession(result);
       setClosing(false);
-      setCounted('');
-      setNotice('Caja cerrada.');
+      setCounted(''); setWithdrawing(null); setWithdrawal(''); setWithdrawalReason('');
+      setNotice(withdrawing ? 'Caja cerrada. Quedó anotado el retiro y la próxima caja arranca con ' + display(left) + '.' : 'Caja cerrada.');
       onClosed(result);
       setRefresh((current) => current + 1);
     });
   }
+
+  const carryOver = (() => {
+    if (!counted.trim()) return null;
+    try {
+      const total = minorUnits(decimalInput(counted));
+      if (!withdrawing) return total;
+      const taken = withdrawal.trim() ? minorUnits(decimalInput(withdrawal)) : 0n;
+      return taken <= total ? total - taken : null;
+    } catch { return null; }
+  })();
 
   const countDifference = (() => {
     if (!session || !counted.trim()) return null;
@@ -359,9 +387,23 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
               value={counted} onChange={event => setCounted(event.target.value)} placeholder="0" /></label>
             {countDifference !== null && <p className="cash-count-result" data-tone={countDifference === 0n ? 'ok' : countDifference > 0n ? 'over' : 'short'}>
               {countDifference === 0n ? 'Da justo ✓' : (countDifference > 0n ? 'Sobran ' : 'Faltan ') + display(decimalText(countDifference > 0n ? countDifference : -countDifference))}</p>}
+            <fieldset className="cash-withdraw">
+              <legend>¿Hoy vas a retirar plata?</legend>
+              <div className="cash-withdraw-choice">
+                <button type="button" className="cash-secondary" aria-pressed={withdrawing === false} disabled={busy} onClick={() => setWithdrawing(false)}>No, queda todo en la caja</button>
+                <button type="button" className="cash-secondary" aria-pressed={withdrawing === true} disabled={busy} onClick={() => setWithdrawing(true)}>Sí, retiro plata</button>
+              </div>
+              {withdrawing && <>
+                <label>¿Cuánto te llevás?<input name="withdrawal" inputMode="decimal" maxLength={19} required disabled={busy} autoFocus placeholder="0"
+                  value={withdrawal} onChange={event => setWithdrawal(event.target.value)} /></label>
+                <label>¿Para qué? (opcional)<input name="withdrawalReason" maxLength={300} disabled={busy} placeholder="Ej.: depósito en el banco, retiro de la dueña"
+                  value={withdrawalReason} onChange={event => setWithdrawalReason(event.target.value)} /></label>
+              </>}
+              {withdrawing !== null && carryOver !== null && <p className="cash-carry">Queda en el cajón para la próxima caja: <b>{display(decimalText(carryOver))}</b></p>}
+            </fieldset>
             <div className="actions">
-              <button disabled={busy}>Cerrar la caja</button>
-              <button type="button" className="cash-secondary" disabled={busy} onClick={() => setClosing(false)}>Volver</button>
+              <button disabled={busy || withdrawing === null}>Cerrar la caja</button>
+              <button type="button" className="cash-secondary" disabled={busy} onClick={() => { setClosing(false); setWithdrawing(null); setWithdrawal(''); setWithdrawalReason(''); }}>Volver</button>
             </div>
           </form>}
 

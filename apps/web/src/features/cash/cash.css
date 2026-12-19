@@ -31,3 +31,11 @@ main.app-shell.commercial-shell .cash-history > summary { padding: 18px 22px; fo
   main.app-shell.commercial-shell .cash-controls { margin: 0 0 12px; width: auto; justify-content: flex-start; }
   main.app-shell.commercial-shell .cash-hero-value { font-size: 34px; }
 }
+
+/* Closing: is money taken home today? */
+main.app-shell.commercial-shell .cash-withdraw { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 14px 0; display: grid; gap: 12px; background: #fff; }
+main.app-shell.commercial-shell .cash-withdraw legend { font-size: 16px; font-weight: 700; padding: 0 6px; color: var(--ink); }
+main.app-shell.commercial-shell .cash-withdraw-choice { display: flex; gap: 8px; flex-wrap: wrap; }
+main.app-shell.commercial-shell .cash-withdraw-choice button { min-height: 48px; padding: 0 16px; border-radius: 12px; font-size: 15px; font-weight: 600; background: #fff; color: var(--side); border: 1px solid var(--control); }
+main.app-shell.commercial-shell .cash-withdraw-choice button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); }
+main.app-shell.commercial-shell .cash-carry { margin: 0; font-size: 15px; }
