@@ -25,14 +25,30 @@ type ManualAdjustment = { mode: 'discount' | 'surcharge'; value: string };
 /** «Justo» plus the next round amounts a customer usually hands over (in minor units). */
 const wholeMoney = (minor: bigint) => '$ ' + (minor / 100n).toLocaleString('es-AR');
 type Editing = { saleId: string; number: string };
-type SavedCart = { cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null; editing?: Editing | null };
+type SavedCart = { cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null; editing?: Editing | null; n?: number };
+/** Another customer's cart, set aside while this one is served. */
+type CartTab = { id: string; n: number; cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null;
+  editing: Editing | null; sellerId: string; reservation: Reservation | null };
+const maxCarts = 6;
+function readTabs(key: string): CartTab[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (!Array.isArray(value)) return [];
+    return (value as CartTab[]).filter((tab) => tab && typeof tab.id === 'string' && typeof tab.n === 'number' && Array.isArray(tab.cart)
+      && (tab.cart.length > 0 || tab.reservation)).slice(0, maxCarts - 1);
+  } catch {
+    return [];
+  }
+}
+const freeNumber = (tabs: { n: number }[]) => { let n = 1; while (tabs.some((tab) => tab.n === n)) n++; return n; };
+const tabUnits = (cart: CartLine[]) => cart.reduce((units, line) => units + (validQuantity(line.quantity) ? Number(line.quantity) : 0), 0);
 function readSavedCart(key: string): SavedCart | null {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (!value || typeof value !== 'object' || !Array.isArray((value as SavedCart).cart)) return null;
     const saved = value as SavedCart;
     const cart = saved.cart.filter((line) => line && typeof line.id === 'string' && typeof line.product === 'string' && typeof line.quantity === 'string');
-    return cart.length ? { cart, customer: saved.customer ?? null, manualAdjustment: saved.manualAdjustment ?? null, editing: saved.editing ?? null } : null;
+    return cart.length ? { cart, customer: saved.customer ?? null, manualAdjustment: saved.manualAdjustment ?? null, editing: saved.editing ?? null, n: saved.n } : null;
   } catch {
     return null;
   }
@@ -118,6 +134,19 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const cartHeading = useRef<HTMLHeadingElement>(null);
   const [saved] = useState(() => readSavedCart(cartKey));
   const [cart, setCart] = useState<CartLine[]>(() => saved?.cart ?? []);
+  // Several customers at once: the carts set aside wait in tabs (kept in this browser like the current one).
+  const tabsKey = cartKey + ':tabs';
+  const [others, setOthers] = useState<CartTab[]>(() => readTabs(tabsKey));
+  const [tabNumber, setTabNumber] = useState(() => saved?.n && !others.some((tab) => tab.n === saved.n) ? saved.n : freeNumber(others));
+  const [tabId, setTabId] = useState<string>(() => crypto.randomUUID());
+  useEffect(() => {
+    try {
+      if (others.length) localStorage.setItem(tabsKey, JSON.stringify(others));
+      else localStorage.removeItem(tabsKey);
+    } catch {
+      // Without browser storage the tabs still work until a reload.
+    }
+  }, [others, tabsKey]);
   // Correcting a sale already charged (owner): the cart holds it, and charging replaces it keeping its number.
   const [editing, setEditing] = useState<Editing | null>(() => saved?.editing ?? null);
   const [editConfirm, setEditConfirm] = useState<SaleAttempt | null>(null);
@@ -219,12 +248,12 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   // The cart survives a reload (F5) or a closed tab: it is kept in this browser until it is sold, put aside or emptied.
   useEffect(() => {
     try {
-      if (cart.length && !reservation) localStorage.setItem(cartKey, JSON.stringify({ cart, customer, manualAdjustment, editing }));
+      if (cart.length && !reservation) localStorage.setItem(cartKey, JSON.stringify({ cart, customer, manualAdjustment, editing, n: tabNumber }));
       else localStorage.removeItem(cartKey);
     } catch {
       // Without browser storage the cart still works; it just does not survive a reload.
     }
-  }, [cart, customer, manualAdjustment, reservation, cartKey, editing]);
+  }, [cart, customer, manualAdjustment, reservation, cartKey, editing, tabNumber]);
   const [error, setError] = useState('');
   type SetupRead = { status: 'loading' | 'ready' | 'error' | 'denied' | 'session'; message?: string };
   const [setup, setSetup] = useState<{ cash: SetupRead; locations: SetupRead }>({ cash: { status: 'loading' }, locations: { status: 'loading' } });
@@ -280,9 +309,14 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   useEffect(() => {
     if (!restoring.current || !setupReady || !activeLocation) return;
     restoring.current = false;
-    const lines = cart;
+    revalidate(cart);
+    // Runs once, when the till and the locations are ready.
+  }, [setupReady, activeLocation]);
+  // A cart that waited (after a reload or in another tab) gets today's prices and stock before charging.
+  function revalidate(lines: CartLine[]) {
+    if (!activeLocation || !lines.length) return;
     void Promise.all(lines.map((line) => Promise.all([
-      api.resolvePrice(storeId, line.id).catch(() => null), sellableAt(line.id, activeLocation.id),
+      api.resolvePrice(storeId, line.id).catch(() => null), sellableAt(line.id, activeLocation!.id),
     ]))).then((results) => {
       const short = lines.filter((line, index) => {
         const available = results[index][1];
@@ -297,8 +331,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       }));
       if (short.length) setError('Recuperamos tu carrito, pero cambió el stock de: ' + short.join(', ') + '. Revisalo antes de cobrar.');
     });
-    // Runs once, when the till and the locations are ready.
-  }, [setupReady, activeLocation]);
+  }
   const canSell = Boolean(setupReady && activeSession?.openSessionId && activeLocation);
   const locked = busy || uncertain || collectionLocked || reservationLocked || returnLocked || !setupReady;
   const currency = registers?.currency ?? '';
@@ -535,8 +568,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
 
   async function loadReservation(item: Reservation) {
     if (locked) return;
-    if (cart.length) {
-      setError('Vaciá el carrito antes de cargar la reserva.');
+    if ((cart.length || reservation) && others.length + 1 >= maxCarts) {
+      setError('Hay ' + maxCarts + ' carritos abiertos. Cobrá o vaciá alguno para entregar la reserva.');
       return;
     }
     if (!activeSession?.openSessionId || !locations.some((location) => location.id === item.locationId)) {
@@ -547,6 +580,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     setError('');
     try {
       const prices = await Promise.all(item.items.map((line) => api.resolvePrice(storeId, line.variantId)));
+      // The cart in progress waits in its tab while the reservation is delivered.
+      if (cart.length || reservation) showTab(null, others);
       setCheckoutOpen(false);
       setReservation(item);
       setLocationId(item.locationId);
@@ -570,8 +605,14 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
 
   async function startEdit(detail: Sale) {
     if (locked) return;
-    if (cart.length && editing?.saleId !== detail.id) {
-      setError('Vaciá el carrito antes de corregir una venta: hay una venta en curso.');
+    const open = others.find((tab) => tab.editing?.saleId === detail.id);
+    if (open) {
+      showTab(open, others);
+      window.location.hash = routeHref('vender');
+      return;
+    }
+    if ((cart.length || reservation) && editing?.saleId !== detail.id && others.length + 1 >= maxCarts) {
+      setError('Hay ' + maxCarts + ' carritos abiertos. Cobrá o vaciá alguno para corregir la venta.');
       window.location.hash = routeHref('vender');
       return;
     }
@@ -579,6 +620,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     setError('');
     try {
       const prices = await Promise.all(detail.items.map((line) => api.resolvePrice(storeId, line.variantId)));
+      // The sale in progress waits in its tab while the correction is made.
+      if ((cart.length || reservation) && editing?.saleId !== detail.id) showTab(null, others);
       setReservation(null);
       setSale(null);
       setCheckoutOpen(false);
@@ -739,6 +782,38 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     showTransaction(true);
   }
 
+  function currentTab(): CartTab | null {
+    return cart.length || reservation ? { id: tabId, n: tabNumber, cart, customer, manualAdjustment, editing, sellerId, reservation } : null;
+  }
+
+  /** Puts the cart in front of the seller; the one being served waits in its tab (an empty one is dropped). */
+  function showTab(next: CartTab | null, waiting: CartTab[]) {
+    const kept = currentTab();
+    const rest = waiting.filter((tab) => tab.id !== next?.id);
+    const list = kept ? [...rest, kept] : rest;
+    setOthers(list);
+    setTabId(next?.id ?? crypto.randomUUID());
+    setTabNumber(next?.n ?? freeNumber(list));
+    setCart(next?.cart ?? []);
+    setCustomer(next?.customer ?? null);
+    setManualAdjustment(next?.manualAdjustment ?? null);
+    setEditing(next?.editing ?? null);
+    setSellerId(next?.sellerId ?? '');
+    setReservation(next?.reservation ?? null);
+    if (next?.reservation) setLocationId(next.reservation.locationId);
+    setCheckoutOpen(false); setTender(''); setAllocations({}); setMethod('cash'); setChoosingCustomer(false);
+    setOtherOpen(false); setAdjustOpen(false); setDiscountOpen(false); setDiscountLine(''); setConfirmClear(false);
+    setReserving(false); setReserveError(''); setError(''); setSale(null); setPaymentIssue(null); setRejection('');
+    if (next?.cart.length) revalidate(next.cart);
+    return list;
+  }
+
+  function newTab() {
+    if (others.length + 1 >= maxCarts) { setError('Podés tener hasta ' + maxCarts + ' carritos abiertos. Cobrá o vaciá alguno.'); return; }
+    showTab(null, others);
+    showCatalog(true);
+  }
+
   function clearCart() {
     setCart([]);
     setEditing(null);
@@ -764,7 +839,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     if (!register || tillBusy) return;
     let opening: string;
     try {
-      opening = decimalInput(tillCash.trim() || '0');
+      // The drawer keeps what was left at the last close: money only leaves through «Sacar plata».
+      opening = register.carriedCash ?? decimalInput(tillCash.trim() || '0');
     } catch (cause) {
       setTillError(message(cause));
       return;
@@ -840,6 +916,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const sessionErrorId = sessionId && !activeSession ? instanceId + '-session-error' : undefined;
   const locationErrorId = locationId && !activeLocation ? instanceId + '-location-error' : undefined;
   const freeRegisters = registers?.items.filter(item => !item.openSessionId) ?? [];
+  const tillCarried = (freeRegisters.find(item => item.id === tillRegister) ?? freeRegisters[0])?.carriedCash;
   const discountChips = [5, 10, 15, 20];
   // «Otro» stays open once chosen, even when the number typed matches a chip (5, 10…) or it is a surcharge.
   const otherAdjustment = Boolean(manualAdjustment) && (otherOpen || manualAdjustment!.mode === 'surcharge' || !discountChips.map(String).includes(manualAdjustment!.value));
@@ -982,21 +1059,39 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         {setup.cash.status === 'ready' && registers && !sessions.length && <div className="sale-closed">
           <h3>La caja está cerrada</h3>
           {registers.items.length === 0 ? <p>Todavía no hay ninguna caja creada. <a href="#/finanzas/caja">Crear la caja</a></p> : <>
-            <p>Contá la plata que hay en el cajón y abrila para cobrar. Mientras tanto podés armar el carrito y reservar prendas.</p>
+            <p>{tillCarried != null ? 'Abrila para cobrar.' : 'Contá la plata que hay en el cajón y abrila para cobrar.'} Mientras tanto podés armar el carrito y reservar prendas.</p>
             <div className="sale-closed-form">
               {freeRegisters.length > 1 && <label>Caja
                 <select value={tillRegister || freeRegisters[0]?.id} onChange={event => setTillRegister(event.target.value)}>
                   {freeRegisters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 </select></label>}
-              <label>Plata en el cajón
+              {tillCarried != null ? <p className="sale-till-carried">Arranca con <strong>{display(tillCarried)}</strong>
+                <small>Es lo que quedó en el cajón al cerrar la caja anterior.</small></p>
+              : <label>Plata en el cajón
                 <input inputMode="decimal" placeholder="0" value={tillCash} maxLength={19} onChange={event => { setTillCash(event.target.value); setTillError(''); }}
-                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void openTill(); } }} /></label>
+                  onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void openTill(); } }} /></label>}
               <button type="button" className="sale-primary" disabled={tillBusy || !freeRegisters.length} onClick={() => void openTill()}>
                 {tillBusy ? 'Abriendo…' : 'Abrir caja y seguir'}</button>
             </div>
             {!freeRegisters.length && <p>Todas las cajas están en uso.</p>}
             {tillError && <p role="alert" className="sale-note-error">{tillError}</p>}
           </>}
+        </div>}
+        {(others.length > 0 || ((cart.length > 0 || reservation) && setupReady)) && <div className="sale-carts" role="tablist" aria-label="Carritos abiertos">
+          {[...others.map((tab) => ({ tab, current: false })), { tab: { id: tabId, n: tabNumber, cart, customer, manualAdjustment, editing, sellerId, reservation }, current: true }]
+            .sort((a, b) => a.tab.n - b.tab.n).map(({ tab, current }) => {
+              const units = tabUnits(tab.cart);
+              const name = tab.reservation ? 'Reserva de ' + tab.reservation.customerName : tab.editing ? 'Corrección N.º ' + tab.editing.number
+                : tab.customer?.name ?? 'Carrito ' + tab.n;
+              return <button key={tab.id} type="button" role="tab" aria-selected={current} className="sale-tab" disabled={!current && (locked || paymentVisible)}
+                title={!current && paymentVisible ? 'Terminá o volvé del cobro para cambiar de carrito' : undefined}
+                onClick={() => { if (!current) { showTab(tab, others); showTransaction(false); } }}>
+                <span>{name}</span><small>{units ? units + (units === 1 ? ' prenda' : ' prendas') : current && sale ? 'Cobrado' : 'Vacío'}</small>
+              </button>;
+            })}
+          <button type="button" className="sale-tab sale-tab-new" disabled={locked || paymentVisible || (!cart.length && !reservation)}
+            title={!cart.length && !reservation ? 'Este carrito está vacío: usalo para el nuevo cliente' : undefined}
+            onClick={newTab}>+ Otro cliente</button>
         </div>}
         {(setupReady && activeLocation || cart.length > 0 || reservation || sale) && <div className="sale-layout" data-pane={compactPane} data-paying={paymentVisible || undefined}>
           <div className="sale-products">

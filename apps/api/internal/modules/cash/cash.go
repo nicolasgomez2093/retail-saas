@@ -32,6 +32,8 @@ type Register struct {
 	Name          string  `json:"name"`
 	Occupied      bool    `json:"occupied"`
 	OpenSessionID *string `json:"openSessionId"`
+	// What was counted when the register last closed: the next session starts with it.
+	CarriedCash *string `json:"carriedCash"`
 }
 
 type RegisterInput struct {
@@ -56,7 +58,9 @@ func (s Service) Registers(ctx context.Context, actor auth.Identity, storeID str
 	var result Registers
 	err := s.withStore(ctx, actor, storeID, false, func(tx pgx.Tx, scope access) error {
 		rows, err := tx.Query(ctx, `SELECT r.id,r.code,r.name,cs.id IS NOT NULL,
-			CASE WHEN $4 OR cs.opened_by=$3 THEN cs.id ELSE NULL END
+			CASE WHEN $4 OR cs.opened_by=$3 THEN cs.id ELSE NULL END,
+			(SELECT last.declared_cash::text FROM cash_sessions last WHERE (last.tenant_id,last.cash_register_id)=(r.tenant_id,r.id)
+				AND last.status='CLOSED' ORDER BY last.closed_at DESC,last.id DESC LIMIT 1)
 			FROM cash_registers r LEFT JOIN cash_sessions cs ON (cs.tenant_id,cs.cash_register_id)=(r.tenant_id,r.id) AND cs.status='OPEN'
 			WHERE r.tenant_id=$1 AND r.store_id=$2 AND r.status='active' ORDER BY r.code,r.id`,
 			actor.TenantID, storeID, actor.UserID, scope.supervise)

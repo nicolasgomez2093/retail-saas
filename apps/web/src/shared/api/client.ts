@@ -263,7 +263,7 @@ export type CountDraft = { storeId: string; expectedRevision: number; items: { v
 export type CountClose = { storeId: string; expectedRevision: number; references: { variantId: string; stockRevision: string }[] };
 export type CountReview = { revision: number; items: { variantId: string; stockRevision: string; current: number | null; reserved: number; counted: number; delta: number; blocked: boolean }[] };
 
-export type CashRegister = { id: string; code: string; name: string; occupied: boolean; openSessionId: string | null };
+export type CashRegister = { id: string; code: string; name: string; occupied: boolean; openSessionId: string | null; carriedCash?: string | null };
 export type CashRegisters = { items: CashRegister[]; canManage: boolean; canDiscount?: boolean; currency: string; timezone: string };
 export type CashSession = {
   id: string; registerId: string; openedBy: string; openedAt: string; openingCash: string; status: 'OPEN' | 'CLOSED';

@@ -6,9 +6,11 @@ const reasons = ['Conté y hay otra cantidad', 'Se dañó o se perdió', 'Llegó
 const money = (currency: string, value: string) => currencyLabel(currency) + ' ' + posPrice(value).replace(/,00$/, '');
 
 /** «Stock y precio»: what it costs and what is left of each size, with a two-tap correction. */
-export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels, onMovements, onChanged, manage = true }: {
-  /** False for who only adds photos: no price or label actions. */
+export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels, onMovements, onChanged, manage = true, labels = manage }: {
+  /** False for who only adds photos: no price or movement actions. */
   manage?: boolean;
+  /** Reprinting a lost or torn label is open to the counter too. */
+  labels?: boolean;
   detail: ProductDetail; branch: Store; revision: number;
   onPrices: () => void; onLabels: () => void; onMovements: () => void; onChanged: () => void;
 }) {
@@ -50,7 +52,7 @@ export function ProductAtAGlance({ detail, branch, revision, onPrices, onLabels,
       </div>
       <div className="pg-actions">
         {manage && <button type="button" onClick={onPrices}>Cambiar precio</button>}
-        {manage && <button type="button" className="pg-ghost" onClick={onLabels}>Imprimir etiquetas</button>}
+        {labels && <button type="button" className="pg-ghost" onClick={onLabels}>Imprimir etiquetas</button>}
         {manage && <button type="button" className="pg-ghost" onClick={onMovements}>Ver movimientos</button>}
       </div>
     </div>

@@ -927,7 +927,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
           onClick={() => workspaceTabs.current?.scrollBy({ left: -220, behavior: 'smooth' })}>‹</button>}
         <nav ref={workspaceTabs} onScroll={measureTabs} className="commercial-product-tabs" aria-label="Secciones del producto">
         {/* Who only adds photos (Mostrador) sees the stock and the photos, nothing to edit. */}
-        {[...(authorizedBranch ? [['stock', 'Stock y precio']] : []), ...(canManage || !canPhotos ? [['general', 'Datos generales'], ['variantes', 'Variantes'], ['precios', 'Precios'], ['mercaderia', 'Mercadería'], ['etiquetas', 'Etiquetas'], ['resumen', 'Resumen']] : [['general', 'Fotos']])].map(([id,label]) =>
+        {[...(authorizedBranch ? [['stock', 'Stock y precio']] : []), ...(canManage || !canPhotos ? [['general', 'Datos generales'], ['variantes', 'Variantes'], ['precios', 'Precios'], ['mercaderia', 'Mercadería'], ['etiquetas', 'Etiquetas'], ['resumen', 'Resumen']] : [['general', 'Fotos'], ['etiquetas', 'Etiquetas']])].map(([id,label]) =>
           <button type="button" key={id} disabled={busy} aria-current={workspaceTab === id ? 'page' : undefined}
             onClick={event => { setWorkspaceTab(id); event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>{label}</button>)}
         </nav>
@@ -936,7 +936,7 @@ export function Catalog({ stores, priceRevision, stockRevision, branch, hash, ac
       </div>}
       <div className={detail ? 'commercial-workspace-layout' : ''}>
       <div className="commercial-workspace-main">
-      {recordReadable && detail && authorizedBranch && workspaceTab === 'stock' && <ProductAtAGlance key={'glance:' + detail.product.id} detail={detail} branch={authorizedBranch} manage={canManage || !canPhotos}
+      {recordReadable && detail && authorizedBranch && workspaceTab === 'stock' && <ProductAtAGlance key={'glance:' + detail.product.id} detail={detail} branch={authorizedBranch} manage={canManage || !canPhotos} labels
         revision={priceRevision + stockRevision + commercialRevision}
         onPrices={() => setWorkspaceTab('precios')} onLabels={() => setWorkspaceTab('etiquetas')}
         onMovements={() => { window.location.hash = movementPath.slice(1) + '?' + new URLSearchParams({ q: detail.product.name }); }}

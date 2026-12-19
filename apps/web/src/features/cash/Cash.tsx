@@ -128,6 +128,7 @@ function StoreCash({ storeId, stores, onStore, salesRevision, onCashChanged }: {
               setData((current) => current && {
                 ...current, items: current.items.map((item) => item.id === session.registerId ? {
                   ...item, occupied: session.status === 'OPEN', openSessionId: session.status === 'OPEN' ? session.id : null,
+                  carriedCash: session.status === 'CLOSED' ? session.declaredCash : item.carriedCash,
                 } : item),
               });
               onCashChanged();
@@ -173,7 +174,7 @@ function RegisterSession({ storeId, register, currency, timezone, revision, onSe
     setError('');
     setNotice('');
     try {
-      const amount = decimalInput(fields.get('openingCash'));
+      const amount = register.carriedCash ?? decimalInput(fields.get('openingCash'));
       if (retry.current?.value !== amount) retry.current = { value: amount, key: crypto.randomUUID() };
       const session = await api.openCash(storeId, register.id, amount, retry.current.key);
       retry.current = null;
@@ -206,7 +207,9 @@ function RegisterSession({ storeId, register, currency, timezone, revision, onSe
       {register.occupied && !register.openSessionId && <p>Caja ocupada por otra sesión.</p>}
       {!register.occupied && !opening && <button type="button" onClick={() => setOpening(true)}>Abrir caja</button>}
       {opening && !register.occupied && <form aria-label="Abrir caja" onSubmit={(event) => void open(event)}>
-        <label>Saldo inicial en {currency}<input name="openingCash" inputMode="decimal" maxLength={19} required disabled={busy} /></label>
+        {register.carriedCash != null
+          ? <p>Saldo inicial: <strong>{currencyLabel(currency) + ' ' + posPrice(register.carriedCash)}</strong> — lo que quedó al cerrar la caja anterior. Para sacar plata, registrá un retiro.</p>
+          : <label>Saldo inicial en {currency}<input name="openingCash" inputMode="decimal" maxLength={19} required disabled={busy} /></label>}
         <div className="actions">
           <button disabled={busy}>Confirmar apertura</button>
           <button type="button" disabled={busy} onClick={() => setOpening(false)}>Cancelar</button>

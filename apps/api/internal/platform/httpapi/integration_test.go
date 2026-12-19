@@ -1252,6 +1252,10 @@ func TestIdentityAcrossTenants(t *testing.T) {
 	if _, err := db.Exec(ctx, "DELETE FROM cash_movements WHERE id=$1", moveID); err == nil {
 		t.Fatal("se pudo eliminar un movimiento de caja")
 	}
+	// The register reports what was counted at the last close: the next session starts with it.
+	if data := request("GET", registersPath+cashQuery, "", "", manager, 200).Body.String(); !strings.Contains(data, `"carriedCash":"50.29"`) {
+		t.Fatalf("la caja no informa el saldo que quedó: %s", data)
+	}
 	parallelOpen := make(chan *httptest.ResponseRecorder, 2)
 	for _, key := range []string{"cash-concurrent-1", "cash-concurrent-2"} {
 		go func() {
