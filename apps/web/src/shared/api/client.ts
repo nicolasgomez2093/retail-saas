@@ -60,21 +60,43 @@ export type PurchaseOrder = Omit<PurchaseOrderInput, 'items' | 'reference'> & {
   id: string; number: number; reference: string; supplierName: string; currency: string; status: PurchaseOrderStatus; orderedAt: string; createdBy: string;
   cancelledAt: string | null; cancelReason: string; items: PurchaseOrderItem[];
   /** What the order costs at its agreed unit costs; null while a line has no cost. */
-  payable: string | null; paid: string; balance: string | null; paymentStatus: SupplierPaymentStatus; payments: SupplierPayment[];
+  payable: string | null; paid: string; balance: string | null; paymentStatus: SupplierPaymentStatus; discount: string; payments: SupplierPayment[];
 };
 export type SupplierPaymentStatus = 'unknown' | 'none' | 'unpaid' | 'partial' | 'paid' | 'credit';
 export type SupplierPaymentMethod = 'cash' | 'transfer' | 'check' | 'card' | 'other';
 export type SupplierPayment = {
-  id: string; method: SupplierPaymentMethod; amount: string; paidOn: string; checkDueOn: string | null; reference: string; note: string;
+  /** «discount» and «credit» only appear as parts of a payment to the supplier. */
+  id: string; method: SupplierPaymentMethod | 'discount' | 'credit'; supplierPaymentId: string | null; supplierPaymentAmount: string | null; amount: string; paidOn: string; checkDueOn: string | null; reference: string; note: string;
   createdBy: string; createdAt: string; voidedAt: string | null; voidReason: string;
 };
 export type SupplierPaymentInput = {
   storeId: string; method: SupplierPaymentMethod; amount: string; paidOn: string; checkDueOn?: string; reference?: string; note?: string;
 };
+/** What is owed to a supplier in every branch the person can see, and the credit with them. */
+export type SupplierBalance = { supplierId: string; balance: string; ordersWithBalance: number; credit: string; currency: string };
+export type AccountOrder = {
+  id: string; number: number; storeId: string; storeName: string; reference: string; status: PurchaseOrderStatus; orderedAt: string;
+  payable: string | null; paid: string; discount: string; balance: string | null;
+};
+export type AccountPayment = {
+  id: string; kind: 'supplier' | 'order'; storeId: string; paidOn: string; discount: string; discountReason: string; creditUsed: string; note: string;
+  createdAt: string; voidedAt: string | null; voidReason: string; canVoid: boolean;
+  tenders: { id: string; method: SupplierPaymentMethod; amount: string; checkDueOn: string | null; reference: string; voidedAt: string | null; voidReason: string }[];
+  orders: { orderId: string; number: number; storeName: string; amount: string; discount: string }[];
+};
+export type SupplierAccount = {
+  supplierId: string; supplierName: string; currency: string; timezone: string; canManage: boolean; credit: string;
+  orders: AccountOrder[]; payments: AccountPayment[]; morePayments: boolean;
+};
+export type AccountPaymentInput = {
+  storeId: string; paidOn: string; orders: { orderId: string; balance: string }[];
+  tenders: { method: SupplierPaymentMethod; amount: string; checkDueOn?: string; reference?: string }[];
+  discount?: string; discountReason?: string; creditUsed?: string; keepCredit?: boolean; note?: string;
+};
 export type PurchaseOrderPage = {
   items: PurchaseOrder[]; hasMore: boolean; canManage: boolean; timezone: string; currency: string;
   summary: { orderCount: number; orderedUnits: number; receivedUnits: number; pendingUnits: number; pendingOrders: number; receivedOrders: number;
-    payable: string; paid: string; balance: string; ordersWithBalance: number; ordersWithoutTotal: number; checksToClear: string; checksToClearCount: number };
+    payable: string; paid: string; balance: string; discount: string; ordersWithBalance: number; ordersWithoutTotal: number; checksToClear: string; checksToClearCount: number };
 };
 export type RejectionReason = 'damaged' | 'wrong_item' | 'excess' | 'other';
 export type PurchaseOrderStatusFilter = '' | 'pending' | PurchaseOrder['status'];
@@ -621,6 +643,15 @@ export const api = {
     }),
   voidSupplierPayment: (orderId: string, paymentId: string, storeId: string, reason: string) => request<PurchaseOrder>(
     '/purchase-orders/' + encodeURIComponent(orderId) + '/payments/' + encodeURIComponent(paymentId) + '/void', json('POST', { storeId, reason })),
+  supplierBalances: (storeId: string) => request<{ items: SupplierBalance[] }>('/supplier-accounts?' + new URLSearchParams({ store_id: storeId })),
+  supplierAccount: (storeId: string, supplierId: string) => request<SupplierAccount>(
+    '/supplier-accounts/' + encodeURIComponent(supplierId) + '?' + new URLSearchParams({ store_id: storeId })),
+  paySupplier: (supplierId: string, input: AccountPaymentInput, key: string) =>
+    request<SupplierAccount>('/supplier-accounts/' + encodeURIComponent(supplierId) + '/payments', {
+      ...json('POST', input), headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    }),
+  voidSupplierAccountPayment: (supplierId: string, paymentId: string, input: { storeId: string; tenderId?: string; reason: string }) =>
+    request<SupplierAccount>('/supplier-accounts/' + encodeURIComponent(supplierId) + '/payments/' + encodeURIComponent(paymentId) + '/void', json('POST', input)),
   purchaseReceipts: (storeId: string, orderId: string, offset: number) => request<PurchaseReceiptPage>(
     '/purchase-orders/' + encodeURIComponent(orderId) + '/receipts?' + new URLSearchParams({ store_id: storeId, offset: String(offset) })),
   downloadPurchaseReceiptsCSV: async (storeId: string, orderId: string) => {

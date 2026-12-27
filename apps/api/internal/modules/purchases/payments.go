@@ -31,6 +31,10 @@ type Payment struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	VoidedAt   *time.Time `json:"voidedAt"`
 	VoidReason string     `json:"voidReason"`
+	// Set when this is the part of a supplier payment that covers this order;
+	// the amount is that of the whole payment.
+	SupplierPaymentID     *string `json:"supplierPaymentId"`
+	SupplierPaymentAmount *string `json:"supplierPaymentAmount"`
 }
 
 type PaymentInput struct {
@@ -54,8 +58,10 @@ type VoidPaymentInput struct {
 // paymentState derives the balance and a status the screens can show without
 // doing decimal arithmetic. A negative balance is a credit with the supplier
 // (for example, an order cancelled after being paid in full).
-func paymentState(payable *string, paid string) (*string, string) {
+func paymentState(payable *string, paid, discount string) (*string, string) {
 	paidCents, _ := money.Parse(paid)
+	discountCents, _ := money.Parse(discount)
+	paidCents += discountCents
 	if payable == nil {
 		return nil, "unknown"
 	}
@@ -163,19 +169,29 @@ func (s Service) VoidPayment(ctx context.Context, actor auth.Identity, orderID, 
 	}
 	var result Order
 	err := s.withStore(ctx, actor, input.StoreID, true, func(tx pgx.Tx, _ orderAccess) error {
-		var voided bool
-		err := tx.QueryRow(ctx, `SELECT voided_at IS NOT NULL FROM purchase_order_payments
+		var voided, part bool
+		err := tx.QueryRow(ctx, `SELECT voided_at IS NOT NULL,supplier_payment_id IS NOT NULL FROM purchase_order_payments
 			WHERE tenant_id=$1 AND store_id=$2 AND purchase_order_id=$3 AND id=$4 FOR UPDATE`,
-			actor.TenantID, input.StoreID, orderID, paymentID).Scan(&voided)
+			actor.TenantID, input.StoreID, orderID, paymentID).Scan(&voided, &part)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
+		if part {
+			return ErrPaymentPart
+		}
 		if !voided {
 			if _, err := tx.Exec(ctx, `UPDATE purchase_order_payments SET voided_at=clock_timestamp(),voided_by=$3,void_reason=$4
 				WHERE tenant_id=$1 AND id=$2`, actor.TenantID, paymentID, actor.UserID, input.Reason); err != nil {
+				return err
+			}
+			var supplierID string
+			if err := tx.QueryRow(ctx, `SELECT supplier_id FROM purchase_orders WHERE tenant_id=$1 AND id=$2`, actor.TenantID, orderID).Scan(&supplierID); err != nil {
+				return err
+			}
+			if err := checkCredit(ctx, tx, actor.TenantID, supplierID); err != nil {
 				return err
 			}
 		}

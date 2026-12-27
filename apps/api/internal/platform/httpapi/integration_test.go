@@ -3875,13 +3875,13 @@ func TestIdentityAcrossTenants(t *testing.T) {
 	if page := readPurchasePage("&status=pending&q=+TEXTILES+norte+mayorista+&limit=1"); len(page.Items) != 1 || !page.HasMore {
 		t.Fatalf("los filtros deben usar el proveedor histórico antes de paginar: %+v", page)
 	} else if page.Summary != (purchases.OrderSummary{OrderCount: 2, OrderedUnits: 107, PendingUnits: 107, PendingOrders: 2,
-		Payable: "628.00", Paid: "328.00", Balance: "300.00", OrdersWithBalance: 1, OrdersWithoutTotal: 1, ChecksToClear: "0.00"}) {
+		Payable: "628.00", Paid: "328.00", Balance: "300.00", Discount: "0.00", OrdersWithBalance: 1, OrdersWithoutTotal: 1, ChecksToClear: "0.00"}) {
 		t.Fatalf("el resumen debe sumar ambas órdenes antes de paginar: %+v", page.Summary)
 	}
 	for _, query := range []string{"Textiles Norte renombrada", "%"} {
 		if page := readPurchasePage("&q=" + url.QueryEscape(query)); len(page.Items) != 0 {
 			t.Fatalf("la búsqueda literal no debe cambiar el proveedor guardado: %+v", page)
-		} else if page.Summary != (purchases.OrderSummary{Payable: "0.00", Paid: "0.00", Balance: "0.00", ChecksToClear: "0.00"}) {
+		} else if page.Summary != (purchases.OrderSummary{Payable: "0.00", Paid: "0.00", Balance: "0.00", Discount: "0.00", ChecksToClear: "0.00"}) {
 			t.Fatalf("sin coincidencias los totales deben quedar en cero: %+v", page.Summary)
 		}
 	}

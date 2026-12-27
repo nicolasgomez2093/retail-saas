@@ -56,6 +56,8 @@ export function App() {
   const purchaseOrdersView = destination === 'compras' || destination === 'compras/pendientes';
   const supplierId = purchaseOrdersView || destination === 'proveedores'
     ? new URLSearchParams(routeQuery).get('proveedor') ?? '' : '';
+  const supplierAccountId = destination === 'proveedores' ? new URLSearchParams(routeQuery).get('cuenta') ?? '' : '';
+  const [paymentRevision, setPaymentRevision] = useState(0);
   const customerAccounts = destination === 'fiados';
   const reportDay = destination === 'reportes' ? readReportDay(routeQuery) : '';
   const [branchId, setBranchId] = useState('');
@@ -413,7 +415,7 @@ export function App() {
                         onStockChanged={() => setStockRevision((revision) => revision + 1)} onLocationsChanged={() => setLocationRevision((revision) => revision + 1)} />
                     </div>}
                     {visitedPurchases && <div className="feature-panel" hidden={destination !== 'compras' && destination !== 'compras/pendientes'}>
-                      <PurchaseOrders key={'purchases-' + identity.userId} active={destination === 'compras' || destination === 'compras/pendientes'} stores={[store]} pendingOnly={lastPurchase.destination === 'compras/pendientes'}
+                      <PurchaseOrders key={'purchases-' + identity.userId} paymentRevision={paymentRevision} active={destination === 'compras' || destination === 'compras/pendientes'} stores={[store]} pendingOnly={lastPurchase.destination === 'compras/pendientes'}
                         supplierId={new URLSearchParams(lastPurchase.query).get('proveedor') ?? ''} supplierName={supplierName}
                         onReceived={() => setStockRevision((value) => value + 1)}
                         onCreateProduct={() => { setCatalogCreateRequest(value => value + 1); window.location.hash = routeHref('productos'); }} />
@@ -430,6 +432,7 @@ export function App() {
                 </div>}
                 {visitedViews.has('proveedores') && <div className="feature-panel" hidden={destination !== 'proveedores'}>
                   <Suppliers key={'suppliers-' + identity.userId} storeRevision={storeRevision} selectedId={destination === 'proveedores' ? supplierId : ''}
+                    storeId={branch?.id ?? ''} accountId={supplierAccountId} active={destination === 'proveedores'} onPaid={() => setPaymentRevision((value) => value + 1)}
                     onHistory={(id, name) => setSupplierContext({ userId: identity.userId, id, name })} />
                 </div>}
                 {visitedViews.has('tienda') && <div className="feature-panel" hidden={destination !== 'tienda'}>

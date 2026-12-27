@@ -35,7 +35,7 @@ func (s Service) ExportOrdersCSV(ctx context.Context, actor auth.Identity, store
 		writer := csv.NewWriter(output)
 		if err := writer.Write([]string{"orden_id", "sucursal_id", "fecha_orden", "proveedor", "estado", "moneda",
 			"sku", "producto", "talle", "color", "unidades_pedidas", "unidades_aceptadas", "unidades_pendientes", "costo_unitario_orden",
-			"numero_orden", "total_orden", "pagado_orden", "saldo_orden"}); err != nil {
+			"numero_orden", "total_orden", "pagado_orden", "saldo_orden", "descuento_orden"}); err != nil {
 			return err
 		}
 		for rows.Next() {
@@ -60,7 +60,7 @@ func (s Service) ExportOrdersCSV(ctx context.Context, actor auth.Identity, store
 					csvtext.Escape(line.Product), csvtext.Escape(line.Size), csvtext.Escape(line.Color),
 					strconv.FormatInt(int64(line.Quantity), 10), strconv.FormatInt(int64(line.Received), 10),
 					strconv.FormatInt(int64(line.Quantity-line.Received), 10), cost,
-					"OC-" + fmt.Sprintf("%04d", order.Number), payable, order.Paid, balance}); err != nil {
+					"OC-" + fmt.Sprintf("%04d", order.Number), payable, order.Paid, balance, order.Discount}); err != nil {
 					return err
 				}
 			}

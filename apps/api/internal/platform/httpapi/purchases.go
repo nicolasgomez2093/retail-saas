@@ -93,6 +93,28 @@ func registerPurchases(router *gin.RouterGroup, db *pgxpool.Pool, authService *a
 			respondPurchase(c, http.StatusOK, result, err)
 		}
 	}))
+	router.GET("/supplier-accounts", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		result, err := service.SupplierBalances(c.Request.Context(), actor, c.Query("store_id"))
+		respondPurchase(c, http.StatusOK, gin.H{"items": result}, err)
+	}))
+	router.GET("/supplier-accounts/:id", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		result, err := service.SupplierAccount(c.Request.Context(), actor, c.Query("store_id"), c.Param("id"))
+		respondPurchase(c, http.StatusOK, result, err)
+	}))
+	router.POST("/supplier-accounts/:id/payments", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		var input purchases.AccountPaymentInput
+		if readAdminJSON(c, &input) {
+			result, err := service.PaySupplier(c.Request.Context(), actor, c.Param("id"), c.GetHeader("Idempotency-Key"), input)
+			respondPurchase(c, http.StatusCreated, result, err)
+		}
+	}))
+	router.POST("/supplier-accounts/:id/payments/:paymentId/void", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		var input purchases.VoidAccountPaymentInput
+		if readAdminJSON(c, &input) {
+			result, err := service.VoidSupplierPayment(c.Request.Context(), actor, c.Param("id"), c.Param("paymentId"), input)
+			respondPurchase(c, http.StatusOK, result, err)
+		}
+	}))
 	router.GET("/purchase-orders/:id/receipts", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
 		limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "25"))
 		offset, offsetErr := strconv.Atoi(c.DefaultQuery("offset", "0"))
@@ -167,6 +189,18 @@ func respondPurchase(c *gin.Context, status int, result any, err error) {
 		fail(c, 409, "purchase_order_closed", err.Error())
 	case errors.Is(err, purchases.ErrPaymentExceeds):
 		fail(c, 409, "purchase_payment_exceeds", err.Error())
+	case errors.Is(err, purchases.ErrPaymentPart):
+		fail(c, 409, "purchase_payment_part", err.Error())
+	case errors.Is(err, purchases.ErrAccountChanged):
+		fail(c, 409, "supplier_account_changed", err.Error())
+	case errors.Is(err, purchases.ErrLeftover):
+		fail(c, 409, "supplier_payment_leftover", err.Error())
+	case errors.Is(err, purchases.ErrSettlement):
+		fail(c, 409, "supplier_settlement_exceeds", err.Error())
+	case errors.Is(err, purchases.ErrCreditExceeds):
+		fail(c, 409, "supplier_credit_exceeds", err.Error())
+	case errors.Is(err, purchases.ErrCreditUsed):
+		fail(c, 409, "supplier_credit_used", err.Error())
 	case errors.Is(err, purchases.ErrKey):
 		fail(c, 409, "idempotency_conflict", err.Error())
 	default:

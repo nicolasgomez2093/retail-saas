@@ -16,17 +16,17 @@ const emptyFilters: PurchaseOrderFilters = { status: '', payment: '', query: '',
 
 type Screen = { kind: 'list' } | { kind: 'new' } | { kind: 'receive'; order: PurchaseOrder } | { kind: 'received'; order: PurchaseOrder; receipt: PurchaseReceipt; priceNotice: string };
 
-export function PurchaseOrders({ stores, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct, active = true }: {
-  active?: boolean; stores: Store[]; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
+export function PurchaseOrders({ stores, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct, active = true, paymentRevision = 0 }: {
+  active?: boolean; paymentRevision?: number; stores: Store[]; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
 }) {
   const store = stores[0];
   if (!store) return null;
-  return <PurchaseOrdersForStore key={store.id} store={store} pendingOnly={pendingOnly} supplierId={supplierId} supplierName={supplierName}
+  return <PurchaseOrdersForStore key={store.id} paymentRevision={paymentRevision} store={store} pendingOnly={pendingOnly} supplierId={supplierId} supplierName={supplierName}
     onReceived={onReceived} onCreateProduct={onCreateProduct} active={active} />;
 }
 
-function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct, active }: {
-  active: boolean; store: Store; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void;
+function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, onReceived, onCreateProduct, active, paymentRevision }: {
+  active: boolean; store: Store; pendingOnly: boolean; supplierId: string; supplierName: string; onReceived: () => void; onCreateProduct?: () => void; paymentRevision: number;
 }) {
   const uid = useId();
   const [screen, setScreen] = useState<Screen>({ kind: 'list' });
@@ -41,6 +41,8 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
   const [toast, setToast] = useState('');
   const [exporting, setExporting] = useState(false);
   const listHeading = useRef<HTMLHeadingElement>(null);
+  // Payments made from Proveedores change the balances shown here.
+  useEffect(() => { if (paymentRevision) setRevision((value) => value + 1); }, [paymentRevision]);
   const applied = useMemo(() => ({ ...filters, supplierId }), [filters, supplierId]);
   const key = JSON.stringify([offset, revision, applied]);
   const current = result?.key === key ? result : null;
@@ -155,6 +157,7 @@ function PurchaseOrdersForStore({ store, pendingOnly, supplierId, supplierName, 
           overall.ordersWithoutTotal ? overall.ordersWithoutTotal + ' sin total' : '',
         ].filter(Boolean).join(' · ') : ''}</span>
         {overall && overall.ordersWithBalance > 0 && filters.payment !== 'due' && <button type="button" className="pu-link" onClick={() => { setFilters({ ...filters, payment: 'due' }); setOffset(0); requestAnimationFrame(() => document.getElementById(uid + 'list')?.scrollIntoView({ behavior: 'smooth' })); }}>Ver cuáles y pagar ›</button>}
+        {overall && overall.ordersWithBalance > 0 && <a className="pu-link" href="#/compras/proveedores">Pagar por proveedor ›</a>}
       </aside>
     </div>
     <div className="pu-card" id={uid + 'list'}>

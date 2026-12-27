@@ -78,11 +78,13 @@ type Order struct {
 	Items        []Item     `json:"items"`
 	// Payable is what the order costs at its agreed unit costs: ordered units,
 	// or only the accepted ones once cancelled. Nil while a line has no cost.
-	Payable       *string   `json:"payable"`
-	Paid          string    `json:"paid"`
-	Balance       *string   `json:"balance"`
-	PaymentStatus string    `json:"paymentStatus"`
-	Payments      []Payment `json:"payments"`
+	Payable       *string `json:"payable"`
+	Paid          string  `json:"paid"`
+	Balance       *string `json:"balance"`
+	PaymentStatus string  `json:"paymentStatus"`
+	// Discount was agreed with the supplier: it settles debt but is not money paid.
+	Discount string    `json:"discount"`
+	Payments []Payment `json:"payments"`
 }
 
 type Page struct {
@@ -110,6 +112,7 @@ type OrderSummary struct {
 	Payable            string `json:"payable"`
 	Paid               string `json:"paid"`
 	Balance            string `json:"balance"`
+	Discount           string `json:"discount"`
 	OrdersWithBalance  int64  `json:"ordersWithBalance"`
 	OrdersWithoutTotal int64  `json:"ordersWithoutTotal"`
 	ChecksToClear      string `json:"checksToClear"`
@@ -131,7 +134,8 @@ type Service struct{ db *pgxpool.Pool }
 func New(db *pgxpool.Pool) Service { return Service{db: db} }
 
 // orderMoney computes, for the order o, what it costs at the agreed unit
-// costs (NULL while a line that counts has no cost) and what was paid.
+// costs (NULL while a line that counts has no cost), what was paid (credit
+// with the supplier included) and the discounts agreed on it.
 const orderMoney = ` CROSS JOIN LATERAL (SELECT
 	(SELECT CASE WHEN bool_and(i.unit_cost IS NOT NULL) FILTER (WHERE o.status<>'CANCELLED' OR rq.accepted>0) IS FALSE THEN NULL
 		ELSE coalesce(sum(i.unit_cost*CASE WHEN o.status='CANCELLED' THEN rq.accepted ELSE i.ordered_qty END),0)::numeric(18,2) END
@@ -140,7 +144,9 @@ const orderMoney = ` CROSS JOIN LATERAL (SELECT
 		WHERE (r.tenant_id,r.purchase_order_id,r.order_item_id)=(i.tenant_id,i.purchase_order_id,i.id)
 	 ) rq WHERE (i.tenant_id,i.purchase_order_id)=(o.tenant_id,o.id)) AS payable,
 	(SELECT coalesce(sum(p.amount),0)::numeric(18,2) FROM purchase_order_payments p
-	 WHERE (p.tenant_id,p.purchase_order_id)=(o.tenant_id,o.id) AND p.voided_at IS NULL) AS paid
+	 WHERE (p.tenant_id,p.purchase_order_id)=(o.tenant_id,o.id) AND p.voided_at IS NULL AND p.method<>'discount') AS paid,
+	(SELECT coalesce(sum(p.amount),0)::numeric(18,2) FROM purchase_order_payments p
+	 WHERE (p.tenant_id,p.purchase_order_id)=(o.tenant_id,o.id) AND p.voided_at IS NULL AND p.method='discount') AS discounted
 ) money`
 
 const orderScope = ` FROM purchase_orders o` + orderMoney + ` WHERE o.tenant_id=$1 AND o.store_id=$2`
@@ -156,8 +162,8 @@ const orderListFilters = `
 	AND ($5::text='' OR (o.ordered_at AT TIME ZONE $7)::date >= NULLIF($5,'')::date)
 	AND ($6::text='' OR (o.ordered_at AT TIME ZONE $7)::date <= NULLIF($6,'')::date)
 	AND (NULLIF($8::text,'') IS NULL OR o.supplier_id=NULLIF($8,'')::uuid)
-	AND ($9::text='' OR ($9='due' AND (money.payable IS NULL OR money.payable>money.paid))
-		OR ($9='paid' AND money.payable>0 AND money.paid>=money.payable))`
+	AND ($9::text='' OR ($9='due' AND (money.payable IS NULL OR money.payable>money.paid+money.discounted))
+		OR ($9='paid' AND money.payable>0 AND money.paid+money.discounted>=money.payable))`
 
 const selectOrders = `SELECT o.id,o.number,o.store_id,o.supplier_id,o.supplier_name,o.reference,o.currency,o.status,o.ordered_at,o.created_by,
 	o.cancelled_at,o.cancel_reason,
@@ -168,10 +174,12 @@ const selectOrders = `SELECT o.id,o.number,o.store_id,o.supplier_id,o.supplier_n
 	    SELECT sum(r.accepted_qty) AS quantity,sum(r.rejected_qty) AS rejected FROM purchase_receipt_items r
 	    WHERE (r.tenant_id,r.purchase_order_id,r.order_item_id)=(i.tenant_id,i.purchase_order_id,i.id)
 	 ) received WHERE (i.tenant_id,i.purchase_order_id)=(o.tenant_id,o.id)),
-	money.payable::text,money.paid::text,
+	money.payable::text,money.paid::text,money.discounted::text,
 	(SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'method',p.method,'amount',p.amount::text,'paidOn',p.paid_on::text,
 		'checkDueOn',p.check_due_on::text,'reference',p.reference,'note',p.note,'createdBy',p.created_by,'createdAt',p.created_at,
-		'voidedAt',p.voided_at,'voidReason',p.void_reason) ORDER BY p.paid_on,p.created_at,p.id),'[]'::jsonb)
+		'voidedAt',p.voided_at,'voidReason',p.void_reason,'supplierPaymentId',p.supplier_payment_id,
+		'supplierPaymentAmount',(SELECT sum(t.amount)::text FROM supplier_payment_tenders t
+			WHERE (t.tenant_id,t.supplier_payment_id)=(p.tenant_id,p.supplier_payment_id))) ORDER BY p.paid_on,p.created_at,p.id),'[]'::jsonb)
 	 FROM purchase_order_payments p WHERE (p.tenant_id,p.purchase_order_id)=(o.tenant_id,o.id))` + orderScope
 
 func (s Service) List(ctx context.Context, actor auth.Identity, storeID string, filter ListFilter) (Page, error) {
@@ -249,7 +257,7 @@ func queryOrderList(ctx context.Context, tx pgx.Tx, args []any, limit *int, offs
 func summarizeOrders(ctx context.Context, tx pgx.Tx, args []any) (OrderSummary, error) {
 	var summary OrderSummary
 	err := tx.QueryRow(ctx, `WITH matching AS (
-		SELECT o.tenant_id,o.id,o.status,money.payable,money.paid`+orderScope+orderListFilters+`
+		SELECT o.tenant_id,o.id,o.status,money.payable,money.paid,money.discounted`+orderScope+orderListFilters+`
 	), units AS (
 		SELECT coalesce(sum(i.ordered_qty),0) AS ordered,coalesce(sum(accepted.quantity),0)::bigint AS received,
 			coalesce(sum(i.ordered_qty-coalesce(accepted.quantity,0)) FILTER (WHERE o.status<>'CANCELLED'),0)::bigint AS pending
@@ -260,22 +268,23 @@ func summarizeOrders(ctx context.Context, tx pgx.Tx, args []any) (OrderSummary, 
 		) accepted
 	), debt AS (
 		SELECT coalesce(sum(payable),0)::numeric(18,2)::text AS payable,coalesce(sum(paid),0)::numeric(18,2)::text AS paid,
-			coalesce(sum(greatest(payable-paid,0)),0)::numeric(18,2)::text AS balance,
-			count(*) FILTER (WHERE payable>paid) AS with_balance,count(*) FILTER (WHERE payable IS NULL) AS without_total
+			coalesce(sum(discounted),0)::numeric(18,2)::text AS discounted,
+			coalesce(sum(greatest(payable-paid-discounted,0)),0)::numeric(18,2)::text AS balance,
+			count(*) FILTER (WHERE payable>paid+discounted) AS with_balance,count(*) FILTER (WHERE payable IS NULL) AS without_total
 		FROM matching
 	), checks AS (
-		SELECT coalesce(sum(p.amount),0)::numeric(18,2)::text AS amount,count(p.id) AS count
+		SELECT coalesce(sum(p.amount),0)::numeric(18,2)::text AS amount,count(DISTINCT coalesce(p.supplier_payment_tender_id,p.id)) AS count
 		FROM matching o JOIN purchase_order_payments p ON (p.tenant_id,p.purchase_order_id)=(o.tenant_id,o.id)
 		WHERE p.voided_at IS NULL AND p.method='check' AND p.check_due_on > (clock_timestamp() AT TIME ZONE $7)::date
 	)
 	SELECT (SELECT count(*) FROM matching),ordered,received,pending,
 		(SELECT count(*) FROM matching WHERE status IN ('OPEN','PARTIALLY_RECEIVED')),
 		(SELECT count(*) FROM matching WHERE status='RECEIVED'),
-		debt.payable,debt.paid,debt.balance,debt.with_balance,debt.without_total,checks.amount,checks.count
+		debt.payable,debt.paid,debt.discounted,debt.balance,debt.with_balance,debt.without_total,checks.amount,checks.count
 	FROM units,debt,checks`,
 		args...).
 		Scan(&summary.OrderCount, &summary.OrderedUnits, &summary.ReceivedUnits, &summary.PendingUnits, &summary.PendingOrders, &summary.ReceivedOrders,
-			&summary.Payable, &summary.Paid, &summary.Balance, &summary.OrdersWithBalance, &summary.OrdersWithoutTotal,
+			&summary.Payable, &summary.Paid, &summary.Discount, &summary.Balance, &summary.OrdersWithBalance, &summary.OrdersWithoutTotal,
 			&summary.ChecksToClear, &summary.ChecksToClearCount)
 	return summary, err
 }
@@ -456,11 +465,11 @@ func scanOrder(row pgx.Row) (Order, error) {
 	var result Order
 	err := row.Scan(&result.ID, &result.Number, &result.StoreID, &result.SupplierID, &result.SupplierName, &result.Reference, &result.Currency,
 		&result.Status, &result.OrderedAt, &result.CreatedBy, &result.CancelledAt, &result.CancelReason, &result.Items,
-		&result.Payable, &result.Paid, &result.Payments)
+		&result.Payable, &result.Paid, &result.Discount, &result.Payments)
 	if err != nil {
 		return result, err
 	}
-	result.Balance, result.PaymentStatus = paymentState(result.Payable, result.Paid)
+	result.Balance, result.PaymentStatus = paymentState(result.Payable, result.Paid, result.Discount)
 	result.OrderedAt = result.OrderedAt.UTC()
 	if result.CancelledAt != nil {
 		at := result.CancelledAt.UTC()

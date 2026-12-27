@@ -6,7 +6,8 @@ import { decimalText, minorUnits } from '../../shared/lib/decimal';
 import { formatAmount } from '../catalog/quickProduct';
 import { newKey, parseCost } from './purchaseFormat';
 
-export const paymentMethodLabels: Record<SupplierPaymentMethod, string> = {
+export const paymentMethodLabels: Record<SupplierPayment['method'], string> = {
+  discount: 'Descuento', credit: 'Saldo a favor',
   cash: 'Efectivo', transfer: 'Transferencia', check: 'Cheque', card: 'Tarjeta', other: 'Otro',
 };
 const referenceHints: Record<SupplierPaymentMethod, string> = {
@@ -15,7 +16,7 @@ const referenceHints: Record<SupplierPaymentMethod, string> = {
 
 const amountText = (currency: string, value: string) => currencyLabel(currency) + ' ' + formatAmount(value.replace(/^-/, ''));
 export const dayText = (day: string) => day.split('-').reverse().join('/');
-const todayIn = (timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+export const todayIn = (timezone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
 
 /** Short payment state for lists: what is still owed, or that it is settled. */
 export function paymentSummary(order: Pick<PurchaseOrder, 'currency' | 'payable' | 'paid' | 'balance' | 'paymentStatus'>) {
@@ -45,7 +46,8 @@ export function SupplierPayments({ order, timezone, canManage, onChanged }: {
   const balance = order.balance === null ? null : minorUnits(order.balance);
   const payable = order.payable === null ? null : minorUnits(order.payable);
   const paid = minorUnits(order.paid);
-  const percent = payable && payable > 0n ? Math.min(100, Number(paid * 100n / payable)) : 0;
+  const discount = minorUnits(order.discount);
+  const percent = payable && payable > 0n ? Math.min(100, Number((paid + discount) * 100n / payable)) : 0;
   const canPay = canManage && (balance === null || balance > 0n);
   const active = order.payments.filter((payment) => !payment.voidedAt);
   const voided = order.payments.filter((payment) => payment.voidedAt);
@@ -57,16 +59,17 @@ export function SupplierPayments({ order, timezone, canManage, onChanged }: {
     </div>
     <dl className="pu-pay-totals">
       <div><dt>Total del pedido</dt><dd>{order.payable === null ? 'Sin total' : amountText(order.currency, order.payable)}</dd></div>
-      <div><dt>Pagado</dt><dd>{amountText(order.currency, order.paid)}</dd></div>
+      <div><dt>Pagado</dt><dd>{amountText(order.currency, order.paid)}</dd>{discount > 0n && <small className="pu-hint">+ {amountText(order.currency, order.discount)} de descuento</small>}</div>
       <div data-tone={balance === null ? 'muted' : balance > 0n ? 'warning' : 'ok'}>
         <dt>{balance !== null && balance < 0n ? 'Saldo a favor' : 'Saldo'}</dt>
         <dd>{balance === null ? '—' : balance === 0n ? (paid > 0n ? 'Pagado ✓' : amountText(order.currency, '0.00')) : amountText(order.currency, order.balance!)}</dd>
       </div>
     </dl>
-    {payable !== null && payable > 0n && <div className="pu-progress pu-pay-progress" role="img" aria-label={percent + ' % pagado'}><span style={{ width: percent + '%' }} /></div>}
+    {payable !== null && payable > 0n && <div className="pu-progress pu-pay-progress" role="img" aria-label={percent + ' % saldado'}><span style={{ width: percent + '%' }} /></div>}
     {order.payable === null && <div className="pu-note warn"><p>Hay renglones sin costo, así que no podemos calcular el saldo. Los pagos se registran igual.</p></div>}
     {order.status === 'CANCELLED' && order.payable !== null && <p className="pu-hint">Pedido cancelado: el total cuenta solo las unidades que se recibieron.</p>}
 
+    {canPay && !form && <p className="pu-hint">¿Un solo pago para varias compras? <a href={'#/compras/proveedores?' + new URLSearchParams({ cuenta: order.supplierId })}>Pagar por proveedor</a></p>}
     {form && <PaymentForm order={order} timezone={timezone} onCancel={() => { setForm(false); requestAnimationFrame(() => opener.current?.focus()); }}
       onSaved={(updated, message) => { setForm(false); setNotice(message); onChanged(updated, message); }} />}
     {notice && !form && <p className="pu-feedback" role="status">✓ {notice}</p>}
@@ -80,12 +83,13 @@ export function SupplierPayments({ order, timezone, canManage, onChanged }: {
             <small>Pagado el {dayText(payment.paidOn)}
               {payment.checkDueOn ? ' · se cobra el ' + dayText(payment.checkDueOn) : ''}
               {payment.note ? ' · ' + payment.note : ''}</small>
+            {payment.supplierPaymentId && <small>Parte de un pago al proveedor{payment.supplierPaymentAmount ? ' de ' + amountText(order.currency, payment.supplierPaymentAmount) : ''} · <a href={'#/compras/proveedores?' + new URLSearchParams({ cuenta: order.supplierId })}>Ver pago</a></small>}
             {payment.voidedAt && <small className="pu-pay-void">Anulado{payment.voidReason ? ': ' + payment.voidReason : ''}</small>}
           </div>
           <div className="pu-pay-side">
             <b className="pu-pay-amount">{amountText(order.currency, payment.amount)}</b>
             {payment.checkDueOn && !payment.voidedAt && payment.checkDueOn > todayIn(timezone) && <span className="pu-pill warning">Cheque a cobrar</span>}
-            {canManage && !payment.voidedAt && voiding?.id !== payment.id &&
+            {canManage && !payment.voidedAt && !payment.supplierPaymentId && voiding?.id !== payment.id &&
               <button type="button" className="pu-pay-void-btn" onClick={() => { setForm(false); setVoiding(payment); }}
                 aria-label={'Anular pago de ' + amountText(order.currency, payment.amount) + ' del ' + dayText(payment.paidOn)}>Anular</button>}
           </div>
@@ -96,7 +100,9 @@ export function SupplierPayments({ order, timezone, canManage, onChanged }: {
   </section>;
 }
 
-const iconPaths: Record<SupplierPaymentMethod, string> = {
+const iconPaths: Record<SupplierPayment['method'], string> = {
+  discount: 'M4 12 12 4M5 4.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2M11 9.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2',
+  credit: 'M3 8.5 6.5 12 13 4.5',
   cash: 'M2 4.5h12v7H2zM8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6M4 6.5v3M12 6.5v3',
   transfer: 'M2.5 5.5h10m0 0-2.5-2.5m2.5 2.5L10 8M13.5 10.5h-10m0 0L6 8m-2.5 2.5L6 13',
   check: 'M1.5 4h13v8h-13zM3.5 7h5M3.5 9.5h3M10.5 9.5h2',
@@ -104,7 +110,7 @@ const iconPaths: Record<SupplierPaymentMethod, string> = {
   other: 'M4 8h.01M8 8h.01M12 8h.01',
 };
 
-function MethodIcon({ method }: { method: SupplierPaymentMethod }) {
+export function MethodIcon({ method }: { method: SupplierPayment['method'] }) {
   return <svg viewBox="0 0 16 16" width="17" height="17" focusable="false">
     <path d={iconPaths[method] ?? iconPaths.other} fill="none" stroke="currentColor" strokeWidth={method === 'other' ? 2.4 : 1.4}
       strokeLinecap="round" strokeLinejoin="round" />
@@ -171,7 +177,7 @@ function PaymentForm({ order, timezone, onCancel, onSaved }: {
       </label>
       <label>Medio de pago
         <select value={method} disabled={busy} onChange={(event) => { setMethod(event.target.value as SupplierPaymentMethod); setError(''); }}>
-          {(Object.keys(paymentMethodLabels) as SupplierPaymentMethod[]).map((value) => <option key={value} value={value}>{paymentMethodLabels[value]}</option>)}
+          {(Object.keys(referenceHints) as SupplierPaymentMethod[]).map((value) => <option key={value} value={value}>{paymentMethodLabels[value]}</option>)}
         </select>
       </label>
       <label>Fecha de pago

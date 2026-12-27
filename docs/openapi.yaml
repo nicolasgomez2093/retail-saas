@@ -2846,7 +2846,7 @@ paths:
                   summary:
                     type: object
                     required: [orderCount, orderedUnits, receivedUnits, pendingUnits, pendingOrders, receivedOrders, payable, paid, balance,
-                      ordersWithBalance, ordersWithoutTotal, checksToClear, checksToClearCount]
+                      discount, ordersWithBalance, ordersWithoutTotal, checksToClear, checksToClearCount]
                     properties:
                       payable: {$ref: '#/components/schemas/CashAmount', description: Suma de los totales calculables.}
                       paid: {$ref: '#/components/schemas/CashAmount'}
@@ -2854,6 +2854,7 @@ paths:
                       ordersWithBalance: {type: integer, format: int64, minimum: 0}
                       ordersWithoutTotal: {type: integer, format: int64, minimum: 0, description: Pedidos con algún renglón sin costo.}
                       checksToClear: {$ref: '#/components/schemas/CashAmount', description: Cheques vigentes cuya fecha de cobro es posterior a hoy.}
+                      discount: {$ref: '#/components/schemas/CashAmount'}
                       checksToClearCount: {type: integer, format: int64, minimum: 0}
                       orderCount: {type: integer, format: int64, minimum: 0}
                       orderedUnits: {type: integer, format: int64, minimum: 0}
@@ -3099,6 +3100,155 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/v1/supplier-accounts:
+    get:
+      operationId: listSupplierBalances
+      summary: Cuánto se debe a cada proveedor.
+      description: Requiere purchases:read. Suma las compras de las sucursales que la persona puede ver. Solo trae proveedores con deuda o saldo a favor.
+      parameters:
+        - $ref: '#/components/parameters/InventoryStoreQuery'
+      responses:
+        '200':
+          description: Deuda y saldo a favor por proveedor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [supplierId, balance, ordersWithBalance, credit, currency]
+                      properties:
+                        supplierId: {type: string, format: uuid}
+                        balance: {$ref: '#/components/schemas/CashAmount'}
+                        ordersWithBalance: {type: integer, format: int64, minimum: 0}
+                        credit: {$ref: '#/components/schemas/CashAmount'}
+                        currency: {type: string}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/v1/supplier-accounts/{id}:
+    get:
+      operationId: getSupplierAccount
+      summary: Cuenta de un proveedor con sus compras sin pagar, saldo a favor y pagos.
+      description: Requiere purchases:read. Las compras van de la más vieja a la más nueva, e incluyen las que no tienen total. Trae los últimos 50 pagos.
+      parameters:
+        - {name: id, in: path, required: true, description: Proveedor., schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/InventoryStoreQuery'
+      responses:
+        '200':
+          description: Cuenta del proveedor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupplierAccount'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/v1/supplier-accounts/{id}/payments:
+    post:
+      operationId: paySupplierAccount
+      summary: Registrar un pago a un proveedor por una o varias compras.
+      description: >
+        Requiere purchases:manage. Reparte el descuento, el saldo a favor usado y cada medio, en ese orden, sobre las compras elegidas,
+        de la más vieja a la más nueva. Las compras pueden ser de varias sucursales asignadas a la persona. Cada compra lleva el saldo que
+        se vio en pantalla; si cambió responde 409 supplier_account_changed. Lo que excede la deuda queda a favor solo con keepCredit; si no,
+        responde 409 supplier_payment_leftover. No mueve stock ni la caja. Idempotency-Key evita duplicar el pago.
+      parameters:
+        - $ref: '#/components/parameters/CashIdempotencyKey'
+        - {name: id, in: path, required: true, description: Proveedor., schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [storeId, paidOn, orders, tenders]
+              properties:
+                storeId: {type: string, format: uuid, description: Sucursal desde la que se registra.}
+                paidOn: {type: string, format: date}
+                orders:
+                  type: array
+                  maxItems: 500
+                  description: Vacío para un anticipo.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [orderId, balance]
+                    properties:
+                      orderId: {type: string, format: uuid}
+                      balance: {$ref: '#/components/schemas/CashAmount'}
+                tenders:
+                  type: array
+                  maxItems: 24
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [method, amount]
+                    properties:
+                      method: {type: string, enum: [cash, transfer, check, card, other]}
+                      amount: {$ref: '#/components/schemas/CashAmount'}
+                      checkDueOn: {type: string, format: date, description: 'Solo para cheques, no anterior a paidOn.'}
+                      reference: {type: string, maxLength: 80}
+                discount: {$ref: '#/components/schemas/CashAmount'}
+                discountReason: {type: string, maxLength: 120}
+                creditUsed: {$ref: '#/components/schemas/CashAmount'}
+                keepCredit: {type: boolean}
+                note: {type: string, maxLength: 300}
+      responses:
+        '201':
+          description: Cuenta del proveedor con el pago registrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupplierAccount'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/v1/supplier-accounts/{id}/payments/{paymentId}/void:
+    post:
+      operationId: voidSupplierAccountPayment
+      summary: Anular un pago a un proveedor, o uno solo de sus medios.
+      description: >
+        Requiere purchases:manage, un motivo y acceso a todas las sucursales que cubrió. Con tenderId anula solo ese medio (un cheque
+        rechazado); si era el último vigente, anula el pago entero. Si el saldo a favor que dejó ya se usó responde 409 supplier_credit_used.
+      parameters:
+        - {name: id, in: path, required: true, description: Proveedor., schema: {type: string, format: uuid}}
+        - {name: paymentId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [storeId, reason]
+              properties:
+                storeId: {type: string, format: uuid}
+                tenderId: {type: string, format: uuid}
+                reason: {type: string, minLength: 1, maxLength: 300}
+      responses:
+        '200':
+          description: Cuenta del proveedor con el pago anulado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SupplierAccount'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
         '500': {$ref: '#/components/responses/Error'}
   /api/v1/purchase-orders/{id}/receipts:
     parameters:
@@ -5414,7 +5564,7 @@ components:
     PurchaseOrder:
       type: object
       required: [id, number, storeId, supplierId, supplierName, reference, currency, status, orderedAt, createdBy, cancelledAt, cancelReason, items,
-        payable, paid, balance, paymentStatus, payments]
+        payable, paid, balance, paymentStatus, discount, payments]
       properties:
         payable:
           description: 'Total a los costos acordados: lo pedido, o solo lo aceptado si el pedido se canceló. Nulo si un renglón que cuenta no tiene costo.'
@@ -5423,10 +5573,11 @@ components:
             - type: 'null'
         paid: {$ref: '#/components/schemas/CashAmount'}
         balance:
-          description: Total menos lo pagado. Negativo es saldo a favor. Nulo sin total.
+          description: Total menos lo pagado y los descuentos. Negativo es saldo a favor. Nulo sin total.
           type: [string, 'null']
           pattern: '^-?\d{1,16}\.\d{2}$'
         paymentStatus: {type: string, enum: [unknown, none, unpaid, partial, paid, credit]}
+        discount: {$ref: '#/components/schemas/CashAmount'}
         payments:
           type: array
           items: {$ref: '#/components/schemas/SupplierPayment'}
@@ -5462,12 +5613,84 @@ components:
                 oneOf:
                   - $ref: '#/components/schemas/CashAmount'
                   - type: 'null'
+    SupplierAccount:
+      type: object
+      required: [supplierId, supplierName, currency, timezone, canManage, credit, orders, payments, morePayments]
+      properties:
+        supplierId: {type: string, format: uuid}
+        supplierName: {type: string}
+        currency: {type: string}
+        timezone: {type: string}
+        canManage: {type: boolean}
+        credit: {$ref: '#/components/schemas/CashAmount'}
+        morePayments: {type: boolean}
+        orders:
+          type: array
+          items:
+            type: object
+            required: [id, number, storeId, storeName, reference, status, orderedAt, payable, paid, discount, balance]
+            properties:
+              id: {type: string, format: uuid}
+              number: {type: integer, minimum: 1}
+              storeId: {type: string, format: uuid}
+              storeName: {type: string}
+              reference: {type: string}
+              status: {type: string, enum: [OPEN, PARTIALLY_RECEIVED, RECEIVED, CANCELLED]}
+              orderedAt: {type: string, format: date-time}
+              payable: {type: [string, 'null'], description: Nulo si un renglón no tiene costo.}
+              paid: {$ref: '#/components/schemas/CashAmount'}
+              discount: {$ref: '#/components/schemas/CashAmount'}
+              balance: {type: [string, 'null']}
+        payments:
+          type: array
+          items:
+            type: object
+            required: [id, kind, storeId, paidOn, discount, discountReason, creditUsed, note, createdAt, voidedAt, voidReason, canVoid, tenders, orders]
+            properties:
+              id: {type: string, format: uuid}
+              kind: {type: string, enum: [supplier, order], description: 'order es un pago registrado directamente en un pedido.'}
+              storeId: {type: string, format: uuid}
+              paidOn: {type: string, format: date}
+              discount: {$ref: '#/components/schemas/CashAmount'}
+              discountReason: {type: string}
+              creditUsed: {$ref: '#/components/schemas/CashAmount'}
+              note: {type: string}
+              createdAt: {type: string, format: date-time}
+              voidedAt: {type: [string, 'null'], format: date-time}
+              voidReason: {type: string}
+              canVoid: {type: boolean}
+              tenders:
+                type: array
+                items:
+                  type: object
+                  required: [id, method, amount, checkDueOn, reference, voidedAt, voidReason]
+                  properties:
+                    id: {type: string, format: uuid}
+                    method: {type: string, enum: [cash, transfer, check, card, other]}
+                    amount: {$ref: '#/components/schemas/CashAmount'}
+                    checkDueOn: {type: [string, 'null'], format: date}
+                    reference: {type: string}
+                    voidedAt: {type: [string, 'null'], format: date-time}
+                    voidReason: {type: string}
+              orders:
+                type: array
+                items:
+                  type: object
+                  required: [orderId, number, storeName, amount, discount]
+                  properties:
+                    orderId: {type: string, format: uuid}
+                    number: {type: integer, minimum: 1}
+                    storeName: {type: string}
+                    amount: {$ref: '#/components/schemas/CashAmount'}
+                    discount: {$ref: '#/components/schemas/CashAmount'}
     SupplierPayment:
       type: object
-      required: [id, method, amount, paidOn, checkDueOn, reference, note, createdBy, createdAt, voidedAt, voidReason]
+      required: [id, method, amount, paidOn, checkDueOn, reference, note, createdBy, createdAt, voidedAt, voidReason, supplierPaymentId, supplierPaymentAmount]
       properties:
         id: {type: string, format: uuid}
-        method: {type: string, enum: [cash, transfer, check, card, other]}
+        supplierPaymentId: {type: [string, 'null'], format: uuid, description: 'Pago al proveedor del que esto es una parte; se anula desde ahí.'}
+        supplierPaymentAmount: {type: [string, 'null'], description: Importe total de ese pago.}
+        method: {type: string, enum: [cash, transfer, check, card, other, discount, credit]}
         amount: {$ref: '#/components/schemas/CashAmount'}
         paidOn: {type: string, format: date}
         checkDueOn: {type: [string, 'null'], format: date}

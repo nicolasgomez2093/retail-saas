@@ -1,12 +1,28 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
-import { api, ApiError, type Supplier, type SupplierInput, type SupplierPage } from '../../shared/api/client';
+import { api, ApiError, type Supplier, type SupplierBalance, type SupplierInput, type SupplierPage } from '../../shared/api/client';
 import { FilterBar, FilterSearch } from '../../shared/ui/FilterBar';
+import { moneyText } from '../purchases/purchaseFormat';
 import '../purchases/purchases.css';
+import { SupplierAccount } from './SupplierAccount';
 
 const pageSize = 25;
 
-export function Suppliers({ storeRevision, selectedId, onHistory }: {
+export function Suppliers({ storeId, accountId, active, onPaid, ...list }: {
+  storeId: string; accountId: string; active: boolean; onPaid: () => void;
+  storeRevision: number; selectedId: string; onHistory: (id: string, name: string) => void;
+}) {
+  const [paid, setPaid] = useState(0);
+  // The list stays mounted so its search and page survive a visit to an account.
+  return <>
+    <SupplierList {...list} storeId={storeId} hidden={Boolean(accountId && storeId)} active={active && !accountId} paid={paid} />
+    {accountId && storeId && <SupplierAccount key={accountId + ':' + storeId} supplierId={accountId} storeId={storeId} active={active}
+      onChanged={() => { setPaid((value) => value + 1); onPaid(); }} />}
+  </>;
+}
+
+function SupplierList({ storeRevision, selectedId, onHistory, storeId, hidden, active, paid }: {
+  storeId: string; hidden: boolean; active: boolean; paid: number;
   storeRevision: number; selectedId: string; onHistory: (id: string, name: string) => void;
 }) {
   const uid = useId();
@@ -18,6 +34,7 @@ export function Suppliers({ storeRevision, selectedId, onHistory }: {
   const [editing, setEditing] = useState<Supplier | 'new' | null>(null);
   const [toast, setToast] = useState('');
   const opener = useRef<HTMLElement | null>(null);
+  const [balances, setBalances] = useState<Map<string, SupplierBalance> | null>(null);
   const key = JSON.stringify([query, offset, revision, storeRevision]);
   const current = result?.key === key ? result : null;
   const page = current?.page;
@@ -40,6 +57,15 @@ export function Suppliers({ storeRevision, selectedId, onHistory }: {
     return () => { active = false; };
   }, [key, query, offset]);
 
+  // Who may not see purchases still gets the contact list, without debts.
+  useEffect(() => {
+    if (!active || !storeId) return;
+    let live = true;
+    void api.supplierBalances(storeId).then((loaded) => { if (live) setBalances(new Map(loaded.items.map((item) => [item.supplierId, item]))); })
+      .catch(() => { if (live) setBalances(null); });
+    return () => { live = false; };
+  }, [active, storeId, paid]);
+
   useEffect(() => {
     if (!toast) return;
     const handle = window.setTimeout(() => setToast(''), 3200);
@@ -53,9 +79,9 @@ export function Suppliers({ storeRevision, selectedId, onHistory }: {
     setEditing(target);
   }
 
-  return <section className="pu" aria-labelledby={uid + 'title'}>
+  return <section className="pu" hidden={hidden} aria-labelledby={uid + 'title'}>
     <header className="pu-head">
-      <div><h2 id={uid + 'title'}>Proveedores</h2><p>Datos de contacto de quienes te venden mercadería.</p></div>
+      <div><h2 id={uid + 'title'}>Proveedores</h2><p>Quienes te venden mercadería, lo que les debés y tus pagos.</p></div>
       <div className="pu-head-actions">
         <a className="pu-btn" href="#/compras/ordenes">◈ Ver pedidos</a>
         {page?.canManage && <button type="button" className="pu-btn primary" onClick={(event) => open('new', event.currentTarget)}>＋ Nuevo proveedor</button>}
@@ -76,14 +102,16 @@ export function Suppliers({ storeRevision, selectedId, onHistory }: {
         {page.canManage && !query && <button type="button" className="pu-btn primary" onClick={(event) => open('new', event.currentTarget)}>＋ Nuevo proveedor</button>}
       </div> : <div className="pu-table-wrap">
         <table className="pu-table">
-          <thead><tr><th scope="col">Proveedor</th><th scope="col">CUIT</th><th scope="col">Teléfono</th><th scope="col">Correo</th><th scope="col">Estado</th><th scope="col"><span className="pos-sr-only">Acciones</span></th></tr></thead>
+          <thead><tr><th scope="col">Proveedor</th>{balances && <th scope="col">Le debés</th>}<th scope="col">CUIT</th><th scope="col">Teléfono</th><th scope="col">Correo</th><th scope="col">Estado</th><th scope="col"><span className="pos-sr-only">Acciones</span></th></tr></thead>
           <tbody>{page.items.map((item) => <tr key={item.id} aria-current={item.id === selectedId ? 'true' : undefined}>
             <th scope="row">{item.name}{item.contactName && <small>Contacto: {item.contactName}</small>}</th>
+            {balances && <td data-label="Le debés"><Owed balance={balances.get(item.id)} /></td>}
             <td data-label="CUIT">{item.taxId || '—'}</td>
             <td data-label="Teléfono">{item.phone || '—'}</td>
             <td data-label="Correo">{item.email || '—'}</td>
             <td data-label="Estado"><span className={'pu-pill' + (item.status === 'active' ? '' : ' muted')}>{item.status === 'active' ? 'Activo' : 'Inactivo'}</span></td>
             <td className="pu-cell-actions">
+              {balances && <><a className="pu-btn" href={'#/compras/proveedores?' + new URLSearchParams({ cuenta: item.id })} aria-label={'Cuenta y pagos de ' + item.name}>Cuenta y pagos</a>{' '}</>}
               {page.canManage && <button type="button" className="pu-btn" aria-label={'Editar ' + item.name} onClick={(event) => open(item, event.currentTarget)}>Editar</button>}
               {' '}<a className="pu-btn" href={'#/compras/ordenes?' + new URLSearchParams({ proveedor: item.id })}
                 onClick={() => onHistory(item.id, item.name)} aria-label={'Ver pedidos de ' + item.name}>Pedidos →</a>
@@ -107,6 +135,14 @@ export function Suppliers({ storeRevision, selectedId, onHistory }: {
       }} />}
     {toast && <p className="pu-toast" role="status">{toast}</p>}
   </section>;
+}
+
+function Owed({ balance }: { balance: SupplierBalance | undefined }) {
+  if (!balance) return <>—</>;
+  const owes = balance.ordersWithBalance > 0;
+  return <><b>{owes ? moneyText(balance.currency, balance.balance) : 'Nada'}</b>
+    {owes && <small>{balance.ordersWithBalance === 1 ? '1 compra' : balance.ordersWithBalance + ' compras'}</small>}
+    {Number(balance.credit) > 0 && <small>A favor {moneyText(balance.currency, balance.credit)}</small>}</>;
 }
 
 type Draft = SupplierInput & { status: Supplier['status'] };

@@ -1,0 +1,61 @@
+/* Supplier account: what is owed, the payment form with its spread, and the history. */
+.sa-totals { margin: 0 0 20px; }
+.sa .pu-card + .pu-card { margin-top: 20px; }
+.sa .pu-main .pu-card + .pu-card { margin-top: 0; }
+.sa-scope { padding: 0 22px 14px; }
+.sa :is(.sa-orders, .sa-payments, .sa-tenders, .sa-drafts) { list-style: none; margin: 0; padding: 0; }
+.sa-orders li { margin: 0; border-top: 1px solid var(--p-line); }
+.app-shell .sa .sa-orders label { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 60px; padding: 12px 22px; cursor: pointer; }
+.sa-orders li[data-picked] { background: #f3f8f3; }
+.app-shell .sa input[type=checkbox] { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--p-green); }
+.sa-orders b { font-size: 15px; }
+.sa-orders small { display: block; font-size: 13px; color: var(--p-muted); }
+.sa-orders .pu-pill { margin-top: 4px; }
+.sa-order-money { text-align: right; font-variant-numeric: tabular-nums; }
+.sa small[data-tone=ok] { color: #1b6b3f; font-weight: 600; }
+.sa small[data-tone=warning] { color: #8a4b00; font-weight: 600; }
+.sa-discount { display: grid; grid-template-columns: auto minmax(120px, 180px) minmax(0, 1fr); gap: 16px; align-items: end; }
+.app-shell .sa .sa-check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0 0 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.sa-check small { display: block; font-weight: 500; color: var(--p-muted); }
+.sa-drafts { display: grid; gap: 14px; }
+.sa-drafts > li { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--p-line); }
+.sa-drafts .pu-label { flex: 1 1 130px; min-width: 0; }
+.sa-drafts .sa-reference { flex: 2 1 170px; }
+.app-shell .sa .sa-drafts button.pu-icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+.sa-drafts + .pu-btn { margin-top: 14px; }
+.sa-extra { margin-top: 20px; }
+.sa .pu-sidebox .sa-check { margin: 12px 0 0; }
+.sa .pu-sidebox .sa-error { margin: 14px 0 0; }
+.sa-cash { margin-top: 12px; }
+.sa-payments { display: grid; gap: 14px; }
+.sa-payments > li { margin: 0; padding: 16px 18px; border: 1px solid var(--p-line); border-radius: 12px; }
+.sa-payment-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sa-payment-head b { font-size: 17px; }
+.sa-payment-head small, .sa-tenders small { display: block; color: var(--p-muted); font-size: 13px; }
+.app-shell .sa .sa-payments button.pu-link { min-height: 44px; padding: 0 8px; flex: none; }
+.sa-tenders { margin-top: 10px !important; }
+.sa-tenders > li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; gap: 6px 12px; align-items: center; margin: 0; padding: 8px 0; border-top: 1px solid var(--p-line); }
+.sa-tenders b { font-size: 14px; overflow-wrap: anywhere; }
+.sa-payments [data-voided] :is(b, .pu-pay-amount) { text-decoration: line-through; color: var(--p-muted); }
+.sa-payments details { margin-top: 8px; }
+.sa-payments summary { min-height: 36px; padding-top: 8px; cursor: pointer; color: var(--p-green); font-weight: 700; font-size: 14px; }
+.app-shell .sa button.pu-btn.danger { background: var(--danger, #b4232c); border-color: var(--danger, #b4232c); color: #fff; }
+@media (max-width: 760px) {
+  .sa-discount { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .sa .sa-orders label { padding: 12px 16px; grid-template-columns: 24px minmax(0, 1fr); }
+  .sa-order-money { grid-column: 2; text-align: left; }
+  .sa-scope { padding: 0 16px 12px; }
+  .sa-tenders > li { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .sa-tenders button.pu-link { grid-column: 2 / -1; justify-self: start; }
+}
+main.app-shell.commercial-shell .sa .pu-card > .fb.sa-scope.sa-scope { padding: 0 22px 14px; border: 0; }
+main.app-shell.commercial-shell .sa .fb.sa-kind.sa-kind { padding: 0; border: 0; background: none; }
+.sa .pu-panelhead + .pu-panelbody { padding-top: 6px; }
+.sa .pu-breadcrumb a { color: var(--p-green); font-weight: 800; text-decoration: none; }
+.sa .pu-breadcrumb a:hover { text-decoration: underline; }
+.sa .pu-status { font-size: 14px; }
+@media (max-width: 760px) {
+  main.app-shell.commercial-shell .sa .pu-card > .fb.sa-scope.sa-scope { padding: 0 16px 12px; }
+  .sa-drafts > li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sa-drafts button.pu-icon { justify-self: end; grid-column: 2; }
+}
