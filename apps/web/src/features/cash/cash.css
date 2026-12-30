@@ -39,3 +39,33 @@ main.app-shell.commercial-shell .cash-withdraw-choice { display: flex; gap: 8px;
 main.app-shell.commercial-shell .cash-withdraw-choice button { min-height: 48px; padding: 0 16px; border-radius: 12px; font-size: 15px; font-weight: 600; background: #fff; color: var(--side); border: 1px solid var(--control); }
 main.app-shell.commercial-shell .cash-withdraw-choice button[aria-pressed="true"] { border: 2px solid var(--green); background: var(--green-soft); }
 main.app-shell.commercial-shell .cash-carry { margin: 0; font-size: 15px; }
+
+/* Each payment method opens into the payments that make its total; every line says whose it is and leads to its sale. */
+main.app-shell.commercial-shell .cash-methods, main.app-shell.commercial-shell .cash-entries { list-style: none; margin: 0; padding: 0; }
+main.app-shell.commercial-shell .cash-method { margin: 0; border-bottom: 1px solid #edf1ee; }
+main.app-shell.commercial-shell .cash-method-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 15px; font-weight: 400; text-align: left; box-shadow: none; transform: none; }
+main.app-shell.commercial-shell .cash-method-toggle:hover { background: #f7faf8; box-shadow: none; transform: none; }
+main.app-shell.commercial-shell .cash-method-toggle > span { flex: 1; min-width: 0; }
+main.app-shell.commercial-shell .cash-method-toggle small { display: block; font-size: 13px; color: var(--muted); }
+main.app-shell.commercial-shell .cash-method-toggle b { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+main.app-shell.commercial-shell .cash-method-toggle::after { content: "▾"; color: var(--muted); transition: transform .15s; }
+main.app-shell.commercial-shell .cash-method-toggle[aria-expanded="true"]::after { transform: rotate(180deg); }
+main.app-shell.commercial-shell .cash-method-credit .cash-method-toggle b { color: #8a5a00; }
+main.app-shell.commercial-shell .cash-entries { margin: 0 0 12px; padding: 0 14px; border-radius: 12px; background: #f7faf8; }
+main.app-shell.commercial-shell .cash-entries li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 0; padding: 12px 0; border-bottom: 1px solid #e3eae6; font-size: 15px; overflow-wrap: anywhere; }
+main.app-shell.commercial-shell .cash-entries li:last-child { border-bottom: 0; }
+main.app-shell.commercial-shell .cash-entries li:has(.cash-entry-link) { padding-bottom: 0; }
+main.app-shell.commercial-shell .cash-entries li > strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+main.app-shell.commercial-shell .cash-entries [data-tone="out"] { color: var(--danger); }
+main.app-shell.commercial-shell .cash-entry-text { flex: 1 1 0; display: grid; justify-items: start; gap: 2px; min-width: 0; }
+main.app-shell.commercial-shell .cash-entry-text > span { font-size: 14px; }
+main.app-shell.commercial-shell .cash-entry-text > small { margin: 0; font-size: 13px; color: var(--muted); }
+main.app-shell.commercial-shell .cash-entry-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--green); font-size: 15px; font-weight: 600; text-decoration: none; }
+main.app-shell.commercial-shell .cash-entry-link:hover { text-decoration: underline; }
+/* Cash movements: one line each, the detail opens on tap. */
+main.app-shell.commercial-shell .cash-history .cash-movements li { display: block; margin: 0; padding: 0; border-bottom: 1px solid #edf1ee; }
+main.app-shell.commercial-shell .cash-history .cash-movements li:last-child { border-bottom: 0; }
+main.app-shell.commercial-shell .cash-movements .cash-method-toggle small { margin: 0; }
+main.app-shell.commercial-shell .cash-movement-detail { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: #f7faf8; }
+main.app-shell.commercial-shell .cash-movement-detail[hidden] { display: none; }
+main.app-shell.commercial-shell .cash-movement-detail:has(.cash-entry-link) { padding-bottom: 0; }

@@ -178,6 +178,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const [reservationsOpen, setReservationsOpen] = useState(false);
   const [depositFor, setDepositFor] = useState('');
   const [activeReservations, setActiveReservations] = useState(0);
+  const returnLockedRef = useRef(false);
   const [historyTab, setHistoryTab] = useState<'sales' | 'reservations'>('sales');
   // «Ver reservas» from Inicio lands here with the panel open.
   useEffect(() => {
@@ -185,6 +186,19 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       setReservationsOpen(true);
       window.history.replaceState(window.history.state, '', window.location.hash.replace(/[?&]reservas=1/, ''));
     }
+  }, [active, view]);
+  // «Ver venta» and «Ver reserva» from Caja land in Ventas with that sale or tab open. An unfinished exchange stays put.
+  const [linkedSale, setLinkedSale] = useState<{ number: string } | null>(null);
+  useEffect(() => {
+    if (!active || view !== 'history') return;
+    const params = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+    const number = params.get('venta') ?? '';
+    const reservations = params.get('reservas') === '1';
+    if (!/^\d{1,9}$/.test(number) && !reservations) return;
+    window.history.replaceState(window.history.state, '', routeHref('ventas'));
+    if (returnLockedRef.current) return;
+    if (reservations) setHistoryTab('reservations');
+    else { setHistoryTab('sales'); setLinkedSale({ number }); }
   }, [active, view]);
   useEffect(() => {
     if (!active) return;
@@ -1311,8 +1325,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
             onCheckout={(item) => { window.location.hash = routeHref('vender'); void loadReservation(item); }} />
         </div>}
         {registers && historyTab === 'sales' && <SalesHistory active={active && view === 'history'} storeId={storeId} timezone={registers.timezone} revision={historyRevision}
-          ticketBusy={ticketBusy} locations={allLocations} registers={registers} disabled={busy || uncertain || collectionLocked || reservationLocked}
-          onReturnPending={(pending) => { setReturnLocked(pending); onPending(pending, 'ventas'); }}
+          ticketBusy={ticketBusy} locations={allLocations} registers={registers} disabled={busy || uncertain || collectionLocked || reservationLocked} linked={linkedSale}
+          onReturnPending={(pending) => { setReturnLocked(pending); returnLockedRef.current = pending; onPending(pending, 'ventas'); }}
           onReturned={onSold} onTicket={(id, opener) => void openTicket(id, opener)} onEdit={(detail) => void startEdit(detail)} />}
       </section>
       <section hidden={view !== 'customers'} aria-label="Clientes y fiados">

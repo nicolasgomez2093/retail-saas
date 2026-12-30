@@ -28,6 +28,8 @@ type Movement struct {
 	Reason    string    `json:"reason"`
 	CreatedAt time.Time `json:"createdAt"`
 	SaleID    *string   `json:"saleId"`
+	// Detail comes only in the list of the session.
+	Detail *EntryDetail `json:"detail,omitempty"`
 }
 
 type MovementPage struct {
@@ -54,12 +56,27 @@ func (s Service) Movements(ctx context.Context, actor auth.Identity, storeID, id
 			Scan(&result.Income, &result.Outflow, &result.Count); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT "+movementFields+` FROM cash_movements WHERE tenant_id=$1 AND cash_session_id=$2
-			ORDER BY created_at DESC,id DESC LIMIT 100`, actor.TenantID, id)
+		rows, err := tx.Query(ctx, `WITH x AS (
+				SELECT m.id,m.cash_session_id,m.actor_id,m.movement_type,m.amount,m.reason,m.created_at,m.sale_id AS posted_sale_id,
+					coalesce(m.sale_id,b.sale_id) AS sale_id,m.exchange_id,coalesce(e.return_id,f.return_id) AS return_id,d.reservation_id
+				FROM cash_movements m
+				LEFT JOIN sale_return_exchanges e ON (e.tenant_id,e.id)=(m.tenant_id,m.exchange_id)
+				LEFT JOIN sale_return_refunds f ON (f.tenant_id,f.id)=(m.tenant_id,m.return_refund_id)
+				LEFT JOIN reservation_deposits d ON (d.tenant_id,d.id)=(m.tenant_id,m.reservation_deposit_id)
+				LEFT JOIN reservations b ON (b.tenant_id,b.id)=(d.tenant_id,d.reservation_id)
+				WHERE m.tenant_id=$1 AND m.cash_session_id=$2 ORDER BY m.created_at DESC,m.id DESC LIMIT 100
+			)
+			SELECT x.id,x.cash_session_id,x.actor_id,x.movement_type,x.amount::text,x.reason,x.created_at,x.posted_sale_id,`+entryDetailFields+`
+			FROM x`+entryDetailJoins+` ORDER BY x.created_at DESC,x.id DESC`, actor.TenantID, id, scope.supervise, actor.UserID)
 		if err != nil {
 			return err
 		}
-		result.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Movement, error) { return scanMovement(row) })
+		result.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Movement, error) {
+			movement := Movement{Detail: &EntryDetail{}}
+			err := row.Scan(append(movement.targets(), movement.Detail.targets()...)...)
+			movement.CreatedAt = movement.CreatedAt.UTC()
+			return movement, err
+		})
 		return err
 	})
 	return result, err
@@ -112,7 +129,11 @@ func (s Service) AddMovement(ctx context.Context, actor auth.Identity, id, key s
 
 func scanMovement(row pgx.Row) (Movement, error) {
 	var movement Movement
-	err := row.Scan(&movement.ID, &movement.SessionID, &movement.ActorID, &movement.Type, &movement.Amount, &movement.Reason, &movement.CreatedAt, &movement.SaleID)
+	err := row.Scan(movement.targets()...)
 	movement.CreatedAt = movement.CreatedAt.UTC()
 	return movement, err
+}
+
+func (m *Movement) targets() []any {
+	return []any{&m.ID, &m.SessionID, &m.ActorID, &m.Type, &m.Amount, &m.Reason, &m.CreatedAt, &m.SaleID}
 }

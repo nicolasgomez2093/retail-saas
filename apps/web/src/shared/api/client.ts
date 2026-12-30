@@ -293,6 +293,14 @@ export type CashSession = {
 };
 export type CashMovement = {
   id: string; sessionId: string; actorId: string; type: string; amount: string; reason: string; createdAt: string; saleId: string | null;
+  detail?: CashEntryDetail;
+};
+/** What a line of the register belongs to. */
+export type CashEntryDetail = {
+  saleId: string | null; saleNumber: string | null; canOpenSale: boolean; customer: string; products: string; returned: string; recordedBy: string;
+};
+export type CashEntry = {
+  kind: 'sale' | 'on_credit' | 'deposit' | 'receivable' | 'exchange' | 'refund'; amount: string; createdAt: string; detail: CashEntryDetail;
 };
 export type CashSessionSummary = {
   currency: string; salesCount: number; salesTotal: string; onCredit: string; onCreditCount: number;
@@ -826,6 +834,10 @@ export const api = {
     request<CashSession>('/cash-sessions/' + encodeURIComponent(id) + '/close', json('POST', { storeId, declaredCash })),
   cashSummary: (storeId: string, id: string) => request<CashSessionSummary>(
     '/cash-sessions/' + encodeURIComponent(id) + '/summary?' + new URLSearchParams({ store_id: storeId }),
+  ),
+  /** What a payment method (or on_credit) of the session is made of, newest first. */
+  cashEntries: (storeId: string, id: string, method: string, offset: number) => request<{ items: CashEntry[]; hasMore: boolean }>(
+    '/cash-sessions/' + encodeURIComponent(id) + '/entries?' + new URLSearchParams({ store_id: storeId, method, offset: String(offset) }),
   ),
   cashMovements: (storeId: string, id: string) => request<{ items: CashMovement[]; income?: string; outflow?: string; count?: number }>(
     '/cash-sessions/' + encodeURIComponent(id) + '/movements?' + new URLSearchParams({ store_id: storeId }),

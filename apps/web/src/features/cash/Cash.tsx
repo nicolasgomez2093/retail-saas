@@ -5,6 +5,7 @@ import {
 } from '../../shared/api/client';
 import { currencyLabel, posPrice } from '../pos/priceDisplay';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
+import { MovementLine, MethodEntries } from './CashEntries';
 import './cash.css';
 
 type Retry = { value: string; key: string };
@@ -412,17 +413,15 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
               <h5>Cobros por medio de pago</h5>
               {!summary ? <p className="cash-detail-empty">Cargando…</p> : summary.methods.length === 0 && summary.onCredit === '0.00'
                 ? <p className="cash-detail-empty">Todavía no hay cobros en esta sesión.</p>
-                : <dl className="cash-lines">
-                  {summary.methods.map((item) => <div key={item.method}>
-                    <dt>{methodNames[item.method] ?? item.method}{item.refunded !== '0.00' && <small>Incluye devoluciones por {display(item.refunded)}</small>}</dt>
-                    <dd>{display(item.amount)}</dd>
-                  </div>)}
-                  {summary.onCredit !== '0.00' && <div className="cash-line-credit">
-                    <dt>Fiado<small>{summary.onCreditCount === 1 ? '1 venta' : summary.onCreditCount + ' ventas'} · queda a cobrar</small></dt>
-                    <dd>{display(summary.onCredit)}</dd>
-                  </div>}
-                </dl>}
-              <p className="cash-detail-hint">Incluye cobros de fiados, señas y cambios de esta sesión.</p>
+                : <ul className="cash-methods">
+                  {summary.methods.map((item) => <MethodEntries key={item.method} storeId={storeId} sessionId={id} method={item.method} revision={summary}
+                    name={methodNames[item.method] ?? item.method} note={item.refunded !== '0.00' ? 'Incluye devoluciones por ' + display(item.refunded) : ''}
+                    amount={display(item.amount)} display={display} dates={dates} />)}
+                  {summary.onCredit !== '0.00' && <MethodEntries storeId={storeId} sessionId={id} method="on_credit" revision={summary}
+                    name="Fiado" note={(summary.onCreditCount === 1 ? '1 venta' : summary.onCreditCount + ' ventas') + ' · queda a cobrar'}
+                    amount={display(summary.onCredit)} display={display} dates={dates} />}
+                </ul>}
+              <p className="cash-detail-hint">Incluye cobros de fiados, señas y cambios de esta sesión. Tocá cada uno para ver el detalle.</p>
             </section>
             <section className="cash-detail-card" aria-label="Cómo se llega al efectivo">
               <h5>Cómo se llega al efectivo</h5>
@@ -445,10 +444,8 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
             <summary>Ver movimientos de efectivo {movementTotals.count !== undefined && <span>{movementTotals.count}</span>}</summary>
             {(movementTotals.count ?? 0) > movements.length && <p>Se muestran los últimos {movements.length} de {movementTotals.count} movimientos.</p>}
             {movements.length === 0 ? <p>Todavía no hay movimientos para esta sesión.</p> : <ul className="cash-movements">
-              {movements.map((item) => <li key={item.id}>
-                <span>{item.reason}<small>{dates.format(new Date(item.createdAt))}</small></span>
-                <strong data-tone={item.amount.startsWith('-') ? 'out' : 'in'}>{signed(item.amount, display)}</strong>
-              </li>)}
+              {movements.map((item) => <MovementLine key={item.id} kind={movementKinds[item.type] ?? item.type} reason={item.reason} amount={item.amount}
+                createdAt={item.createdAt} detail={item.detail} display={display} dates={dates} />)}
             </ul>}
           </details>
         </>
@@ -461,6 +458,10 @@ const methodNames: Record<string, string> = { cash: 'Efectivo', transfer: 'Trans
 const cashNames: Record<string, string> = {
   sale_cash: 'Ventas en efectivo', receivable_cash: 'Cobros de fiado', reservation_deposit_cash: 'Señas',
   sale_exchange_cash: 'Diferencias de cambios', sale_refund_cash: 'Devoluciones', manual_in: 'Ingresos', manual_out: 'Gastos y retiros',
+};
+
+const movementKinds: Record<string, string> = {
+  sale_cash: 'sale', receivable_cash: 'receivable', reservation_deposit_cash: 'deposit', sale_exchange_cash: 'exchange', sale_refund_cash: 'refund',
 };
 
 function signed(amount: string, display: (value: string) => string) {

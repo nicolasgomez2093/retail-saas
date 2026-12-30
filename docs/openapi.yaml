@@ -2530,6 +2530,49 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '500': {$ref: '#/components/responses/Error'}
+  /api/v1/cash-sessions/{id}/entries:
+    parameters:
+      - $ref: '#/components/parameters/CashSessionID'
+    get:
+      operationId: listCashSessionEntries
+      summary: Detalle de los cobros de una sesión con un medio de pago.
+      description: >-
+        Mismo alcance que la sesión. Los renglones suman el total de ese medio en el resumen. Con on_credit devuelve
+        las ventas a fiado de la sesión. Del más reciente al más antiguo, de a 100.
+      parameters:
+        - $ref: '#/components/parameters/InventoryStoreQuery'
+        - name: method
+          in: query
+          required: true
+          schema: {type: string, enum: [cash, transfer, debit, credit, qr, on_credit]}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 100000, default: 0}
+      responses:
+        '200':
+          description: Cobros con ese medio.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, hasMore]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, amount, createdAt, detail]
+                      properties:
+                        kind: {type: string, enum: [sale, on_credit, deposit, receivable, exchange, refund]}
+                        amount: {type: string, pattern: '^-?[0-9]+\.[0-9]{2}$', description: Negativo en las devoluciones.}
+                        createdAt: {type: string, format: date-time}
+                        detail: {$ref: '#/components/schemas/CashEntryDetail'}
+                  hasMore: {type: boolean}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
   /api/v1/cash-sessions/{id}/movements:
     parameters:
       - $ref: '#/components/parameters/CashSessionID'
@@ -6348,6 +6391,19 @@ components:
         reason: {type: string}
         createdAt: {type: string, format: date-time}
         saleId: {type: [string, 'null'], format: uuid}
+        detail: {$ref: '#/components/schemas/CashEntryDetail'}
+    CashEntryDetail:
+      type: object
+      description: A qué corresponde el renglón. En los movimientos viene solo al listarlos.
+      required: [saleId, saleNumber, canOpenSale, customer, products, returned, recordedBy]
+      properties:
+        saleId: {type: [string, 'null'], format: uuid}
+        saleNumber: {type: [string, 'null']}
+        canOpenSale: {type: boolean, description: Falso si la venta es de una sesión que la persona no puede ver.}
+        customer: {type: string}
+        products: {type: string, description: 'Prendas vendidas, reservadas o entregadas en el cambio.'}
+        returned: {type: string, description: Prendas devueltas.}
+        recordedBy: {type: string}
     CountSummary:
       type: object
       required: [id, locationId, status, createdBy, createdAt, completedBy, completedAt, cancelledAt, note]

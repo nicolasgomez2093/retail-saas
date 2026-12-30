@@ -14,8 +14,10 @@ import './sales-history.css';
 const pageSize = 25;
 const show = (currency: string, amount: string | bigint) => currencyLabel(currency) + ' ' + formatAmount(typeof amount === 'string' ? amount : decimalText(amount));
 
-export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, locations, registers, disabled, onTicket, onReturnPending, onReturned, onEdit }: {
+export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, locations, registers, disabled, linked, onTicket, onReturnPending, onReturned, onEdit }: {
   active: boolean; storeId: string; timezone: string; revision: number; ticketBusy: boolean; locations: StockLocation[]; registers: CashRegisters; disabled: boolean;
+  /** A sale number another screen asked to see (Caja: «Ver venta»). */
+  linked: { number: string } | null;
   onTicket: (id: string, opener: HTMLButtonElement) => void; onReturnPending: (locked: boolean) => void; onReturned: () => void; onEdit: (sale: Sale) => void;
 }) {
   const uid = useId();
@@ -30,6 +32,15 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
     if (active) void api.sellers().then((list) => setSellers(list.items)).catch(() => undefined);
   }, [active]);
   const [offset, setOffset] = useState(0);
+  const [shownLink, setShownLink] = useState<{ number: string } | null>(null);
+  if (linked && linked !== shownLink) {
+    setShownLink(linked);
+    setOperation(null);
+    setExpanded('');
+    setSearch(linked.number);
+    setFilters({ query: linked.number, fromDate: '', toDate: '', sellerId: '' });
+    setOffset(0);
+  }
   const [result, setResult] = useState<{ key: string; page?: SaleHistoryPage; error?: string } | null>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const key = JSON.stringify([storeId, filters, offset, revision, retry]);
