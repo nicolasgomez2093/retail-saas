@@ -21,8 +21,16 @@ export const customerSaveError = (cause: unknown, fallback: string) => cause ins
 export const WholesaleTag = ({ customer }: { customer?: Pick<Customer, 'wholesale'> | null }) =>
   customer?.wholesale ? <span className="customer-wholesale-tag">Mayorista</span> : null;
 
+/** What was searched without results starts the new customer: a name, a mail, a DNI or a phone. */
+const seedCustomer = (query: string): Partial<CustomerInput> => {
+  const digits = query.replace(/[\s.+()-]/g, '');
+  if (query.includes('@')) return { email: query };
+  if (/^\d+$/.test(digits)) return digits.length === 7 || digits.length === 8 ? { document: query } : { phone: query };
+  return { name: query };
+};
+
 /** Name and phone first (what a sale needs), then the optional details. */
-export function CustomerFields({ customer }: { customer?: Customer }) {
+export function CustomerFields({ customer }: { customer?: Partial<Customer> }) {
   return <div className="customer-fields">
     <label>Nombre y apellido<input name="name" defaultValue={customer?.name} required maxLength={120} autoComplete="off" /></label>
     <label>Teléfono<input name="phone" defaultValue={customer?.phone} type="tel" maxLength={40} autoComplete="off" /></label>
@@ -98,6 +106,14 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
   }
 
   const creating = useRef(false);
+  /** Outside the directory: the form to add a customer without leaving the sale or the exchange. */
+  const [adding, setAdding] = useState<Partial<CustomerInput> | null>(null);
+  const addForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!adding) return;
+    const inputs = Array.from(addForm.current!.querySelectorAll('input'));
+    (inputs.find((input) => !input.value) ?? inputs[0])?.focus();
+  }, [adding]);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,7 +131,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
         await search(customer.name);
         setNotice('Cliente registrado.');
       }
-      else setResult(null);
+      else { setResult(null); setAdding(null); }
     } catch (cause) {
       setError(customerSaveError(cause, 'No pudimos registrar el cliente.'));
     } finally {
@@ -153,7 +169,8 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
     {selection && <p role="status">Cliente seleccionado: <strong>{selection.name}</strong>{selection.phone && ' · ' + selection.phone}</p>}
     <form aria-label="Buscar clientes" onSubmit={(event) => {
       event.preventDefault();
-      void search(String(new FormData(event.currentTarget).get('q')));
+      setAdding(null);
+      void search(String(new FormData(event.currentTarget).get('q')).trim());
     }}>
       <label>Nombre, teléfono, mail o DNI<input name="q" maxLength={120} /></label>
       <button>Buscar clientes</button>
@@ -182,7 +199,7 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
           </td>
         </tr>; })}</tbody>
     </table></div></div>}
-    {result && (result.page.items.length === 0 ? <p>No hay clientes para esa búsqueda.</p> : !directory &&
+    {result && (result.page.items.length === 0 ? <p role="status">No hay clientes para esa búsqueda.</p> : !directory &&
       <ul className="catalog-items">{result.page.items.map((item) => <li key={item.id}>
         <button type="button" className="catalog-link" onClick={() => onSelect(item)}>
           {item.name}{item.phone && ' · ' + item.phone} <WholesaleTag customer={item} />
@@ -210,13 +227,23 @@ export function CustomerPicker({ storeId, disabled, selection, onSelect, label =
         {renderAccount?.(profile)}
       </>}
     </section>}
-    <details className="catalog-classifications">
+    {!directory && (adding ? <form ref={addForm} aria-label="Nuevo cliente" className="inventory-form customer-add" onSubmit={(event) => void create(event)}>
+      <b>Nuevo cliente</b>
+      <CustomerFields customer={adding} />
+      <div className="actions">
+        <button>Agregar y elegir</button>
+        <button type="button" className="button-secondary" onClick={() => { setAdding(null); setError(''); }}>Cancelar</button>
+      </div>
+    </form> : <button type="button" className="button-secondary customer-add-open"
+      onClick={() => { setError(''); setAdding(result && !result.page.items.length ? seedCustomer(result.query) : {}); }}>
+      {result?.query && !result.page.items.length ? '＋ Agregar «' + result.query + '» como cliente nuevo' : '＋ Agregar cliente nuevo'}</button>)}
+    {directory && <details className="catalog-classifications">
       <summary>Nuevo cliente</summary>
       <form aria-label="Nuevo cliente" className="inventory-form" onSubmit={(event) => void create(event)}>
         <CustomerFields />
         <button>Registrar cliente</button>
       </form>
-    </details>
+    </details>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
   </fieldset>;

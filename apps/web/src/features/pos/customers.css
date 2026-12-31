@@ -163,3 +163,6 @@ main.app-shell.commercial-shell .cd-credit-box .cd-actions .cd-primary { backgro
 main.app-shell.commercial-shell .cd-credit-box .cd-money input { border: 0; box-shadow: none; }
 .cd-credit-moves a { color: inherit; }
 main.app-shell.commercial-shell .cd-list .cd-credit { background: #fff; }
+.customer-add-open{margin-top:12px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.customer-add{margin-top:14px;padding-top:14px;border-top:1px solid var(--p-line,#d9e2de)}
+.customer-add>b{display:block;margin-bottom:10px}
