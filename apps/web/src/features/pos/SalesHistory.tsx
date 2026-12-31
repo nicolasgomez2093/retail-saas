@@ -54,7 +54,8 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
     if (!active) return;
     let currentRequest = true;
     // A short number is a sale number; anything else (customer, product, SKU or barcode) is a text search.
-    const number = /^\d{1,9}$/.test(filters.query) ? filters.query : '';
+    // A leading zero is a garment code (000805), not a sale number.
+    const number = /^[1-9]\d{0,8}$/.test(filters.query) ? filters.query : '';
     void api.saleHistory(storeId, number, offset, pageSize, { query: number ? '' : filters.query, fromDate: filters.fromDate, toDate: filters.toDate, sellerId: filters.sellerId }).then((page) => {
       if (currentRequest) setResult({ key, page });
     }).catch((cause: unknown) => {
@@ -110,6 +111,7 @@ export function SalesHistory({ active, storeId, timezone, revision, ticketBusy, 
                   if (window.matchMedia('(max-width: 900px)').matches) requestAnimationFrame(() => document.getElementById(uid + '-side')?.scrollIntoView({ behavior: 'smooth' })); }}>
                   <b>{isToday ? hours.format(at) : days.format(at)}</b><small>N.º {sale.number}</small></button></td>
                 <td>{sale.products || plural(sale.units ?? 0)}{sale.customer && <small className="vh-customer">{sale.onCredit ? 'Fiado a ' : ''}{sale.customer}</small>}
+                  {sale.exchanged && <small className="vh-customer">En un cambio se llevó: {sale.exchanged}</small>}
                   {!!sale.returns && <small className="vh-returns">{sale.returns === 1 ? 'Tuvo un cambio o devolución' : 'Tuvo ' + sale.returns + ' cambios o devoluciones'}</small>}</td>
                 <td>{sale.seller ?? '—'}</td>
                 <td className="num"><b>{show(sale.currency, sale.total)}</b><small>{methods(sale)}</small></td>

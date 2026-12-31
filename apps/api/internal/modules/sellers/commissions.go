@@ -101,8 +101,9 @@ const ledger = `WITH events AS (
 	UNION ALL
 	SELECT s.seller_id, x.created_at, 'return', s.id, s.sale_number, s.store_code_snapshot,
 		-(x.reference_amount - COALESCE((SELECT sum(d.amount) FROM sale_return_debt_credits d WHERE (d.tenant_id,d.return_id)=(x.tenant_id,x.id)),0)), 0,
-		(SELECT string_agg(DISTINCT si.product_name, ', ') FROM sale_return_items ri
-			JOIN sale_items si ON (si.tenant_id,si.sale_id,si.variant_id)=(ri.tenant_id,ri.sale_id,ri.variant_id)
+		(SELECT string_agg(DISTINCT COALESCE(xi.product_name,si.product_name), ', ') FROM sale_return_items ri
+			LEFT JOIN sale_items si ON (si.tenant_id,si.sale_id,si.variant_id)=(ri.tenant_id,ri.sale_id,ri.original_variant_id)
+			LEFT JOIN sale_return_exchange_items xi ON (xi.tenant_id,xi.exchange_id,xi.variant_id)=(ri.tenant_id,ri.source_exchange_id,ri.variant_id)
 			WHERE (ri.tenant_id,ri.return_id)=(x.tenant_id,x.id))
 	FROM sale_returns x JOIN sales s ON (s.tenant_id,s.store_id,s.id)=(x.tenant_id,x.store_id,x.sale_id)
 	WHERE x.tenant_id=$1 AND s.seller_id IS NOT NULL

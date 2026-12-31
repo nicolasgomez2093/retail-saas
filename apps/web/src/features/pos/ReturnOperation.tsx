@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import {
-  api, ApiError, type CashRegisters, type Customer, type ReturnHistory, type ReturnOperationInput, type ReturnPreview, type SalePayment,
+  api, ApiError, type CashRegisters, type Customer, type ReturnExchange, type ReturnHistory, type ReturnOperationInput, type ReturnPreview, type SalePayment,
   type SalePaymentMethod, type SaleReturn, type SaleSummary, type SaleTicket, type StockLocation,
 } from '../../shared/api/client';
 import { decimalText, minorUnits } from '../../shared/lib/decimal';
@@ -16,6 +16,8 @@ import { CustomerPicker } from './CustomerPicker';
 
 export const methodLabels: Record<SalePaymentMethod, string> = { cash: 'Efectivo', transfer: 'Transferencia', debit: 'Débito', credit: 'Crédito', qr: 'QR' };
 const reasons = ['Cambio de talle', 'Cambio de color', 'Producto fallado', 'No le gustó'];
+/** Why a row is disabled while goods of another origin are being returned. */
+const separate = 'viene de otro momento de la compra; registrala en otra operación.';
 type Condition = 'sellable' | 'quarantine';
 type Row = { quantity: string; condition: Condition };
 // adjust: percent off the price of today (positive) or surcharge (negative), as discountPercent in the cart.
@@ -140,14 +142,24 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
   const data = loaded && 'history' in loaded ? loaded : null;
   const currency = data?.history.currency ?? sale.currency;
   const returnLocation = data && (sellableLocations.find((item) => item.id === data.ticket.sale.locationId) ?? sellableLocations[0]);
-  const lines = (data?.history.items ?? []).map((item) => {
-    const row = rows[item.variantId] ?? { quantity: '', condition: 'sellable' as Condition };
+  // What can come back: the goods of the sale and the ones delivered in its earlier exchanges (source).
+  const returnable = data ? [
+    ...data.history.items.map((item) => ({ item, source: undefined as ReturnExchange | undefined })),
+    ...data.history.returns.flatMap(({ exchange }) => (exchange?.items ?? []).map((item) => ({ source: exchange,
+      item: { ...item, sold: item.quantity, returned: exchange?.returnedQuantities?.[item.variantId] ?? 0 } }))),
+  ] : [];
+  const lines = returnable.map(({ item, source }) => {
+    const key = (source?.id ?? '') + item.variantId;
+    const row = rows[key] ?? { quantity: '', condition: 'sellable' as Condition };
     const left = item.sold - item.returned;
     const quantity = count(row.quantity);
-    return { item, row, left, quantity, invalid: quantity === undefined || (quantity ?? 0) > left };
-  });
+    return { key, source, item, row, left, quantity, invalid: quantity === undefined || (quantity ?? 0) > left };
+  }).sort((a, b) => Number(b.left > 0) - Number(a.left > 0));
   const chosen = lines.filter((line) => (line.quantity ?? 0) > 0 && !line.invalid);
   const invalidLines = lines.filter((line) => line.invalid);
+  // One operation takes goods of a single origin: the sale, or one of its exchanges.
+  const started = lines.find((line) => line.row.quantity.trim() && line.quantity !== 0);
+  const otherOrigin = (line: typeof lines[number]) => Boolean(started && started.source?.id !== line.source?.id);
   const replacementRows = replacements.map((item) => ({ item, quantity: count(item.quantity) }));
   const exchangeReady = mode === 'refund' || (replacementRows.length > 0 && replacementRows.every((row) => (row.quantity ?? 0) > 0));
 
@@ -155,6 +167,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
     if (!returnLocation || !chosen.length || invalidLines.length || !exchangeReady) return null;
     if (chosen.some((line) => line.row.condition === 'quarantine') && !quarantine) return null;
     return {
+      ...(chosen[0].source ? { sourceExchangeId: chosen[0].source.id } : {}),
       storeId, reason: reason.trim() || 'Sin motivo',
       items: chosen.map((line) => ({ variantId: line.item.variantId, quantity: line.quantity!, disposition: line.row.condition,
         locationId: line.row.condition === 'sellable' ? returnLocation.id : quarantine!.id })),
@@ -206,25 +219,28 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
     return () => { active = false; };
   }, [replacements, storeId, returnLocation]);
 
-  function setRow(variantId: string, change: Partial<Row>) {
-    setRows((current) => ({ ...current, [variantId]: { ...(current[variantId] ?? { quantity: '', condition: 'sellable' }), ...change } }));
+  function setRow(key: string, change: Partial<Row>) {
+    setRows((current) => ({ ...current, [key]: { ...(current[key] ?? { quantity: '', condition: 'sellable' }), ...change } }));
   }
 
   async function readScan() {
     const code = scan.trim();
     setScan('');
     if (!code || locked || !data) return;
-    let variantId = data.history.items.find((item) => item.sku.toLowerCase() === code.toLowerCase())?.variantId;
+    let variantId = lines.find(({ item }) => item.sku.toLowerCase() === code.toLowerCase())?.item.variantId;
     if (!variantId && barcodePattern.test(code)) {
       try { variantId = (await api.barcode(code)).variant.id; } catch (cause) {
         if (!(cause instanceof ApiError) || cause.status !== 404) { setScanFeedback({ tone: 'danger', text: cause instanceof Error ? cause.message : 'No pudimos leer el código.' }); return; }
       }
     }
-    const line = lines.find((candidate) => candidate.item.variantId === variantId);
+    const matches = lines.filter((candidate) => candidate.item.variantId === variantId);
+    const line = matches.find((candidate) => !otherOrigin(candidate) && (candidate.quantity ?? 0) < candidate.left)
+      ?? matches.find((candidate) => !otherOrigin(candidate)) ?? matches[0];
     if (!line) { setScanFeedback({ tone: 'danger', text: 'El código «' + code + '» no corresponde a ningún artículo de esta venta.' }); return; }
+    if (otherOrigin(line) && line.left > 0) { setScanFeedback({ tone: 'warn', text: line.item.product + ' · ' + itemLabel(line.item) + ': ' + separate }); return; }
     const next = (line.quantity ?? 0) + 1;
     if (next > line.left) { setScanFeedback({ tone: 'warn', text: 'De ' + line.item.product + ' · ' + itemLabel(line.item) + ' no quedan más unidades para devolver.' }); return; }
-    setRow(line.item.variantId, { quantity: String(next) });
+    setRow(line.key, { quantity: String(next) });
     setScanFeedback({ tone: '', text: '＋1 ' + line.item.product + ' · ' + itemLabel(line.item) + ' → ' + next + ' de ' + line.left });
   }
 
@@ -252,7 +268,8 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
   if (charge > 0n && chargeMethod === 'cash' && (!received || cents(received) < charge)) problems.push('El efectivo recibido debe cubrir la diferencia.');
   if (charge > 0n && onCredit && !creditOwner) problems.push('Elegí a qué cliente se anota el fiado.');
   if (charge > 0n && onCredit && (downCents < 0n || downCents >= charge)) problems.push('La entrega tiene que ser menor que la diferencia (o dejala vacía).');
-  if (refund > 0n && allocated !== refund) problems.push('Distribuí el reintegro completo entre los medios del pago original.');
+  if (refund > 0n && quote!.refundOptions.reduce((total, option) => total + cents(option.amount), 0n) < refund) problems.push('Lo cobrado en esta venta no alcanza para reintegrar esa diferencia (puede haber quedado fiada). Elegí un reemplazo de igual o mayor valor, o un cambio directo.');
+  else if (refund > 0n && allocated !== refund) problems.push('Distribuí el reintegro completo entre los medios del pago original.');
   if (current?.error) problems.push(current.error);
   const ready = Boolean(quote) && problems.length === 0;
 
@@ -363,19 +380,22 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
           </div>
           <div className="pu-table-wrap">
             <table className="pu-table">
-              <thead><tr><th scope="col">Artículo vendido</th><th scope="col" className="num">Disponible</th><th scope="col">Vuelven</th><th scope="col">Estado</th><th scope="col" className="num">Importe</th></tr></thead>
+              <thead><tr><th scope="col">Artículo que se llevó</th><th scope="col" className="num">Disponible</th><th scope="col">Vuelven</th><th scope="col">Estado</th><th scope="col" className="num">Importe</th></tr></thead>
               <tbody>{lines.map((line) => {
                 const amount = line.quantity && !line.invalid ? cents(line.item.unitPrice) * BigInt(line.quantity) : 0n;
-                return <tr key={line.item.variantId} className={line.invalid ? 'invalid' : ''}>
+                const other = otherOrigin(line);
+                return <tr key={line.key} className={line.invalid ? 'invalid' : ''}>
                   <th scope="row">{line.item.product}<small>{itemLabel(line.item)} · {line.item.sku}</small>
-                    <small>Comprado {line.item.sold} · ya devuelto {line.item.returned} · {show(currency, line.item.unitPrice)} c/u pagado</small>
+                    {line.source && <small><b>Se lo llevó en el cambio del {dates.format(new Date(line.source.createdAt))}</b></small>}
+                    <small>{line.source ? 'Entregado' : 'Comprado'} {line.item.sold} · ya devuelto {line.item.returned} · {show(currency, line.item.unitPrice)} c/u{line.source ? '' : ' pagado'}</small>
+                    {other && line.left > 0 && <small>Esta prenda {separate}</small>}
                     {line.invalid && <small className="pu-error">Podés devolver hasta {line.left}.</small>}</th>
                   <td data-label="Disponible" className="num"><b>{line.left}</b></td>
-                  <td data-label="Vuelven">{line.left > 0 ? <input className="qty" inputMode="numeric" placeholder="0" value={line.row.quantity} disabled={locked}
+                  <td data-label="Vuelven">{line.left > 0 ? <input className="qty" inputMode="numeric" placeholder="0" value={line.row.quantity} disabled={locked || other}
                     aria-label={'Unidades que vuelven de ' + line.item.sku} aria-invalid={line.invalid || undefined}
-                    onChange={(event) => setRow(line.item.variantId, { quantity: event.target.value })} /> : <span className="pu-pill muted">Ya devuelto</span>}</td>
-                  <td data-label="Estado">{line.left > 0 && <select className="pu-condition" value={line.row.condition} disabled={locked} aria-label={'Estado de ' + line.item.sku}
-                    onChange={(event) => setRow(line.item.variantId, { condition: event.target.value as Condition })}>
+                    onChange={(event) => setRow(line.key, { quantity: event.target.value })} /> : <span className="pu-pill muted">Ya devuelto</span>}</td>
+                  <td data-label="Estado">{line.left > 0 && <select className="pu-condition" value={line.row.condition} disabled={locked || other} aria-label={'Estado de ' + line.item.sku}
+                    onChange={(event) => setRow(line.key, { condition: event.target.value as Condition })}>
                     <option value="sellable">Apto para la venta</option>
                     <option value="quarantine" disabled={!quarantine}>Dañado o para revisar</option>
                   </select>}</td>

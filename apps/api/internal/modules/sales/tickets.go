@@ -25,8 +25,10 @@ type SaleSummary struct {
 	Seller   *string `json:"seller"`
 	Units    int64   `json:"units"`
 	Products string  `json:"products"`
-	Returns  int64   `json:"returns"`
-	OnCredit bool    `json:"onCredit"`
+	// Exchanged names what the customer took in the exchanges of the sale.
+	Exchanged string `json:"exchanged"`
+	Returns   int64  `json:"returns"`
+	OnCredit  bool   `json:"onCredit"`
 	// Payments lists the methods charged at checkout, including a reservation deposit.
 	Payments []string `json:"payments"`
 }
@@ -38,7 +40,7 @@ type History struct {
 
 type HistoryFilter struct {
 	Number string
-	// Query matches the customer, a product name, an exact SKU or an exact barcode.
+	// Query matches the customer, or a product name, exact SKU or exact barcode sold or delivered in an exchange.
 	Query    string
 	FromDate string
 	ToDate   string
@@ -97,6 +99,9 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 			NULLIF(s.seller_name_snapshot,''),
 			(SELECT COALESCE(sum(i.quantity),0) FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id)),
 			(SELECT COALESCE(string_agg(DISTINCT i.product_name,', '),'') FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id)),
+			(SELECT COALESCE(string_agg(DISTINCT x.product_name,', '),'') FROM sale_return_exchanges e
+				JOIN sale_return_exchange_items x ON (x.tenant_id,x.exchange_id)=(e.tenant_id,e.id)
+				WHERE (e.tenant_id,e.store_id,e.sale_id)=(s.tenant_id,s.store_id,s.id)),
 			(SELECT count(*) FROM sale_returns sr WHERE (sr.tenant_id,sr.store_id,sr.sale_id)=(s.tenant_id,s.store_id,s.id)),
 			r.id IS NOT NULL,
 			(SELECT COALESCE(array_agg(DISTINCT m.method ORDER BY m.method),'{}') FROM (
@@ -113,8 +118,13 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 			AND ($5::bigint IS NULL OR s.sale_number=$5)
 			AND ($8='' OR strpos(lower(COALESCE(rc.name,vc.name,s.customer_name_snapshot,'')),lower($8))>0
 				OR s.customer_document_snapshot<>'' AND strpos(regexp_replace(s.customer_document_snapshot,'[^0-9]','','g'),NULLIF(regexp_replace($8,'[^0-9]','','g'),''))>0 OR EXISTS (
-				SELECT 1 FROM sale_items i WHERE (i.tenant_id,i.sale_id)=(s.tenant_id,s.id) AND (strpos(lower(i.product_name),lower($8))>0
-				OR lower(i.sku)=lower($8) OR EXISTS (SELECT 1 FROM barcodes b WHERE (b.tenant_id,b.variant_id)=(i.tenant_id,i.variant_id) AND b.code=$8))))
+				SELECT 1 FROM (
+					SELECT o.variant_id,o.product_name,o.sku FROM sale_items o WHERE (o.tenant_id,o.sale_id)=(s.tenant_id,s.id)
+					UNION ALL SELECT x.variant_id,x.product_name,x.sku FROM sale_return_exchanges e
+					JOIN sale_return_exchange_items x ON (x.tenant_id,x.exchange_id)=(e.tenant_id,e.id)
+					WHERE (e.tenant_id,e.store_id,e.sale_id)=(s.tenant_id,s.store_id,s.id)
+				) i WHERE (strpos(lower(i.product_name),lower($8))>0
+				OR lower(i.sku)=lower($8) OR EXISTS (SELECT 1 FROM barcodes b WHERE (b.tenant_id,b.variant_id)=(s.tenant_id,i.variant_id) AND b.code=$8))))
 			AND ($9='' OR (s.created_at AT TIME ZONE t.timezone)::date >= NULLIF($9,'')::date)
 			AND ($10='' OR (s.created_at AT TIME ZONE t.timezone)::date <= NULLIF($10,'')::date)
 			AND `+salePaidWith("$11")+`
@@ -127,7 +137,7 @@ func (s Service) History(ctx context.Context, actor auth.Identity, storeID strin
 		}
 		result.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (SaleSummary, error) {
 			var item SaleSummary
-			err := row.Scan(&item.ID, &item.Number, &item.Total, &item.Currency, &item.CreatedAt, &item.Customer, &item.Seller, &item.Units, &item.Products, &item.Returns, &item.OnCredit, &item.Payments)
+			err := row.Scan(&item.ID, &item.Number, &item.Total, &item.Currency, &item.CreatedAt, &item.Customer, &item.Seller, &item.Units, &item.Products, &item.Exchanged, &item.Returns, &item.OnCredit, &item.Payments)
 			item.CreatedAt = item.CreatedAt.UTC()
 			return item, err
 		})

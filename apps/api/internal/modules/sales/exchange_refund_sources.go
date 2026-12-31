@@ -28,9 +28,21 @@ func refundOptionsForReceipt(ctx context.Context, tx pgx.Tx, tenantID, storeID, 
 }
 
 func exchangeRefundSources(ctx context.Context, tx pgx.Tx, tenantID, storeID, saleID string, returnIDs []string) ([]exchangeRefundSource, error) {
+	return queryRefundSources(ctx, tx, `SELECT r.id,r.source_exchange_id,1 FROM sale_returns r
+		WHERE r.tenant_id=$1 AND r.store_id=$2 AND r.sale_id=$3 AND r.id=ANY($4::text[]::uuid[]) AND r.source_exchange_id IS NOT NULL`,
+		tenantID, storeID, saleID, returnIDs)
+}
+
+// refundSourcesOfExchange is what a return of goods delivered in that exchange could be refunded from,
+// before the return exists.
+func refundSourcesOfExchange(ctx context.Context, tx pgx.Tx, tenantID, storeID, saleID, exchangeID string) ([]exchangeRefundSource, error) {
+	return queryRefundSources(ctx, tx, "SELECT $4::text::uuid,$4::text::uuid,1", tenantID, storeID, saleID, exchangeID)
+}
+
+// queryRefundSources walks from the seed exchanges ($4) back to the original sale.
+func queryRefundSources(ctx context.Context, tx pgx.Tx, seed string, args ...any) ([]exchangeRefundSource, error) {
 	rows, err := tx.Query(ctx, `WITH RECURSIVE chain(return_id, exchange_id, depth) AS (
-		SELECT r.id,r.source_exchange_id,1 FROM sale_returns r
-		WHERE r.tenant_id=$1 AND r.store_id=$2 AND r.sale_id=$3 AND r.id=ANY($4::text[]::uuid[]) AND r.source_exchange_id IS NOT NULL
+		`+seed+`
 		UNION ALL
 		SELECT c.return_id,r.source_exchange_id,c.depth+1 FROM chain c
 		JOIN sale_return_exchanges e ON e.tenant_id=$1 AND e.store_id=$2 AND e.sale_id=$3 AND e.id=c.exchange_id
@@ -43,7 +55,7 @@ func exchangeRefundSources(ctx context.Context, tx pgx.Tx, tenantID, storeID, sa
 	CROSS JOIN LATERAL (SELECT sum(amount) AS amount FROM sale_return_refund_charge_allocations
 		WHERE tenant_id=p.tenant_id AND exchange_id=p.exchange_id AND method=p.method) a
 	WHERE p.amount>COALESCE(a.amount,0)
-	ORDER BY c.return_id,c.depth,p.method`, tenantID, storeID, saleID, returnIDs)
+	ORDER BY c.return_id,c.depth,p.method`, args...)
 	if err != nil {
 		return nil, err
 	}

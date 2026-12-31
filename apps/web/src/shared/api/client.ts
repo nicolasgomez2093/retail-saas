@@ -408,7 +408,7 @@ export type ReturnHistory = {
   items: { variantId: string; product: string; sku: string; size: string; color: string; sold: number; returned: number; unitPrice: string }[];
 };
 export type SaleSummary = Pick<Sale, 'id' | 'number' | 'total' | 'currency' | 'createdAt'> & {
-  customer?: string | null; seller?: string | null; units?: number; products?: string; returns?: number; onCredit?: boolean;
+  customer?: string | null; seller?: string | null; units?: number; products?: string; exchanged?: string; returns?: number; onCredit?: boolean;
   /** Methods charged at checkout, including a reservation deposit. */
   payments?: SalePaymentMethod[];
 };
@@ -417,6 +417,8 @@ export type SaleHistoryFilters = { number: string; query: string; fromDate: stri
 export type SaleMethodFilter = '' | SalePaymentMethod | 'on_credit';
 /** One complete exchange or return, settled in a single server transaction. */
 export type ReturnOperationInput = {
+  /** The earlier exchange of the sale that delivered what comes back; without it, it was in the original sale. */
+  sourceExchangeId?: string;
   storeId: string; reason: string; items: ReturnQuantity[];
   /** direct: the replacements take exactly the value of what comes back (no charge, no refund). */
   exchange?: { locationId: string; items: SaleInput['items']; direct?: boolean };

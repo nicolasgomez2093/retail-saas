@@ -28,6 +28,9 @@ type ReturnOperationExchange struct {
 // ReturnOperationInput is one complete exchange or return: the goods that come
 // back, what the customer takes instead and how the difference is settled.
 type ReturnOperationInput struct {
+	// SourceExchangeID says that what comes back was delivered in that earlier exchange of the sale,
+	// not in the original sale.
+	SourceExchangeID *string                  `json:"sourceExchangeId,omitempty"`
 	StoreID          string                   `json:"storeId"`
 	Reason           string                   `json:"reason"`
 	Items            []ReturnQuantity         `json:"items"`
@@ -61,7 +64,7 @@ type normalizedOperation struct {
 }
 
 func normalizeOperation(saleID, key string, input ReturnOperationInput) (normalizedOperation, error) {
-	op := normalizedOperation{ret: ReturnInput{StoreID: input.StoreID, Reason: input.Reason, Items: input.Items}}
+	op := normalizedOperation{ret: ReturnInput{SourceExchangeID: input.SourceExchangeID, StoreID: input.StoreID, Reason: input.Reason, Items: input.Items}}
 	if err := normalizeReturnInput(saleID, key, &op.ret); err != nil {
 		return op, err
 	}
@@ -200,7 +203,7 @@ func settleOperation(ctx context.Context, tx pgx.Tx, actor auth.Identity, sessio
 // historical price, the replacement at the current price and how the
 // difference would be settled. It writes nothing.
 func (s Service) PreviewReturnOperation(ctx context.Context, actor auth.Identity, saleID string, input ReturnOperationInput) (ReturnPreview, error) {
-	ret := ReturnInput{StoreID: input.StoreID, Reason: "vista previa", Items: input.Items}
+	ret := ReturnInput{SourceExchangeID: input.SourceExchangeID, StoreID: input.StoreID, Reason: "vista previa", Items: input.Items}
 	if err := normalizeReturnInput(saleID, "preview", &ret); err != nil {
 		return ReturnPreview{}, err
 	}
@@ -223,9 +226,12 @@ func (s Service) PreviewReturnOperation(ctx context.Context, actor auth.Identity
 			return err
 		}
 		preview.Currency, preview.OutstandingDebt = history.Currency, history.OutstandingDebt
-		sold, err := returnableItems(ctx, tx, actor.TenantID, input.StoreID, saleID, nil)
+		sold, err := returnableItems(ctx, tx, actor.TenantID, input.StoreID, saleID, ret.SourceExchangeID)
 		if err != nil {
 			return err
+		}
+		if ret.SourceExchangeID != nil && len(sold) == 0 {
+			return ErrNotFound
 		}
 		left := make(map[string]ReturnableItem, len(sold))
 		for _, line := range sold {
@@ -278,6 +284,11 @@ func (s Service) PreviewReturnOperation(ctx context.Context, actor auth.Identity
 		preview.ReturnAmount, preview.ReplacementTotal, preview.Difference = money.Format(reference), money.Format(total), signed(difference)
 		preview.Charge, preview.DebtCredit, preview.Refund = money.Format(charge), money.Format(credit), money.Format(refund)
 		preview.RefundOptions, err = refundOptions(ctx, tx, actor.TenantID, input.StoreID, saleID)
+		if err != nil || ret.SourceExchangeID == nil {
+			return err
+		}
+		sources, err := refundSourcesOfExchange(ctx, tx, actor.TenantID, input.StoreID, saleID, *ret.SourceExchangeID)
+		preview.RefundOptions = combineRefundOptions(preview.RefundOptions, sources)
 		return err
 	})
 	return preview, err

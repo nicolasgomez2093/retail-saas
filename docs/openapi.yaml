@@ -3865,7 +3865,7 @@ paths:
           schema: {type: string, format: uuid}
         - name: q
           in: query
-          description: Coincidencia parcial con el cliente (ventas fiadas o de reservas) o el producto, o igualdad exacta con un SKU o un código de barras vendido.
+          description: Coincidencia parcial con el cliente (ventas fiadas o de reservas) o el producto, o igualdad exacta con un SKU o un código de barras. Busca en lo vendido y en lo entregado en los cambios de la venta.
           schema: {type: string, maxLength: 120}
         - name: from_date
           in: query
@@ -6100,6 +6100,7 @@ components:
         seller: {type: [string, 'null'], description: Nombre del vendedor el día de la venta; nulo si la venta no lo tiene.}
         units: {type: integer, minimum: 0}
         products: {type: string, description: 'Nombres de los productos vendidos, separados por coma.'}
+        exchanged: {type: string, description: 'Nombres de los productos que se llevó en los cambios de la venta, separados por coma.'}
         returns: {type: integer, minimum: 0, description: Cantidad de cambios y devoluciones vinculados.}
         onCredit: {type: boolean}
         payments:
@@ -6112,6 +6113,7 @@ components:
       required: [storeId, reason, items]
       description: Un cambio o devolución completo. Todo el importe de lo que vuelve se resuelve en la misma operación con el reemplazo, el cobro de la diferencia, el descuento del fiado o el reintegro.
       properties:
+        sourceExchangeId: {type: string, format: uuid, description: 'Cambio anterior de la misma venta en el que se entregó lo que vuelve. Sin este dato, lo que vuelve es de la venta original.'}
         storeId: {type: string, format: uuid}
         reason: {type: string, minLength: 1, maxLength: 300}
         items:
