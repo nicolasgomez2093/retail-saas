@@ -1,13 +1,14 @@
 import { HeadSlot } from '../../shared/ui/HeadSlot';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, type CashRegisters, type Customer, type Receivable, type SalePaymentMethod } from '../../shared/api/client';
+import { api, ApiError, type CashRegisters, type Customer, type CustomerCredit, type Receivable, type SalePaymentMethod } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import { CustomerAccount } from './CustomerAccount';
 import { CustomerFacts, CustomerFields, WholesaleTag, customerSaveError, readCustomer } from './CustomerPicker';
+import { CustomerCreditPanel } from './CustomerCreditPanel';
 import { paymentLabels, paymentMethods } from './SalePayments';
 import { currencyLabel, posPrice } from './priceDisplay';
 
-type Row = { id: string; name: string; phone: string; owes: string; customer?: Customer };
+type Row = { id: string; name: string; phone: string; owes: string; credit?: string; customer?: Customer };
 type Shared = {
   storeId: string; registers: CashRegisters; revision: number; disabled: boolean; ticketBusy: boolean;
   onTicket: (id: string, opener: HTMLButtonElement) => void; onPending: (locked: boolean) => void; onCollected: () => void;
@@ -18,7 +19,7 @@ const initials = (name: string) => name.trim().split(/\s+/).map((word) => word[0
 
 /** Clientes: who they are on the left, the chosen one (with what they owe and a way to pay it) on the right. */
 export function CustomersDirectory({ active, ...shared }: Shared & { active: boolean }) {
-  const { storeId, revision, disabled } = shared;
+  const { storeId, registers, revision, disabled } = shared;
   const [filter, setFilter] = useState<'all' | 'owe'>('all');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -55,6 +56,7 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
       ? api.customers(storeId, query, offset, true).then((page) => {
         const balances = new Map(page.summaries?.map((entry) => [entry.customerId, entry.balances]));
         return { hasMore: page.hasMore, rows: page.items.map((customer): Row => ({ id: customer.id, name: customer.name, phone: customer.phone, customer,
+          credit: customer.storeCredit && minorUnits(customer.storeCredit) > 0n ? money(registers.currency, minorUnits(customer.storeCredit)) : '',
           owes: (balances.get(customer.id) ?? []).filter((entry) => minorUnits(entry.amount) > 0n).map((entry) => money(entry.currency, minorUnits(entry.amount))).join(' · ') })) };
       })
       : api.receivables(storeId, { status: 'pending', query }, offset).then((page) => {
@@ -70,7 +72,7 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
     void load.then((result) => { if (live) setList({ key, ...result }); })
       .catch((cause: unknown) => { if (live) setList({ key, error: cause instanceof Error ? cause.message : 'No pudimos cargar los clientes.' }); });
     return () => { live = false; };
-  }, [active, filter, key, offset, query, storeId]);
+  }, [active, filter, key, offset, query, registers.currency, storeId]);
 
   // Open the first customer so the right side never sits empty on a wide screen.
   const rows = current?.rows;
@@ -126,6 +128,7 @@ export function CustomersDirectory({ active, ...shared }: Shared & { active: boo
             <span className="cd-avatar" aria-hidden="true">{initials(row.name)}</span>
             <span className="cd-who"><b>{row.name}</b>{row.phone && <small>{row.phone}</small>}<WholesaleTag customer={row.customer} /></span>
             {row.owes && <span className="cd-owes">Debe {row.owes}</span>}
+            {row.credit && <span className="cd-owes cd-credit">A favor {row.credit}</span>}
           </button>
         </li>)}</ul>)}
       {current?.rows && (offset > 0 || current.hasMore) && <nav className="cd-pager" aria-label="Páginas de clientes">
@@ -158,6 +161,15 @@ function CustomerCard({ person, refresh, storeId, registers, revision, disabled,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [paid, setPaid] = useState('');
+  const [credit, setCredit] = useState<CustomerCredit | null>(null);
+  const [creditError, setCreditError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    void api.customerCredit(storeId, person.id).then((found) => { if (live) { setCredit(found); setCreditError(''); } })
+      .catch((cause: unknown) => { if (live) setCreditError(cause instanceof Error ? cause.message : 'No pudimos ver el saldo a favor.'); });
+    return () => { live = false; };
+  }, [storeId, person.id, refresh, revision]);
 
   useEffect(() => {
     if (person.customer) return;
@@ -200,7 +212,10 @@ function CustomerCard({ person, refresh, storeId, registers, revision, disabled,
         <button type="button" className="cd-link" onClick={() => { setEditing(false); setError(''); }}>Cancelar</button></div>
     </form> : customer && (customer.email || customer.document || customer.address) ? <CustomerFacts customer={{ ...customer, phone: '' }} /> : null}
     {paid && <p className="cd-note ok" role="status"><b>{paid}</b></p>}
-    <CustomerPayment key={revision + ':' + refresh} customerId={person.id} storeId={storeId} registers={registers} disabled={disabled} onPending={onPending}
+    {creditError && <p role="alert">{creditError}</p>}
+    {credit && <CustomerCreditPanel customerId={person.id} storeId={storeId} timezone={registers.timezone} credit={credit} disabled={disabled} onPending={onPending}
+      onChanged={(found) => { setCredit(found); onCollected(); }} />}
+    <CustomerPayment credit={credit ? minorUnits(credit.balance) : 0n} key={revision + ':' + refresh} customerId={person.id} storeId={storeId} registers={registers} disabled={disabled} onPending={onPending}
       onPaid={(text) => { setPaid(text); onCollected(); }} onStart={() => setPaid('')} />
     <CustomerAccount customer={customer ?? { id: person.id, name: person.name, phone: '', email: '', address: '', document: '' }} storeId={storeId} registers={registers}
       revision={revision + refresh} disabled={disabled} ticketBusy={ticketBusy} onTicket={onTicket} onPending={onPending} onCollected={onCollected} compact />
@@ -210,8 +225,9 @@ function CustomerCard({ person, refresh, storeId, registers, revision, disabled,
 type Step = { receivable: Receivable; amount: string; key: string; done: boolean };
 
 /** «¿Cuánto paga hoy?»: one payment spread over the customer's fiados, oldest first. */
-function CustomerPayment({ customerId, storeId, registers, disabled, onPending, onPaid, onStart }: {
-  customerId: string; storeId: string; registers: CashRegisters; disabled: boolean; onPending: (locked: boolean) => void; onPaid: (text: string) => void; onStart: () => void;
+function CustomerPayment({ credit, customerId, storeId, registers, disabled, onPending, onPaid, onStart }: {
+  /** Balance in favour, offered as one more way to pay. */
+  credit: bigint; customerId: string; storeId: string; registers: CashRegisters; disabled: boolean; onPending: (locked: boolean) => void; onPaid: (text: string) => void; onStart: () => void;
 }) {
   const [debts, setDebts] = useState<Receivable[] | null>(null);
   const [error, setError] = useState('');
@@ -243,6 +259,7 @@ function CustomerPayment({ customerId, storeId, registers, disabled, onPending, 
     try { amount = other.trim() ? minorUnits(decimalInput(other)) : 0n; } catch { amount = 0n; amountError = 'Escribí un monto válido.'; }
     if (amount > total) amountError = 'Es más de lo que debe.';
   }
+  if (!amountError && method === 'store_credit' && amount > credit) amountError = 'Tiene ' + money(currency, credit) + ' a favor: poné ese monto o menos en «Otro monto».';
   const ready = !amountError && amount > 0n && amount <= total && Boolean(session) && !disabled;
 
   async function run(steps: Step[]) {
@@ -305,7 +322,7 @@ function CustomerPayment({ customerId, storeId, registers, disabled, onPending, 
       onChange={(event) => setOther(event.target.value)} placeholder="0" /></label>}
     {amountError && <p className="cd-warn">{amountError}</p>}
     <div className="cd-pills" role="group" aria-label="Cómo paga">
-      {paymentMethods.map((value) => <button key={value} type="button" aria-pressed={method === value} disabled={locked} onClick={() => setMethod(value)}>{paymentLabels[value]}</button>)}
+      {[...paymentMethods, ...(credit > 0n ? ['store_credit' as const] : [])].map((value) => <button key={value} type="button" aria-pressed={method === value} disabled={locked} onClick={() => setMethod(value)}>{paymentLabels[value]}</button>)}
     </div>
     {sessions.length > 1 && <label className="cd-select">Caja<select value={session} disabled={locked} onChange={(event) => setSession(event.target.value)}>
       {sessions.map((register) => <option key={register.id} value={register.openSessionId ?? ''}>{register.name}</option>)}</select></label>}

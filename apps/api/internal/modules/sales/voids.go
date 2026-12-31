@@ -122,6 +122,7 @@ func removeSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id
 		'refunds', (SELECT coalesce(jsonb_agg(to_jsonb(r)),'[]') FROM sale_return_refunds r WHERE r.tenant_id=$1 AND r.sale_id=$2),
 		'receivables', (SELECT coalesce(jsonb_agg(to_jsonb(r)),'[]') FROM receivables r WHERE r.tenant_id=$1 AND r.sale_id=$2),
 		'stockMovements', (SELECT coalesce(jsonb_agg(to_jsonb(m)),'[]') FROM stock_movements m WHERE m.tenant_id=$1 AND m.sale_id=$2),
+		'customerCredit', (SELECT coalesce(jsonb_agg(to_jsonb(m)),'[]') FROM customer_credit_movements m WHERE m.tenant_id=$1 AND m.sale_id=$2),
 		'cashMovements', (SELECT coalesce(jsonb_agg(to_jsonb(m)),'[]') FROM cash_movements m WHERE m.tenant_id=$1 AND m.sale_id=$2))`,
 		actor.TenantID, id).Scan(&removed.Snapshot); err != nil {
 		return removed, err
@@ -139,6 +140,9 @@ func removeSale(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, id
 		if errors.As(err, &check) && check.Code == "23514" {
 			return removed, ErrVoidStock
 		}
+		return removed, err
+	}
+	if err := removeSaleCredit(ctx, tx, actor.TenantID, id); err != nil {
 		return removed, err
 	}
 	for _, statement := range []string{

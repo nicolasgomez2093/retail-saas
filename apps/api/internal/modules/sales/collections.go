@@ -62,6 +62,7 @@ type CollectionEntry struct {
 }
 
 // collectionLines: $1 tenant, $2 store, $3 supervise, $4 user, $5 from date, $6 to date, $7 timezone, $8 method.
+// A customer's credit is left out: that money was collected when it was first paid.
 // Sale payments follow the sale's cash session; every other movement follows its own session.
 const collectionLines = `WITH money AS (
 		SELECT 'sale' AS source,sp.method,sp.amount,s.created_at AS happened_at,s.currency,s.id AS sale_id,s.sale_number,
@@ -93,7 +94,7 @@ const collectionLines = `WITH money AS (
 		WHERE f.tenant_id=$1 AND f.store_id=$2
 	), scoped AS (
 		SELECT m.* FROM money m JOIN cash_sessions cs ON (cs.tenant_id,cs.id)=($1,m.session_id)
-		WHERE ($3 OR cs.opened_by=$4)
+		WHERE ($3 OR cs.opened_by=$4) AND m.method<>'store_credit'
 		AND ($5::text='' OR (m.happened_at AT TIME ZONE $7)::date >= NULLIF($5,'')::date)
 		AND ($6::text='' OR (m.happened_at AT TIME ZONE $7)::date <= NULLIF($6,'')::date)
 		AND ($8::text='' OR m.method=$8)
@@ -101,7 +102,7 @@ const collectionLines = `WITH money AS (
 
 func (s Service) Collections(ctx context.Context, actor auth.Identity, storeID string, filter CollectionsFilter) (CollectionsReport, error) {
 	if !validID(storeID) || filter.Limit < 1 || filter.Limit > 100 || filter.Offset < 0 || filter.Offset > 100000 ||
-		filter.Method == "on_credit" || !validSaleMethod(filter.Method) || !validDateRange(filter.FromDate, filter.ToDate) {
+		filter.Method == "on_credit" || filter.Method == storeCredit || !validSaleMethod(filter.Method) || !validDateRange(filter.FromDate, filter.ToDate) {
 		return CollectionsReport{}, ErrReportInvalid
 	}
 	var result CollectionsReport

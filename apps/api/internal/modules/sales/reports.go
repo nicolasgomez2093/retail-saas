@@ -27,7 +27,7 @@ type SalesMarginFilter struct {
 // validSaleMethod accepts the checkout methods and on_credit; empty means every sale.
 func validSaleMethod(method string) bool {
 	switch method {
-	case "", "cash", "debit", "credit", "transfer", "qr", "on_credit":
+	case "", "cash", "debit", "credit", "transfer", "qr", "on_credit", storeCredit:
 		return true
 	}
 	return false

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 
 import { api, ApiError, type Supplier, type SupplierBalance, type SupplierInput, type SupplierPage } from '../../shared/api/client';
@@ -223,7 +224,8 @@ export function SupplierDialog({ supplier, initialName = '', initialTaxId = '', 
     setDraft((value) => ({ ...value, [field]: event.target.value }));
     if (field === 'name') setHomonym(null);
   };
-  return <dialog ref={dialog} className="pu-dialog" aria-labelledby={uid + 'title'} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!saving) onClose(); }}>
+  // Out of the page's tree: opened from an order, its form would sit inside another and the browser reloads the page.
+  return createPortal(<dialog ref={dialog} className="pu-dialog" aria-labelledby={uid + 'title'} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); if (!saving) onClose(); }}>
     <header><h2 id={uid + 'title'}>{supplier ? 'Editar proveedor' : 'Nuevo proveedor'}</h2>
       <button type="button" className="pu-close" aria-label="Cerrar" disabled={saving} onClick={onClose}>×</button></header>
     <form id={uid + 'form'} className="pu-dialog-body" onSubmit={submit} noValidate>
@@ -262,7 +264,7 @@ export function SupplierDialog({ supplier, initialName = '', initialTaxId = '', 
       <button type="button" className="pu-btn" disabled={saving} onClick={onClose}>Cancelar</button>
       <button type="submit" form={uid + 'form'} className="pu-btn primary" disabled={saving}>{saving ? 'Guardando…' : supplier ? 'Guardar cambios' : 'Registrar proveedor'}</button>
     </footer>
-  </dialog>;
+  </dialog>, document.querySelector('main.app-shell') ?? document.body);
 }
 
 function message(cause: unknown) {

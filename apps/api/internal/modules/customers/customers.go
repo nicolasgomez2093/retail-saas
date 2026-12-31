@@ -30,6 +30,8 @@ type Customer struct {
 	Document string `json:"document"`
 	// Wholesale customers pay with the wholesale percents of each payment method.
 	Wholesale bool `json:"wholesale"`
+	// StoreCredit is the balance in favour of the customer (see sales.CustomerCredit).
+	StoreCredit string `json:"storeCredit"`
 }
 
 // Input creates or edits a customer. Email, Address and Document are optional: on an edit, a field left out
@@ -45,7 +47,8 @@ type Input struct {
 	Wholesale *bool `json:"wholesale"`
 }
 
-const columns = "id,name,phone,email,address,document,wholesale"
+const columns = `id,name,phone,email,address,document,wholesale,(SELECT coalesce(sum(m.amount),0.00)::text
+	FROM customer_credit_movements m WHERE (m.tenant_id,m.customer_id)=(customers.tenant_id,customers.id))`
 
 type details struct {
 	name, phone              string
@@ -125,7 +128,7 @@ func orEmpty(value *string) string {
 }
 
 func scan(row pgx.Row, customer *Customer) error {
-	return row.Scan(&customer.ID, &customer.Name, &customer.Phone, &customer.Email, &customer.Address, &customer.Document, &customer.Wholesale)
+	return row.Scan(&customer.ID, &customer.Name, &customer.Phone, &customer.Email, &customer.Address, &customer.Document, &customer.Wholesale, &customer.StoreCredit)
 }
 
 type Balance struct {

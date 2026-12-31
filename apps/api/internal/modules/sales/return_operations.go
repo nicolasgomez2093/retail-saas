@@ -94,11 +94,11 @@ func normalizeOperation(saleID, key string, input ReturnOperationInput) (normali
 			input.DebtCreditAmount, op.credit = &canonical, credit
 		}
 		if input.Refund != nil {
-			refund := ReturnRefundInput{StoreID: input.StoreID, SessionID: input.Refund.SessionID, Payments: input.Refund.Payments}
+			refund := ReturnRefundInput{StoreID: input.StoreID, SessionID: input.Refund.SessionID, Payments: input.Refund.Payments, CustomerID: input.Refund.CustomerID}
 			if !validID(refund.SessionID) || len(refund.Payments) == 0 || normalizeRefundInput(&refund) != nil {
 				return op, ErrRefundInvalid
 			}
-			input.Refund = &ExchangeRefundInput{SessionID: refund.SessionID, Payments: refund.Payments}
+			input.Refund = &ExchangeRefundInput{SessionID: refund.SessionID, Payments: refund.Payments, CustomerID: refund.CustomerID}
 			op.refund = &refund
 		}
 	}

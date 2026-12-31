@@ -20,6 +20,8 @@ function describe(kind: string, detail: CashEntryDetail | undefined, reason: str
     case 'deposit': return { title: 'Seña de ' + (customer || 'cliente sin nombre'), lines: [sale ? 'Ya entregada en la ' + sale : 'Reserva', products] };
     case 'exchange': return { title: 'Diferencia por cambio en la ' + sale, lines: [customer, returned && 'Devolvió: ' + returned, products && 'Se llevó: ' + products] };
     case 'refund': return { title: 'Devolución de la ' + sale, lines: [customer, returned && 'Devolvió: ' + returned] };
+    case 'credit_left': return { title: 'Quedó a favor de ' + (customer || 'cliente sin nombre'), lines: ['Por la ' + sale, returned && 'Devolvió: ' + returned] };
+    case 'credit_fiado': return { title: (customer || 'Cliente sin nombre') + ' pagó fiado con su saldo a favor', lines: ['De la ' + sale, products] };
     case 'manual_in': return { title: reason, lines: ['Pusieron plata en la caja'] };
     case 'manual_out': return { title: reason, lines: ['Sacaron plata de la caja'] };
     default: return { title: reason, lines: [] };
@@ -113,7 +115,7 @@ function EntryList({ storeId, sessionId, method, revision, display, dates }: Sho
     {error && <p role="alert">{error} <button type="button" className="cash-entry-link" onClick={() => setRetry((value) => value + 1)}>Reintentar</button></p>}
     {!page && !error && <p role="status" className="cash-detail-empty">Buscando el detalle…</p>}
     {page && <ul className="cash-entries">
-      {page.items.map((item, index) => <EntryLine key={index} kind={item.kind} amount={item.amount} createdAt={item.createdAt} detail={item.detail} display={display} dates={dates} />)}
+      {page.items.map((item, index) => <EntryLine key={index} kind={method !== 'store_credit' ? item.kind : item.kind === 'refund' ? 'credit_left' : item.kind === 'receivable' ? 'credit_fiado' : item.kind} amount={item.amount} createdAt={item.createdAt} detail={item.detail} display={display} dates={dates} />)}
     </ul>}
     {page?.hasMore && <button type="button" className="cash-secondary" disabled={busy} onClick={() => void more()}>Ver más</button>}
   </>;

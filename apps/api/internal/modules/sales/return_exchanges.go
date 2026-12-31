@@ -58,6 +58,8 @@ type ExchangeChargeInput struct {
 type ExchangeRefundInput struct {
 	SessionID string    `json:"cashSessionId"`
 	Payments  []Payment `json:"payments"`
+	// CustomerID holds the part left as credit, as in ReturnRefundInput.
+	CustomerID string `json:"customerId,omitempty"`
 }
 
 type ExchangeChargePayment struct {
@@ -108,8 +110,8 @@ const exchangeReturnedQuantities = `(SELECT jsonb_object_agg(returned.variant_id
 
 const exchangeCharge = `(SELECT jsonb_strip_nulls(jsonb_build_object('cashSessionId',p.cash_session_id,'method',p.method,
 	'amount',p.amount::text,'cashReceived',p.cash_received::text,'change',p.change_amount::text,
-	'payments',(SELECT jsonb_agg(jsonb_build_object('method',part.method,'amount',part.amount::text,
-	    'cashReceived',part.cash_received::text,'change',part.change_amount::text) ORDER BY part.method)
+	'payments',(SELECT coalesce(jsonb_agg(jsonb_build_object('method',part.method,'amount',part.amount::text,
+	    'cashReceived',part.cash_received::text,'change',part.change_amount::text) ORDER BY part.method),'[]')
 	FROM sale_return_exchange_charge_payments part WHERE (part.tenant_id,part.exchange_id)=(p.tenant_id,p.exchange_id))))
 	FROM sale_return_exchange_charges p WHERE (p.tenant_id,p.exchange_id)=(e.tenant_id,e.id))`
 
@@ -155,7 +157,7 @@ func (s Service) AddReturnExchange(ctx context.Context, actor auth.Identity, sal
 	return result, err
 }
 
-func postExchangeCharge(ctx context.Context, tx pgx.Tx, actor auth.Identity, session cash.Session, saleID, exchangeID string,
+func postExchangeCharge(ctx context.Context, tx pgx.Tx, actor auth.Identity, session cash.Session, storeID, saleID, exchangeID, customerID string,
 	difference int64, payments []appliedPayment) error {
 	var method, received, change *string
 	// A single payment that covers the whole difference is summarized on the charge; a down payment of a
@@ -184,6 +186,16 @@ func postExchangeCharge(ctx context.Context, tx pgx.Tx, actor auth.Identity, ses
 				return err
 			}
 		}
+		if payment.Method == storeCredit {
+			holder, _, err := customerOrBuyer(ctx, tx, actor.TenantID, storeID, saleID, customerID, ErrCreditHolder)
+			if err != nil {
+				return err
+			}
+			amount, _ := money.Parse(payment.Amount)
+			if err := spendCredit(ctx, tx, actor, storeID, holder, saleID, nil, &exchangeID, amount); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -191,17 +203,7 @@ func postExchangeCharge(ctx context.Context, tx pgx.Tx, actor auth.Identity, ses
 // postExchangeCredit leaves the unpaid part of an exchange difference as a fiado of the customer: the one
 // chosen, or else the customer of the original sale.
 func postExchangeCredit(ctx context.Context, tx pgx.Tx, actor auth.Identity, storeID, saleID, exchangeID, customerID string, amount int64) error {
-	var id, name string
-	err := tx.QueryRow(ctx, `SELECT c.id::text,c.name FROM customers c
-		WHERE c.tenant_id=$1 AND c.store_id=$2 AND c.id=coalesce(NULLIF($3,'')::uuid,
-			(SELECT s.customer_id FROM sales s WHERE s.tenant_id=$1 AND s.store_id=$2 AND s.id=$4))`,
-		actor.TenantID, storeID, customerID, saleID).Scan(&id, &name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		if customerID != "" {
-			return ErrCustomerNotFound
-		}
-		return ErrCustomerRequired
-	}
+	id, name, err := customerOrBuyer(ctx, tx, actor.TenantID, storeID, saleID, customerID, ErrCustomerRequired)
 	if err != nil {
 		return err
 	}
@@ -356,7 +358,7 @@ func postExchange(ctx context.Context, tx pgx.Tx, actor auth.Identity, session *
 			}
 		}
 		if input.Charge != nil {
-			if err := postExchangeCharge(ctx, tx, actor, *session, saleID, exchangeID, difference, applied); err != nil {
+			if err := postExchangeCharge(ctx, tx, actor, *session, input.StoreID, saleID, exchangeID, input.Charge.CustomerID, difference, applied); err != nil {
 				return err
 			}
 			if input.Charge.OnCredit {
@@ -374,7 +376,7 @@ func postExchange(ctx context.Context, tx pgx.Tx, actor auth.Identity, session *
 		}
 		if input.Refund != nil {
 			if _, err := postReturnRefund(ctx, tx, actor, *session, input.StoreID, saleID, returnID,
-				"exchange-refund:"+exchangeID, money.Format(refundAmount), refundParts, cashRefund, refundSources); err != nil {
+				"exchange-refund:"+exchangeID, money.Format(refundAmount), refundParts, cashRefund, refundSources, input.Refund.CustomerID); err != nil {
 				return err
 			}
 		}
@@ -401,14 +403,16 @@ func normalizeExchangeInput(input *ReturnExchangeInput) (int64, []PaymentInput, 
 		charge := *input.Charge
 		split := charge.Payments != nil || charge.OnCredit && charge.Method == ""
 		if !validID(charge.SessionID) || (split && (charge.Method != "" || charge.Amount != "" || charge.CashReceived != nil)) ||
-			charge.CustomerID != "" && (!charge.OnCredit || !validID(charge.CustomerID)) {
+			charge.CustomerID != "" && !validID(charge.CustomerID) {
 			return 0, nil, ErrExchangeInvalid
 		}
 		paymentInput := Input{Payments: charge.Payments, OnCredit: charge.OnCredit}
 		if !split {
 			paymentInput.Payments = []PaymentInput{charge.PaymentInput}
 		}
-		if normalizePaymentInput(&paymentInput) != nil {
+		usesCredit := func(payment PaymentInput) bool { return payment.Method == storeCredit }
+		if normalizePaymentInput(&paymentInput) != nil ||
+			charge.CustomerID != "" && !charge.OnCredit && !slices.ContainsFunc(paymentInput.Payments, usesCredit) {
 			return 0, nil, ErrExchangeInvalid
 		}
 		chargePayments = paymentInput.Payments
@@ -424,7 +428,7 @@ func normalizeExchangeInput(input *ReturnExchangeInput) (int64, []PaymentInput, 
 	}
 	if input.Refund != nil {
 		refund := *input.Refund
-		refundInput := ReturnRefundInput{Payments: refund.Payments}
+		refundInput := ReturnRefundInput{Payments: refund.Payments, CustomerID: refund.CustomerID}
 		if input.Charge != nil || !validID(refund.SessionID) || len(refund.Payments) == 0 || normalizeRefundInput(&refundInput) != nil {
 			return 0, nil, ErrExchangeInvalid
 		}

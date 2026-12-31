@@ -39,7 +39,8 @@ func refundSourcesOfExchange(ctx context.Context, tx pgx.Tx, tenantID, storeID, 
 	return queryRefundSources(ctx, tx, "SELECT $4::text::uuid,$4::text::uuid,1", tenantID, storeID, saleID, exchangeID)
 }
 
-// queryRefundSources walks from the seed exchanges ($4) back to the original sale.
+// queryRefundSources walks from the seed exchanges ($4) back to the original sale. What was paid with credit is left
+// out: it goes back as credit, never as money.
 func queryRefundSources(ctx context.Context, tx pgx.Tx, seed string, args ...any) ([]exchangeRefundSource, error) {
 	rows, err := tx.Query(ctx, `WITH RECURSIVE chain(return_id, exchange_id, depth) AS (
 		`+seed+`
@@ -54,7 +55,7 @@ func queryRefundSources(ctx context.Context, tx pgx.Tx, seed string, args ...any
 	JOIN sale_return_exchange_charge_payments p ON p.tenant_id=$1 AND p.exchange_id=c.exchange_id
 	CROSS JOIN LATERAL (SELECT sum(amount) AS amount FROM sale_return_refund_charge_allocations
 		WHERE tenant_id=p.tenant_id AND exchange_id=p.exchange_id AND method=p.method) a
-	WHERE p.amount>COALESCE(a.amount,0)
+	WHERE p.amount>COALESCE(a.amount,0) AND p.method<>'store_credit'
 	ORDER BY c.return_id,c.depth,p.method`, args...)
 	if err != nil {
 		return nil, err

@@ -21,7 +21,8 @@ type SessionSummary struct {
 }
 
 // MethodTotal is the net money of the session in one payment method: sales, credit payments, deposits and
-// exchange charges, minus refunds.
+// exchange charges, minus refunds. "store_credit" is what customers used of their credit minus what was left to them:
+// it is not money of the register.
 type MethodTotal struct {
 	Method   string `json:"method"`
 	Amount   string `json:"amount"`

@@ -2513,7 +2513,7 @@ paths:
                       type: object
                       required: [method, amount, refunded]
                       properties:
-                        method: {type: string, enum: [cash, transfer, debit, credit, qr]}
+                        method: {type: string, enum: [cash, transfer, debit, credit, qr, store_credit]}
                         amount: {type: string, description: Neto cobrado con ese medio.}
                         refunded: {type: string, description: 'Devuelto con ese medio, ya descontado del neto.'}
                   cash:
@@ -2544,7 +2544,7 @@ paths:
         - name: method
           in: query
           required: true
-          schema: {type: string, enum: [cash, transfer, debit, credit, qr, on_credit]}
+          schema: {type: string, enum: [cash, transfer, debit, credit, qr, on_credit, store_credit]}
         - name: offset
           in: query
           schema: {type: integer, minimum: 0, maximum: 100000, default: 0}
@@ -3524,6 +3524,71 @@ paths:
         '403': {$ref: '#/components/responses/Error'}
         '404': {$ref: '#/components/responses/Error'}
         '500': {$ref: '#/components/responses/Error'}
+  /api/v1/customers/{id}/credit:
+    get:
+      operationId: getCustomerCredit
+      summary: Saldo a favor de un cliente y sus movimientos, del más reciente al más antiguo.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/InventoryStoreQuery'
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 100000, default: 0}
+      responses:
+        '200':
+          description: Saldo y movimientos.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerCredit'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
+    post:
+      operationId: adjustCustomerCredit
+      summary: Dar o quitar saldo a favor a mano, con un motivo (un sorteo, un regalo).
+      description: Requiere el permiso sales:edit (dueño). No mueve la caja. Repetir la clave no repite el movimiento.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_.-]{1,128}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [storeId, amount, reason]
+              properties:
+                storeId: {type: string, format: uuid}
+                amount: {$ref: '#/components/schemas/CashAmount'}
+                remove: {type: boolean, default: false, description: Quita en vez de dar. No puede superar el saldo.}
+                reason: {type: string, minLength: 1, maxLength: 200}
+      responses:
+        '201':
+          description: Saldo actualizado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerCredit'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '500': {$ref: '#/components/responses/Error'}
   /api/v1/receivables:
     get:
       operationId: listReceivables
@@ -4458,10 +4523,11 @@ paths:
                   $ref: '#/components/schemas/SalePaymentMethod'
                   default: cash
                   description: Medio original de una venta de un solo medio. Si se omiten method y payments, se interpreta efectivo.
+                customerId: {type: string, format: uuid, description: 'A quién le queda la parte con método store_credit. Sin él, al cliente de la venta.'}
                 payments:
                   type: array
                   minItems: 1
-                  maxItems: 5
+                  maxItems: 6
                   description: Desglose explícito obligatorio en ventas fiadas o con varios medios de pago.
                   items: {$ref: '#/components/schemas/RefundAllocation'}
       responses:
@@ -4579,7 +4645,7 @@ paths:
                     onCredit:
                       const: true
                       description: 'Lo que no cubren los pagos (entrega opcional) queda como fiado del cliente: customerId, o el cliente de la venta original. Sin cliente responde 400 sale_customer_required.'
-                    customerId: {type: string, format: uuid, description: Solo con onCredit.}
+                    customerId: {type: string, format: uuid, description: 'Con onCredit, a quién se le fía; con un pago store_credit, de quién es el saldo.'}
                     method: {$ref: '#/components/schemas/SalePaymentMethod'}
                     amount: {$ref: '#/components/schemas/CashAmount'}
                     cashReceived: {$ref: '#/components/schemas/CashAmount'}
@@ -4606,10 +4672,11 @@ paths:
                   required: [cashSessionId, payments]
                   properties:
                     cashSessionId: {type: string, format: uuid}
+                    customerId: {type: string, format: uuid, description: 'A quién le queda la parte con método store_credit. Sin él, al cliente de la venta.'}
                     payments:
                       type: array
                       minItems: 1
-                      maxItems: 5
+                      maxItems: 6
                       description: Importes reintegrados por los medios de cobro. Deben sumar la diferencia menos la compensación y respetar el saldo disponible por medio.
                       items: {$ref: '#/components/schemas/RefundAllocation'}
       responses:
@@ -5796,6 +5863,28 @@ components:
         email: {type: string}
         address: {type: string}
         document: {type: string}
+        storeCredit: {type: string, description: Saldo a favor del cliente.}
+    CustomerCredit:
+      type: object
+      required: [currency, balance, items, hasMore, canAdjust]
+      properties:
+        currency: {type: string}
+        balance: {type: string, description: Suma de todos los movimientos.}
+        hasMore: {type: boolean}
+        canAdjust: {type: boolean, description: Quien consulta puede dar o quitar saldo a mano.}
+        items:
+          type: array
+          items:
+            type: object
+            required: [kind, amount, saleId, saleNumber, reason, recordedBy, createdAt]
+            properties:
+              kind: {type: string, enum: [return, sale, receivable, exchange, manual], description: 'Quedó de un cambio o devolución, pagó una venta, pagó un fiado, pagó la diferencia de un cambio o se dio o quitó a mano.'}
+              amount: {type: string, description: Negativo cuando se usa o se quita.}
+              saleId: {type: [string, 'null'], format: uuid}
+              saleNumber: {type: [string, 'null']}
+              reason: {type: string, description: 'Motivo del movimiento a mano; vacío en los demás.'}
+              recordedBy: {type: string}
+              createdAt: {type: string, format: date-time}
     SaleCredit:
       type: object
       required: [id, customerId, customerName, originalAmount]
@@ -6080,6 +6169,7 @@ components:
           oneOf:
             - $ref: '#/components/schemas/SalePaymentMethod'
             - type: 'null'
+        creditCustomer: {type: [string, 'null'], description: A quién le quedó la parte dejada como saldo a favor.}
         payments:
           type: array
           minItems: 1
@@ -6106,7 +6196,7 @@ components:
         payments:
           type: array
           description: Medios cobrados al confirmar, incluida la seña de una reserva. Vacío para una venta fiada sin pago.
-          items: {type: string, enum: [cash, transfer, debit, credit, qr]}
+          items: {type: string, enum: [cash, transfer, debit, credit, qr, store_credit]}
     ReturnOperationInput:
       type: object
       additionalProperties: false
@@ -6154,10 +6244,11 @@ components:
           required: [cashSessionId, payments]
           properties:
             cashSessionId: {type: string, format: uuid}
+            customerId: {type: string, format: uuid, description: 'A quién le queda la parte con método store_credit. Sin él, al cliente de la venta.'}
             payments:
               type: array
               minItems: 1
-              maxItems: 5
+              maxItems: 6
               items:
                 type: object
                 required: [method, amount]
@@ -6349,7 +6440,8 @@ components:
               subtotal: {$ref: '#/components/schemas/CashAmount'}
     SalePaymentMethod:
       type: string
-      enum: [cash, transfer, debit, credit, qr]
+      description: 'store_credit usa, o deja en un reintegro, el saldo a favor del cliente. No es dinero de la caja y no se admite para señas.'
+      enum: [cash, transfer, debit, credit, qr, store_credit]
     CashAmount:
       type: string
       pattern: '^(0|[1-9][0-9]{0,15})(\.[0-9]{1,2})?$'

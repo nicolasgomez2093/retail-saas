@@ -56,6 +56,23 @@ func registerSales(router *gin.RouterGroup, db *pgxpool.Pool, authService *auth.
 			respondSale(c, http.StatusCreated, result, err)
 		}
 	}))
+	router.GET("/customers/:id/credit", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "20"))
+		offset, offsetErr := strconv.Atoi(c.DefaultQuery("offset", "0"))
+		if limitErr != nil || offsetErr != nil {
+			fail(c, 400, "invalid_request", sales.ErrInvalid.Error())
+			return
+		}
+		result, err := svc.CustomerCredit(c.Request.Context(), actor, c.Query("store_id"), c.Param("id"), limit, offset)
+		respondSale(c, http.StatusOK, result, err)
+	}))
+	router.POST("/customers/:id/credit", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
+		var input sales.CustomerCreditInput
+		if readAdminJSON(c, &input) {
+			result, err := svc.AdjustCustomerCredit(c.Request.Context(), actor, c.Param("id"), c.GetHeader("Idempotency-Key"), input)
+			respondSale(c, http.StatusCreated, result, err)
+		}
+	}))
 	router.GET("/receivables", authenticated(authService, func(c *gin.Context, actor auth.Identity) {
 		limit, limitErr := strconv.Atoi(c.DefaultQuery("limit", "25"))
 		offset, offsetErr := strconv.Atoi(c.DefaultQuery("offset", "0"))
@@ -221,6 +238,18 @@ func respondSale(c *gin.Context, status int, result any, err error) {
 		fail(c, 409, "receivable_amount_exceeds_balance", err.Error())
 	case errors.Is(err, sales.ErrCustomerRequired):
 		fail(c, 400, "sale_customer_required", err.Error())
+	case errors.Is(err, sales.ErrCreditHolder):
+		fail(c, 400, "store_credit_customer_required", err.Error())
+	case errors.Is(err, sales.ErrCreditAdjustment):
+		fail(c, 400, "store_credit_adjustment", err.Error())
+	case errors.Is(err, sales.ErrCreditOwed):
+		fail(c, 409, "store_credit_debt", err.Error())
+	case errors.Is(err, sales.ErrCreditInsufficient):
+		fail(c, 409, "store_credit_insufficient", err.Error())
+	case errors.Is(err, sales.ErrCreditSaleCustomer):
+		fail(c, 409, "store_credit_sale_customer", err.Error())
+	case errors.Is(err, sales.ErrVoidCredit):
+		fail(c, 409, "sale_void_credit", err.Error())
 	case errors.Is(err, sales.ErrSellerRequired):
 		fail(c, 422, "sale_seller_required", err.Error())
 	case errors.Is(err, sales.ErrSellerNotFound):

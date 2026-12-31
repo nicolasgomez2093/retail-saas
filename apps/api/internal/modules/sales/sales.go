@@ -341,6 +341,15 @@ func (s Service) Confirm(ctx context.Context, actor auth.Identity, key string, i
 					return err
 				}
 			}
+			if payment.Method == storeCredit {
+				if input.CustomerID == "" {
+					return ErrCreditHolder
+				}
+				amount, _ := money.Parse(payment.Amount)
+				if err := spendCredit(ctx, tx, actor, input.StoreID, input.CustomerID, id, nil, nil, amount); err != nil {
+					return err
+				}
+			}
 		}
 		if input.ReservationID != "" {
 			if err := reservations.CompleteSale(ctx, tx, actor, input.StoreID, input.ReservationID, id); err != nil {

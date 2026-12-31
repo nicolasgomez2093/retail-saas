@@ -47,7 +47,7 @@ func (s Service) AddReceivablePayment(ctx context.Context, actor auth.Identity, 
 		return ReceivablePayment{}, ErrInvalid
 	}
 	switch input.Method {
-	case "cash", "transfer", "debit", "credit", "qr":
+	case "cash", "transfer", "debit", "credit", "qr", storeCredit:
 	default:
 		return ReceivablePayment{}, ErrInvalid
 	}
@@ -95,6 +95,14 @@ func (s Service) AddReceivablePayment(ctx context.Context, actor auth.Identity, 
 		}
 		if input.Method == "cash" {
 			return cash.PostReceivableCash(ctx, tx, actor, session, saleID, result.ID, amount)
+		}
+		if input.Method == storeCredit {
+			var customerID string
+			if err := tx.QueryRow(ctx, `SELECT customer_id::text FROM receivables WHERE tenant_id=$1 AND store_id=$2 AND id=$3`,
+				actor.TenantID, input.StoreID, id).Scan(&customerID); err != nil {
+				return err
+			}
+			return spendCredit(ctx, tx, actor, input.StoreID, customerID, saleID, &result.ID, nil, amount)
 		}
 		return nil
 	})

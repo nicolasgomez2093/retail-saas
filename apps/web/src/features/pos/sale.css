@@ -544,3 +544,8 @@
   border-style: dashed; color: var(--accent); align-content: center; font-weight: 700;
 }
 .sale-view .sale-carts .sale-tab:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Balance in favour of who buys */
+.sale-credit { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: #e3f1e7; color: #1e5c40; cursor: pointer; }
+.sale-credit input { width: 22px; height: 22px; min-height: 0; flex: none; margin: 0; }
+.sale-credit span { display: grid; gap: 2px; }

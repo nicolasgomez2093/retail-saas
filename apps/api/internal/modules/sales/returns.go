@@ -97,7 +97,7 @@ const returnSelect = `SELECT r.id,r.sale_id,r.reason,r.reference_amount::text,r.
 	     (i.tenant_id,i.source_exchange_id,i.variant_id)
 	 WHERE i.tenant_id=r.tenant_id AND i.return_id=r.id),
 	CASE WHEN f.id IS NOT NULL THEN jsonb_build_object('id',f.id,'returnId',f.return_id,'cashSessionId',f.cash_session_id,
-		'method',f.method,'payments',` + refundAllocations + `,'amount',f.amount::text,'createdBy',f.created_by,'createdAt',f.created_at) END,
+		'method',f.method,'payments',` + refundAllocations + `,'amount',f.amount::text,'createdBy',f.created_by,'createdAt',f.created_at,'creditCustomer',` + refundCreditCustomer + `) END,
 	(SELECT jsonb_agg(jsonb_build_object('id',c.id,'returnId',c.return_id,'amount',c.amount::text,
 		'balanceAfter',c.balance_after::text,'createdBy',c.created_by,'createdAt',c.created_at) ORDER BY c.created_at,c.id)
 	 FROM sale_return_debt_credits c WHERE (c.tenant_id,c.store_id,c.sale_id,c.return_id)=(r.tenant_id,r.store_id,r.sale_id,r.id)),

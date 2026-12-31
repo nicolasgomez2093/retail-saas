@@ -103,7 +103,7 @@ function Reports({ store, revision, active, reportDay }: { store: Store; revisio
     currentView === 'collections' && collectionFilters.method ? methodLabel(collectionFilters.method) : '',
     '',
     (currentView === 'sales' || currentView === 'best') && query ? `«${query}»` : ''].filter(Boolean).join(' · ');
-  const methodChoices: SaleMethodFilter[] = currentView === 'sales' ? ['', ...methodOrder, 'on_credit'] : ['', ...methodOrder];
+  const methodChoices: SaleMethodFilter[] = currentView === 'sales' ? ['', ...methodOrder, 'on_credit', 'store_credit'] : ['', ...methodOrder];
   const selectedMethod = currentView === 'sales' ? method : collectionFilters.method;
 
   return <section className="pu sales-report" aria-labelledby={uid}>

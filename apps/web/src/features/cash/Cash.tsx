@@ -415,8 +415,8 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
                 ? <p className="cash-detail-empty">Todavía no hay cobros en esta sesión.</p>
                 : <ul className="cash-methods">
                   {summary.methods.map((item) => <MethodEntries key={item.method} storeId={storeId} sessionId={id} method={item.method} revision={summary}
-                    name={methodNames[item.method] ?? item.method} note={item.refunded !== '0.00' ? 'Incluye devoluciones por ' + display(item.refunded) : ''}
-                    amount={display(item.amount)} display={display} dates={dates} />)}
+                    name={methodNames[item.method] ?? item.method} note={item.method === 'store_credit' ? 'No es plata de la caja · quedó a favor ' + display(item.refunded) + ' · usaron ' + display(decimalText(minorUnits(item.amount) + minorUnits(item.refunded))) : item.refunded !== '0.00' ? 'Incluye devoluciones por ' + display(item.refunded) : ''}
+                    amount={item.method === 'store_credit' ? '' : display(item.amount)} display={display} dates={dates} />)}
                   {summary.onCredit !== '0.00' && <MethodEntries storeId={storeId} sessionId={id} method="on_credit" revision={summary}
                     name="Fiado" note={(summary.onCreditCount === 1 ? '1 venta' : summary.onCreditCount + ' ventas') + ' · queda a cobrar'}
                     amount={display(summary.onCredit)} display={display} dates={dates} />}
@@ -454,7 +454,7 @@ function SessionDetail({ id, storeId, currency, timezone, revision, onClosed }: 
   );
 }
 
-const methodNames: Record<string, string> = { cash: 'Efectivo', transfer: 'Transferencia', debit: 'Débito', credit: 'Crédito', qr: 'QR' };
+const methodNames: Record<string, string> = { cash: 'Efectivo', transfer: 'Transferencia', debit: 'Débito', credit: 'Crédito', qr: 'QR', store_credit: 'Saldo a favor de clientes' };
 const cashNames: Record<string, string> = {
   sale_cash: 'Ventas en efectivo', receivable_cash: 'Cobros de fiado', reservation_deposit_cash: 'Señas',
   sale_exchange_cash: 'Diferencias de cambios', sale_refund_cash: 'Devoluciones', manual_in: 'Ingresos', manual_out: 'Gastos y retiros',

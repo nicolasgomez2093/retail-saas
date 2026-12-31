@@ -256,7 +256,7 @@ function SaleDetail({ id, sale, storeId, timezone }: { id: string; sale: SaleSum
               {item.exchange?.credit && <li><div>Quedó a cuenta · {item.exchange.credit.customerName}</div><span>{show(currency, item.exchange.credit.amount)}</span></li>}
               {item.debtCredits?.map((credit) => <li key={credit.id}><div>Se descontó del fiado<small>saldo {show(currency, credit.balanceAfter)}</small></div>
                 <span>{show(currency, credit.amount)}</span></li>)}
-              {item.refund?.payments.map((payment) => <li key={'r' + payment.method}><div>Se le devolvió · {methodLabels[payment.method]}</div>
+              {item.refund?.payments.map((payment) => <li key={'r' + payment.method}><div>{payment.method === 'store_credit' ? 'Quedó a favor de ' + (item.refund?.creditCustomer || 'el cliente') : 'Se le devolvió · ' + methodLabels[payment.method]}</div>
                 <span>{show(currency, payment.amount)}</span></li>)}
             </ul>
           </article>)}

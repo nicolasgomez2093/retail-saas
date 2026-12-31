@@ -26,6 +26,8 @@ type ReturnRefundInput struct {
 	SessionID string    `json:"cashSessionId"`
 	Method    string    `json:"method"`
 	Payments  []Payment `json:"payments"`
+	// CustomerID holds the part left as credit (store_credit). Without it, the customer of the original sale does.
+	CustomerID string `json:"customerId,omitempty"`
 }
 
 type ReturnRefund struct {
@@ -37,7 +39,12 @@ type ReturnRefund struct {
 	CreatedBy string    `json:"createdBy"`
 	CreatedAt time.Time `json:"createdAt"`
 	Payments  []Payment `json:"payments"`
+	// CreditCustomer is who got the part left as credit. Only in the history and in the complete operation.
+	CreditCustomer string `json:"creditCustomer,omitempty"`
 }
+
+const refundCreditCustomer = `(SELECT c.name FROM customer_credit_movements m JOIN customers c ON (c.tenant_id,c.id)=(m.tenant_id,m.customer_id)
+	WHERE m.tenant_id=f.tenant_id AND m.refund_id=f.id)`
 
 const refundFields = "id,return_id,cash_session_id,method,amount::text,created_by,created_at"
 
@@ -61,7 +68,7 @@ func (s Service) AddReturnRefund(ctx context.Context, actor auth.Identity, saleI
 }
 
 func postReturnRefund(ctx context.Context, tx pgx.Tx, actor auth.Identity, session cash.Session, storeID, saleID, returnID,
-	key, reference string, payments []Payment, cashAmount int64, sources []exchangeRefundSource) (ReturnRefund, error) {
+	key, reference string, payments []Payment, cashAmount int64, sources []exchangeRefundSource, customerID string) (ReturnRefund, error) {
 	var method *string
 	if len(payments) == 1 {
 		method = &payments[0].Method
@@ -79,6 +86,24 @@ func postReturnRefund(ctx context.Context, tx pgx.Tx, actor auth.Identity, sessi
 			VALUES ($1,$2,$3,$4::text::numeric)`, actor.TenantID, result.ID, payment.Method, payment.Amount); err != nil {
 			return ReturnRefund{}, err
 		}
+		if payment.Method == storeCredit {
+			// What is still owed was never charged: it lowers the debt, it is not credit to spend.
+			var owes bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM receivables WHERE tenant_id=$1 AND sale_id=$2 AND outstanding_amount>0)`,
+				actor.TenantID, saleID).Scan(&owes); err != nil {
+				return ReturnRefund{}, err
+			}
+			if owes {
+				return ReturnRefund{}, ErrCreditOwed
+			}
+			holder, _, err := customerOrBuyer(ctx, tx, actor.TenantID, storeID, saleID, customerID, ErrCreditHolder)
+			if err != nil {
+				return ReturnRefund{}, err
+			}
+			if err := leaveCredit(ctx, tx, actor, storeID, holder, saleID, result.ID, payment.Amount); err != nil {
+				return ReturnRefund{}, err
+			}
+		}
 	}
 	if cashAmount > 0 {
 		if err := cash.PostReturnRefund(ctx, tx, actor, session, saleID, result.ID, cashAmount); err != nil {
@@ -92,6 +117,10 @@ func postReturnRefund(ctx context.Context, tx pgx.Tx, actor auth.Identity, sessi
 }
 
 func normalizeRefundInput(input *ReturnRefundInput) error {
+	if input.CustomerID != "" && (!validID(input.CustomerID) || input.Method != storeCredit &&
+		!slices.ContainsFunc(input.Payments, func(payment Payment) bool { return payment.Method == storeCredit })) {
+		return ErrRefundInvalid
+	}
 	if input.Payments == nil {
 		if input.Method == "" {
 			input.Method = "cash"
@@ -101,7 +130,7 @@ func normalizeRefundInput(input *ReturnRefundInput) error {
 		}
 		return nil
 	}
-	if input.Method != "" || len(input.Payments) == 0 || len(input.Payments) > 5 {
+	if input.Method != "" || len(input.Payments) == 0 || len(input.Payments) > 6 {
 		return ErrRefundInvalid
 	}
 	input.Payments = slices.Clone(input.Payments)
@@ -118,7 +147,7 @@ func normalizeRefundInput(input *ReturnRefundInput) error {
 
 func knownRefundMethod(method string) bool {
 	switch method {
-	case "cash", "transfer", "debit", "credit", "qr":
+	case "cash", "transfer", "debit", "credit", "qr", storeCredit:
 		return true
 	default:
 		return false
@@ -133,10 +162,14 @@ func sameRefundAllocation(result ReturnRefund, input ReturnRefundInput) bool {
 }
 
 func allocateRefund(input ReturnRefundInput, options []Payment, reference string, amount int64) ([]Payment, int64, error) {
-	if len(options) == 0 {
+	payments := input.Payments
+	if payments == nil && input.Method == storeCredit {
+		payments = []Payment{{Method: storeCredit, Amount: reference}}
+	}
+	// Leaving it as credit takes no money out, so it does not depend on what was charged by each method.
+	if len(options) == 0 && !(len(payments) == 1 && payments[0].Method == storeCredit) {
 		return nil, 0, ErrRefundUnavailable
 	}
-	payments := input.Payments
 	if payments == nil {
 		if len(options) > 1 {
 			return nil, 0, ErrRefundAllocation
@@ -158,6 +191,9 @@ func allocateRefund(input ReturnRefundInput, options []Payment, reference string
 	remaining := amount
 	for _, payment := range payments {
 		limit, found := available[payment.Method]
+		if payment.Method == storeCredit {
+			limit, found = amount, true
+		}
 		if !found {
 			return nil, 0, ErrRefundMethod
 		}
@@ -203,7 +239,7 @@ func refundOptions(ctx context.Context, tx pgx.Tx, tenantID, storeID, saleID str
 	)
 	SELECT p.method,(sum(p.amount)-COALESCE(r.amount,0.00))::text
 	FROM paid p LEFT JOIN refunded r ON r.method=p.method
-	WHERE (SELECT sum(amount) FROM paid)=(SELECT total-outstanding FROM refundable_sale)
+	WHERE p.method<>'store_credit' AND (SELECT sum(amount) FROM paid)=(SELECT total-outstanding FROM refundable_sale)
 	    - COALESCE((SELECT sum(amount) FROM sale_return_debt_credits WHERE tenant_id=$1 AND store_id=$2 AND sale_id=$3),0)
 	GROUP BY p.method,r.amount ORDER BY p.method`, tenantID, storeID, saleID)
 	if err != nil {
@@ -285,6 +321,8 @@ func postRefundForReturn(ctx context.Context, tx pgx.Tx, actor auth.Identity, se
 		var recorded, fits bool
 		err = tx.QueryRow(ctx, `SELECT COALESCE(bool_or(f.return_id=$4),false), $5::text::numeric+COALESCE(sum(f.amount-COALESCE((
 			    SELECT sum(a.amount) FROM sale_return_refund_charge_allocations a WHERE a.tenant_id=f.tenant_id AND a.refund_id=f.id
+			),0)-COALESCE((
+			    SELECT a.amount FROM sale_return_refund_allocations a WHERE a.tenant_id=f.tenant_id AND a.refund_id=f.id AND a.method='store_credit'
 			),0)),0)<=s.total
 			FROM sales s LEFT JOIN sale_return_refunds f ON (f.tenant_id,f.store_id,f.sale_id)=(s.tenant_id,s.store_id,s.id)
 			WHERE s.tenant_id=$1 AND s.store_id=$2 AND s.id=$3 GROUP BY s.total`,
@@ -306,7 +344,7 @@ func postRefundForReturn(ctx context.Context, tx pgx.Tx, actor auth.Identity, se
 		if err != nil {
 			return err
 		}
-		result, err = postReturnRefund(ctx, tx, actor, session, input.StoreID, saleID, returnID, key, reference, payments, cashAmount, sources)
+		result, err = postReturnRefund(ctx, tx, actor, session, input.StoreID, saleID, returnID, key, reference, payments, cashAmount, sources, input.CustomerID)
 		return err
 	}()
 	return result, err

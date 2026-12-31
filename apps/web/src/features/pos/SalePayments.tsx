@@ -2,8 +2,9 @@ import { Fragment } from 'react';
 import type { Sale, SalePaymentMethod } from '../../shared/api/client';
 
 export const paymentLabels: Record<SalePaymentMethod, string> = {
-  cash: 'Efectivo', transfer: 'Transferencia', debit: 'Débito', credit: 'Crédito', qr: 'QR',
+  cash: 'Efectivo', transfer: 'Transferencia', debit: 'Débito', credit: 'Crédito', qr: 'QR', store_credit: 'Saldo a favor',
 };
+/** The ones that bring money in; the balance in favour is offered apart, only to who has it. */
 export const paymentMethods = ['cash', 'transfer', 'debit', 'credit', 'qr'] as const;
 
 export function SalePaymentBreakdown({ sale, display }: { sale: Sale; display: (amount: string) => string }) {

@@ -39,7 +39,11 @@ const entryPageSize = 100
 // entryDetail describes the rows of a relation x(sale_id,exchange_id,return_id,reservation_id,actor_id).
 // $1 tenant, $3 supervise, $4 user. Exchanges list what was taken, refunds only what came back.
 const entryDetailFields = `s.id::text,s.sale_number::text,coalesce($3 OR sc.opened_by=$4,false),
-	coalesce((SELECT c.name FROM receivables r JOIN customers c ON (c.tenant_id,c.id)=(r.tenant_id,r.customer_id)
+	coalesce((SELECT c.name FROM sale_return_refunds f JOIN customer_credit_movements m ON (m.tenant_id,m.refund_id)=(f.tenant_id,f.id)
+			JOIN customers c ON (c.tenant_id,c.id)=(m.tenant_id,m.customer_id) WHERE (f.tenant_id,f.return_id)=($1,x.return_id)),
+		(SELECT c.name FROM customer_credit_movements m JOIN customers c ON (c.tenant_id,c.id)=(m.tenant_id,m.customer_id)
+			WHERE (m.tenant_id,m.exchange_id)=($1,x.exchange_id)),
+		(SELECT c.name FROM receivables r JOIN customers c ON (c.tenant_id,c.id)=(r.tenant_id,r.customer_id)
 			WHERE (r.tenant_id,r.sale_id)=(s.tenant_id,s.id) ORDER BY r.exchange_id NULLS FIRST LIMIT 1),
 		(SELECT c.name FROM reservations v JOIN customers c ON (c.tenant_id,c.id)=(v.tenant_id,v.customer_id)
 			WHERE v.tenant_id=$1 AND (v.id=x.reservation_id OR v.sale_id=s.id) LIMIT 1),
@@ -97,7 +101,7 @@ const sessionEntries = `WITH x AS (
 // Entries answers «what is this total made of» for one payment method of the session, newest first.
 func (s Service) Entries(ctx context.Context, actor auth.Identity, storeID, id, method string, offset int) (EntryPage, error) {
 	switch method {
-	case "cash", "transfer", "debit", "credit", "qr", "on_credit":
+	case "cash", "transfer", "debit", "credit", "qr", "on_credit", "store_credit":
 	default:
 		return EntryPage{}, ErrInvalid
 	}

@@ -56,6 +56,14 @@ func (s Service) ChangeCustomer(ctx context.Context, actor auth.Identity, storeI
 			}
 		}
 		if (fromID == nil) != (customerID == "") || fromID != nil && *fromID != customerID {
+			var usedCredit bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM customer_credit_movements WHERE tenant_id=$1 AND sale_id=$2 AND amount<0 AND exchange_id IS NULL)`,
+				actor.TenantID, id).Scan(&usedCredit); err != nil {
+				return err
+			}
+			if usedCredit {
+				return ErrCreditSaleCustomer
+			}
 			var to *string
 			if customerID != "" {
 				to = &customerID

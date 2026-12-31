@@ -36,7 +36,7 @@ func normalizePaymentInput(input *Input) error {
 		input.Payments = nil
 		return nil
 	}
-	if len(input.Payments) < 1 || len(input.Payments) > 5 {
+	if len(input.Payments) < 1 || len(input.Payments) > 6 {
 		return ErrInvalid
 	}
 	input.Payments = slices.Clone(input.Payments)
@@ -59,7 +59,7 @@ func normalizePaymentInput(input *Input) error {
 				return ErrInvalid
 			}
 			payment.CashReceived = &tender
-		case "transfer", "debit", "credit", "qr":
+		case "transfer", "debit", "credit", "qr", storeCredit:
 			if payment.CashReceived != nil {
 				return ErrInvalid
 			}

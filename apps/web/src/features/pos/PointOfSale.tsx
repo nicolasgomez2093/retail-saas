@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { HeadSlot } from '../../shared/ui/HeadSlot';
-import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store, type WholesaleSettings } from '../../shared/api/client';
+import { api, ApiError, type CashRegisters, type Customer, type PaymentAdjustments, type Reservation, type Sale, type SaleInput, type SalePayment, type SalePaymentMethod, type SaleTicket, type Seller, type StockLocation, type Store, type WholesaleSettings } from '../../shared/api/client';
 import { decimalInput, decimalText, minorUnits } from '../../shared/lib/decimal';
 import type { Selected } from '../inventory/InventoryVariantPicker';
 import { SaleProductPicker } from './SaleProductPicker';
@@ -24,7 +24,9 @@ type ManualAdjustment = { mode: 'discount' | 'surcharge'; value: string };
 
 /** «Justo» plus the next round amounts a customer usually hands over (in minor units). */
 const wholeMoney = (minor: bigint) => '$ ' + (minor / 100n).toLocaleString('es-AR');
-type Editing = { saleId: string; number: string };
+type SalePaymentInput = { cashReceived: string } | { payments: (SalePayment & { cashReceived?: string })[]; onCredit?: true };
+/** credit: what the sale being corrected used of its customer's balance, available again for the correction. */
+type Editing = { saleId: string; number: string; credit?: { customerId: string; amount: string } };
 type SavedCart = { cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null; editing?: Editing | null; n?: number };
 /** Another customer's cart, set aside while this one is served. */
 type CartTab = { id: string; n: number; cart: CartLine[]; customer: Customer | null; manualAdjustment: ManualAdjustment | null;
@@ -241,6 +243,10 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const [discountLine, setDiscountLine] = useState('');
   const [allocations, setAllocations] = useState<Partial<Record<SalePaymentMethod, string>>>({});
   const [tender, setTender] = useState('');
+  // The balance in favour of who buys, asked when charging, and whether it is being used.
+  const [credit, setCredit] = useState<{ holder: string; balance: bigint } | null>(null);
+  const [useCredit, setUseCredit] = useState(false);
+  const [creditCheck, setCreditCheck] = useState(0);
   const [sale, setSale] = useState<Sale | null>(null);
   const [announceSale, setAnnounceSale] = useState(false);
   const [ticket, setTicket] = useState<{ data: SaleTicket; Dialog: typeof import('./TicketDialog').TicketDialog } | null>(null);
@@ -359,7 +365,25 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const wholesaleSale = wholesaleByUnits || (!reservation && Boolean(customer?.wholesale));
   const adjustments: Partial<PaymentAdjustments> = wholesaleSale && wholesale.cashPercent ? { ...methodAdjustments, cash: wholesale.cashPercent } : methodAdjustments;
   const offerMark = wholesaleByUnits && !reservation && customer !== null && !customer.wholesale;
-  const methodPercent = checkoutOpen && (paymentMethods as readonly string[]).includes(method) ? adjustments[method as SalePaymentMethod] ?? 0 : 0;
+  const creditHolder = reservation?.customerId ?? customer?.id ?? '';
+  const editingCredit = editing?.credit?.customerId === creditHolder ? editing.credit.amount : '';
+  useEffect(() => {
+    setCredit(null);
+    setUseCredit(false);
+    if (!checkoutOpen || !creditHolder) return;
+    let live = true;
+    // Without an answer the balance is just not offered: the sale can still be charged.
+    void api.customerCredit(storeId, creditHolder).then((found) => {
+      if (!live) return;
+      setCredit({ holder: creditHolder, balance: minorUnits(found.balance) + (editingCredit ? minorUnits(editingCredit) : 0n) });
+      setUseCredit(Boolean(editingCredit));
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [checkoutOpen, creditHolder, editingCredit, storeId, creditCheck]);
+  const creditAvailable = credit?.holder === creditHolder ? credit.balance : 0n;
+  const usingCredit = useCredit && creditAvailable > 0n;
+  // Paying a part with credit is paying with several methods: the percent of a single method does not apply.
+  const methodPercent = checkoutOpen && !usingCredit && (paymentMethods as readonly string[]).includes(method) ? adjustments[method as keyof PaymentAdjustments] ?? 0 : 0;
   const adjustmentPercent = manualAdjustment ? manualPercent : methodPercent;
   const adjustmentSource = manualAdjustment ? (manualPercent ? 'manual' as const : undefined) : methodPercent ? 'payment' as const : undefined;
   const adjustmentInvalid = manualAdjustment !== null && !manualValid ? 'Ingresá un porcentaje entero entre 1 y 50.'
@@ -368,9 +392,11 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
   const total = totals.total;
   const listSubtotal = totals.list;
   const deposited = reservation?.deposit ? minorUnits(reservation.deposit.amount) : 0n;
-  const due = total - deposited;
-  const prepaid = deposited > 0n && due === 0n;
-  const onCredit = method === 'creditSale';
+  const beforeCredit = total - deposited;
+  const creditUsed = usingCredit && beforeCredit > 0n ? (creditAvailable < beforeCredit ? creditAvailable : beforeCredit) : 0n;
+  const due = beforeCredit - creditUsed;
+  const prepaid = (deposited > 0n || creditUsed > 0n) && due === 0n;
+  const onCredit = method === 'creditSale' && !prepaid;
   const splitPayments = method === 'mixed' || onCredit;
   // A credit sale rarely takes an advance: its five amount fields stay folded until asked for.
   const [advanceOpen, setAdvanceOpen] = useState(false);
@@ -488,6 +514,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
           : cause.code === 'sale_location_unavailable' ? ' Elegí un depósito vendible para continuar.' : '';
         setRejection(message(cause) + guidance);
         if (cause.code === 'reservation_deposit_changed') onSold();
+        if (cause.code === 'store_credit_insufficient') setCreditCheck((value) => value + 1);
         if (cause.code === 'sale_seller_required' || cause.code === 'sale_seller_unavailable') loadSellers.current();
         if (cause.code === 'sale_adjustment_changed' || cause.code === 'sale_wholesale_minimum') {
           void api.paymentAdjustments().then(setMethodAdjustments).catch(() => undefined);
@@ -518,7 +545,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         ...(adjustmentSource ? { adjustmentPercent, adjustmentSource } : {}),
         ...(offerMark && markWholesale ? { markWholesale: true } : {}),
         ...(editing ? { replacesSaleId: editing.saleId } : {}),
-        ...paymentInput(),
+        ...withCredit(paymentInput()),
       };
       const next = { input, key: crypto.randomUUID() };
       // A correction replaces a sale already charged: ask first.
@@ -534,7 +561,15 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
     }
   }
 
-  function paymentInput() {
+  /** Adds the part paid with the balance in favour; the cash then goes as one more payment. */
+  function withCredit(input: SalePaymentInput): SalePaymentInput {
+    if (creditUsed === 0n) return input;
+    const used = { method: 'store_credit' as const, amount: decimalText(creditUsed) };
+    if ('cashReceived' in input) return { payments: [{ method: 'cash', amount: decimalText(due), cashReceived: input.cashReceived }, used] };
+    return { ...input, payments: [...input.payments, used] };
+  }
+
+  function paymentInput(): SalePaymentInput {
     if (due < 0n) throw new PaymentIssue('La seña supera el total vigente de la venta.', 'method');
     if (prepaid) return { payments: [] };
     if (method === 'cash') return { cashReceived: readCash(tender, due, 'El efectivo recibido no cubre el total.').amount };
@@ -647,7 +682,8 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       setSellerId(detail.seller?.id ?? '');
       setManualAdjustment(detail.adjustmentSource === 'manual' && detail.adjustmentPercent
         ? { mode: detail.adjustmentPercent < 0 ? 'discount' : 'surcharge', value: String(Math.abs(detail.adjustmentPercent)) } : null);
-      const paid = detail.payments;
+      const paid = detail.payments.filter((payment) => payment.method !== 'store_credit');
+      const usedCredit = detail.payments.find((payment) => payment.method === 'store_credit')?.amount;
       setTender('');
       if (detail.credit) {
         setMethod('creditSale');
@@ -659,7 +695,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
         setMethod((paid[0]?.method as SalePaymentMethod | undefined) ?? 'cash');
         setAllocations({});
       }
-      setEditing({ saleId: detail.id, number: detail.number });
+      setEditing({ saleId: detail.id, number: detail.number, ...(usedCredit && detail.customer ? { credit: { customerId: detail.customer.id, amount: usedCredit } } : {}) });
       window.location.hash = routeHref('vender');
       showTransaction(false);
     } catch (cause) {
@@ -1021,6 +1057,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
       <dt>{totals.adjustment < 0n ? 'Descuento' : 'Recargo'} {Math.abs(adjustmentPercent)} %{adjustmentSource === 'payment' ? (wholesaleSale && method === 'cash' && wholesale.cashPercent ? ' mayorista en efectivo' : ' por ' + methodName(method).toLowerCase()) : ''}</dt>
       <dd>{totals.adjustment < 0n ? '− ' : '+ '}{display(decimalText(adjustmentAbs))}</dd></div>}
     {reservation?.deposit && <div className="off"><dt>Seña que ya dejó</dt><dd>− {display(reservation.deposit.amount)}</dd></div>}
+    {creditUsed > 0n && <div className="off"><dt>Saldo a favor</dt><dd>− {display(decimalText(creditUsed))}</dd></div>}
     <div className="sale-total"><dt>{paymentVisible || reservation?.deposit ? 'A cobrar' : 'Total'}</dt>
       <dd>{cartValid && due >= 0n ? display(decimalText(due)) : '—'}</dd></div>
   </dl>;
@@ -1208,11 +1245,16 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
               {<div className="sale-pay">
                 {sellers.length > 0 && <SellerPicker sellers={sellers} value={sellerId} disabled={locked} missing={sellerMissing}
                   noteId={checkoutBlockId} onChange={(id) => { setSellerId(id); setRejection(''); }} />}
-                {prepaid ? <p className="sale-paid-note">La seña cubre todo. Solo falta confirmar la entrega.</p> : <>
+                {creditAvailable > 0n && beforeCredit > 0n && <label className="sale-credit"><input type="checkbox" checked={useCredit} disabled={locked}
+                  onChange={(event) => { setUseCredit(event.target.checked); setAllocations({}); setTender(''); setPaymentIssue(null); }} />
+                  <span><b>Usar su saldo a favor</b><small>{creditUsed > 0n ? 'Usa ' + display(decimalText(creditUsed)) + (creditAvailable > creditUsed ? ' y le quedan ' + display(decimalText(creditAvailable - creditUsed)) : ' y no le queda saldo')
+                    : 'Tiene ' + display(decimalText(creditAvailable))}{usingCredit && !manualAdjustment && (paymentMethods as readonly string[]).includes(method) && adjustments[method as keyof PaymentAdjustments]
+                    ? ' · Sin el ajuste por medio de pago' : ''}</small></span></label>}
+                {prepaid ? <p className="sale-paid-note">{creditUsed > 0n ? 'El saldo a favor cubre lo que falta. Solo queda confirmar.' : 'La seña cubre todo. Solo falta confirmar la entrega.'}</p> : <>
                   <fieldset className="sale-methods" tabIndex={-1} data-payment-focus="method" aria-describedby={paymentIssue?.field === 'method' ? paymentErrorId : undefined}>
                     <legend>¿Cómo paga?</legend>
                     {([...paymentMethods, 'creditSale', 'mixed'] as const).map((entry) => {
-                      const percent = (paymentMethods as readonly string[]).includes(entry) ? adjustments[entry as SalePaymentMethod] ?? 0 : 0;
+                      const percent = !usingCredit && (paymentMethods as readonly string[]).includes(entry) ? adjustments[entry as keyof PaymentAdjustments] ?? 0 : 0;
                       return <button key={entry} type="button" className={entry === 'mixed' ? 'sale-method minor' : 'sale-method'} aria-pressed={method === entry} disabled={locked}
                         onClick={() => { if (method !== entry) selectPayment(entry); }}>
                         {methodName(entry)}{percent !== 0 && <small data-tone={percent < 0 ? 'off' : 'up'}>{percentText(percent)}</small>}
@@ -1248,7 +1290,9 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                     {cashIssue && <p id={instanceId + '-cash-error'} role="alert" className="sale-note-error">
                       {cashIssue.message}{cashIssue.missing !== undefined && ' Faltan ' + display(decimalText(cashIssue.missing)) + '.'}</p>}
                   </div>}
-                  <details className="sale-more-options" open={adjustOpen || manualAdjustment !== null && !manualValid}
+                </>}
+                {/* Also when the credit covers it all: a discount leaves more balance to the customer. */}
+                {(!prepaid || creditUsed > 0n) && <details className="sale-more-options" open={adjustOpen || manualAdjustment !== null && !manualValid}
                     onToggle={(event) => setAdjustOpen(event.currentTarget.open)}>
                     <summary>Descuento o recargo a mano</summary>
                     <div className="sale-adjust-other">
@@ -1263,8 +1307,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                         <input inputMode="numeric" maxLength={2} value={manualAdjustment.value} placeholder="%" disabled={locked} aria-invalid={Boolean(adjustmentInvalid)}
                           onChange={(event) => { setManualAdjustment({ ...manualAdjustment, value: event.target.value.replace(/\D/g, '') }); setAllocations({}); }} /> %</label>}
                     </div>
-                  </details>
-                </>}
+                  </details>}
               </div>}
               {error && !uncertain && <p role="alert" className="sale-note-error">{error}</p>}
               {rejection && <p ref={rejectionNotice} tabIndex={-1} role="alert" className="sale-rejection"><strong>No se pudo cobrar.</strong> {rejection}</p>}
@@ -1279,7 +1322,7 @@ function StorePOS({ cartKey, storeId, stores, onStore, onSold, settingsRevision,
                 aria-describedby={checkoutBlocked ? checkoutBlockId : undefined} onClick={openCheckout}>Cobrar {amountDue}</button>}
               {paymentVisible && !uncertain && <button type="submit" className="sale-primary sale-charge" form={instanceId + "-pos-checkout"} disabled={locked || !canCheckout}
                 aria-describedby={confirmBlocked ? checkoutBlockId : undefined}>
-                {busy && confirming.current ? 'Cobrando…' : onCredit ? 'Anotar el fiado de ' + amountDue : prepaid ? 'Entregar la reserva' : 'Cobrar ' + amountDue}</button>}
+                {busy && confirming.current ? 'Cobrando…' : onCredit ? 'Anotar el fiado de ' + amountDue : prepaid ? (reservation ? 'Entregar la reserva' : 'Cobrar con el saldo a favor') : 'Cobrar ' + amountDue}</button>}
               {uncertain && <div className="sale-retry">
                 {error && <p role="alert"><strong>No sabemos si se cobró.</strong> Se cortó la conexión. Tocá el botón: si ya se había registrado, no se cobra dos veces.</p>}
                 <button ref={retryButton} type="button" className="sale-primary" disabled={busy} onClick={() => { if (attempt.current) void confirm(attempt.current); }}>Comprobar y terminar el cobro</button>

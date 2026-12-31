@@ -13,12 +13,26 @@ import { itemLabel, newKey } from '../purchases/purchaseFormat';
 import '../purchases/purchases.css';
 import './ticket.css';
 import { CustomerPicker } from './CustomerPicker';
+import { paymentLabels, paymentMethods } from './SalePayments';
 
-export const methodLabels: Record<SalePaymentMethod, string> = { cash: 'Efectivo', transfer: 'Transferencia', debit: 'Débito', credit: 'Crédito', qr: 'QR' };
+export const methodLabels = paymentLabels;
 const reasons = ['Cambio de talle', 'Cambio de color', 'Producto fallado', 'No le gustó'];
 /** Why a row is disabled while goods of another origin are being returned. */
 const separate = 'viene de otro momento de la compra; registrala en otra operación.';
 type Condition = 'sellable' | 'quarantine';
+/** The refund spread over what was charged; what does not fit there (it was paid with credit, or never paid) stays as credit. */
+function refundAllocation(quote: ReturnPreview, keep: boolean): Record<string, string> {
+  let remaining = cents(quote.refund);
+  const next: Record<string, string> = {};
+  if (!keep) for (const option of quote.refundOptions) {
+    const take = remaining < cents(option.amount) ? remaining : cents(option.amount);
+    next[option.method] = take > 0n ? formatAmount(decimalText(take)) : '';
+    remaining -= take;
+  }
+  if (remaining > 0n) next.store_credit = formatAmount(decimalText(remaining));
+  return next;
+}
+
 type Row = { quantity: string; condition: Condition };
 // adjust: percent off the price of today (positive) or surcharge (negative), as discountPercent in the cart.
 type Replacement = Picked & { quantity: string; adjust?: number; available?: number | null };
@@ -107,6 +121,12 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
   const [downAmount, setDownAmount] = useState('');
   const [creditCustomer, setCreditCustomer] = useState<Customer | null>(null);
   const [cashReceived, setCashReceived] = useState('');
+  // «Dejar a favor»: the refund stays as the customer's credit instead of being paid back.
+  // Balance in favour of who pays the difference, and whether it is used for it.
+  const [holderCredit, setHolderCredit] = useState<{ holder: string; balance: bigint } | null>(null);
+  const [useCredit, setUseCredit] = useState(false);
+  const [choosingHolder, setChoosingHolder] = useState(false);
+  const [keepCredit, setKeepCredit] = useState(false);
   const [allocation, setAllocation] = useState<Record<string, string>>({});
   const [sessionId, setSessionId] = useState(() => registers.items.find((item) => item.openSessionId)?.openSessionId ?? '');
   const [scan, setScan] = useState('');
@@ -187,14 +207,7 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
       void api.previewReturnOperation(sale.id, request).then((value) => {
         if (!active) return;
         setPreview({ key: previewKey, data: value });
-        let remaining = cents(value.refund);
-        const next: Record<string, string> = {};
-        for (const option of value.refundOptions) {
-          const take = remaining < cents(option.amount) ? remaining : cents(option.amount);
-          next[option.method] = take > 0n ? formatAmount(decimalText(take)) : '';
-          remaining -= take;
-        }
-        setAllocation(next);
+        setAllocation(refundAllocation(value, keepCredit));
       }).catch((cause: unknown) => {
         if (active) setPreview({ key: previewKey, error: cause instanceof Error ? cause.message : 'No pudimos calcular la diferencia.' });
       });
@@ -248,14 +261,27 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
   const refund = quote ? cents(quote.refund) : 0n;
   const credit = quote ? cents(quote.debtCredit) : 0n;
   const received = parsePrice(cashReceived);
-  const change = chargeMethod === 'cash' && received ? cents(received) - charge : 0n;
-  const onCredit = chargeMethod === 'onCredit';
   const saleCustomer = loaded && 'ticket' in loaded ? loaded.ticket.sale.customer ?? (loaded.ticket.sale.credit
     ? { id: loaded.ticket.sale.credit.customerId, name: loaded.ticket.sale.credit.customerName, document: '' } : undefined) : undefined;
   const creditOwner = creditCustomer ?? saleCustomer;
+  const holderId = charge > 0n ? creditOwner?.id ?? '' : '';
+  useEffect(() => {
+    // Not while the amounts are being confirmed: they must stay as they were read.
+    if (!holderId || reviewing) return;
+    let live = true;
+    void api.customerCredit(storeId, holderId).then((found) => { if (live) setHolderCredit({ holder: holderId, balance: cents(found.balance) }); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [holderId, reviewing, storeId]);
+  const available = holderCredit && holderCredit.holder === holderId ? holderCredit.balance : 0n;
+  const usedCredit = useCredit ? (available < charge ? available : charge) : 0n;
+  const due = charge - usedCredit;
+  const paysCash = due > 0n && chargeMethod === 'cash';
+  const change = paysCash && received ? cents(received) - due : 0n;
+  const onCredit = due > 0n && chargeMethod === 'onCredit';
   const down = downAmount.trim() ? parsePrice(downAmount) : '0.00';
   const downCents = down ? cents(down) : -1n;
   const allocated = Object.values(allocation).reduce((total, value) => total + (parsePrice(value) ? cents(parsePrice(value)!) : 0n), 0n);
+  const leftCredit = refund > 0n && parsePrice(allocation.store_credit ?? '') ? cents(parsePrice(allocation.store_credit)!) : 0n;
   const needsCash = charge > 0n || refund > 0n;
   const problems: string[] = [];
   if (!chosen.length) problems.push('Indicá al menos una unidad que vuelve.');
@@ -265,11 +291,11 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
   if (replacementRows.some((row) => row.item.available !== undefined && row.item.available !== null && (row.quantity ?? 0) > row.item.available)) problems.push('Uno de los reemplazos no tiene stock suficiente.');
   if (!reason.trim()) problems.push('Indicá el motivo.');
   if (needsCash && !sessionId) problems.push('Abrí una caja para cobrar o reintegrar.');
-  if (charge > 0n && chargeMethod === 'cash' && (!received || cents(received) < charge)) problems.push('El efectivo recibido debe cubrir la diferencia.');
-  if (charge > 0n && onCredit && !creditOwner) problems.push('Elegí a qué cliente se anota el fiado.');
-  if (charge > 0n && onCredit && (downCents < 0n || downCents >= charge)) problems.push('La entrega tiene que ser menor que la diferencia (o dejala vacía).');
-  if (refund > 0n && quote!.refundOptions.reduce((total, option) => total + cents(option.amount), 0n) < refund) problems.push('Lo cobrado en esta venta no alcanza para reintegrar esa diferencia (puede haber quedado fiada). Elegí un reemplazo de igual o mayor valor, o un cambio directo.');
-  else if (refund > 0n && allocated !== refund) problems.push('Distribuí el reintegro completo entre los medios del pago original.');
+  if (paysCash && (!received || cents(received) < due)) problems.push('El efectivo recibido debe cubrir ' + (usedCredit > 0n ? 'lo que falta.' : 'la diferencia.'));
+  if (onCredit && !creditOwner) problems.push('Elegí a qué cliente se anota el fiado.');
+  if (onCredit && (downCents < 0n || downCents >= due)) problems.push('La entrega tiene que ser menor que lo que falta pagar (o dejala vacía).');
+  if (leftCredit > 0n && !creditOwner) problems.push('Elegí a qué cliente le queda el saldo a favor.');
+  if (refund > 0n && allocated !== refund) problems.push('Lo que devolvés tiene que sumar el reintegro completo.');
   if (current?.error) problems.push(current.error);
   const ready = Boolean(quote) && problems.length === 0;
 
@@ -278,13 +304,16 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
     const input: ReturnOperationInput = { ...request, reason: reason.trim() };
     if (input.exchange) input.exchange.items = input.exchange.items.map((item) => ({ ...item,
       expectedUnitPrice: (() => { const line = quote.replacements.find((entry) => entry.variantId === item.variantId); return line?.listUnitPrice ?? line?.unitPrice ?? ''; })() }));
-    if (charge > 0n && chargeMethod === 'onCredit') input.charge = { cashSessionId: sessionId, onCredit: true,
-      ...(creditCustomer ? { customerId: creditCustomer.id } : {}),
-      payments: downCents > 0n ? [{ method: downMethod, amount: down!, ...(downMethod === 'cash' ? { cashReceived: down! } : {}) }] : [] };
+    const holder = creditCustomer ? { customerId: creditCustomer.id } : {};
+    const used = usedCredit > 0n ? [{ method: 'store_credit' as const, amount: decimalText(usedCredit) }] : [];
+    if (onCredit) input.charge = { cashSessionId: sessionId, onCredit: true, ...holder,
+      payments: [...(downCents > 0n ? [{ method: downMethod, amount: down!, ...(downMethod === 'cash' ? { cashReceived: down! } : {}) }] : []), ...used] };
+    else if (used.length) input.charge = { cashSessionId: sessionId, ...holder, payments: [...(due > 0n
+      ? [{ method: chargeMethod as SalePaymentMethod, amount: decimalText(due), ...(paysCash ? { cashReceived: received! } : {}) }] : []), ...used] };
     else if (charge > 0n && chargeMethod !== 'onCredit') input.charge = { cashSessionId: sessionId, method: chargeMethod, amount: quote.charge,
       ...(chargeMethod === 'cash' ? { cashReceived: received! } : {}) };
     if (credit > 0n) input.debtCreditAmount = quote.debtCredit;
-    if (refund > 0n) input.refund = { cashSessionId: sessionId, payments: Object.entries(allocation)
+    if (refund > 0n) input.refund = { cashSessionId: sessionId, ...(leftCredit > 0n ? { customerId: creditOwner!.id } : {}), payments: Object.entries(allocation)
       .filter(([, value]) => parsePrice(value) && parsePrice(value) !== '0.00')
       .map(([method, value]) => ({ method: method as SalePaymentMethod, amount: parsePrice(value)! })) };
     return input;
@@ -347,10 +376,8 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
     {error && <p className={'pu-alert' + (phase === 'uncertain' ? ' warn' : '')} role="alert">{error}</p>}
     {!loaded && <p className="pu-status" role="status">Consultando la venta…</p>}
     {loaded && 'error' in loaded && <p className="pu-alert" role="alert">{loaded.error}</p>}
-    {data && original && <form className="pu-layout pu-form" noValidate onSubmit={(event) => {
-      event.preventDefault();
-      if ((event.nativeEvent as SubmitEvent).submitter?.dataset.submit === 'operation' && ready && !locked) setReviewing(true);
-    }}>
+    {data && original && /* Not a form: the customer search is one, and the browser reloads the page when a form inside another is sent. */
+      <div className="pu-layout pu-form">
       <div className="pu-main">
         <div className="pu-card">
           <div className="pu-panelhead"><div><h3>1 · Venta original</h3><p>{dates.format(new Date(original.createdAt))} · {data.ticket.storeName}</p></div>
@@ -475,32 +502,53 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
                 {sessions.map((item) => <option key={item.id} value={item.openSessionId!}>{item.name}</option>)}
               </select> : <span className="pu-error">No hay una caja abierta. <a href="#/finanzas/caja">Abrir caja</a></span>}
             </label>}
-            {charge > 0n && <div className="pu-formgrid">
-              <label>Cobrar con<select value={chargeMethod} disabled={locked} onChange={(event) => setChargeMethod(event.target.value as SalePaymentMethod | 'onCredit')}>
-                {(Object.keys(methodLabels) as SalePaymentMethod[]).map((method) => <option key={method} value={method}>{methodLabels[method]}</option>)}
+            {charge > 0n && available > 0n && <label className="sale-credit"><input type="checkbox" checked={useCredit} disabled={locked}
+              onChange={(event) => setUseCredit(event.target.checked)} />
+              <span><b>Usar el saldo a favor de {creditOwner!.name}</b><small>{usedCredit > 0n ? 'Usa ' + show(currency, usedCredit) + (available > usedCredit ? ' y le quedan ' + show(currency, available - usedCredit) : ' y no le queda saldo')
+                : 'Tiene ' + show(currency, available)}</small></span></label>}
+            {charge > 0n && !onCredit && creditCustomer && <p style={{ margin: 0 }}>{holderCredit?.holder === holderId && available === 0n && <><b>{creditCustomer.name}</b> no tiene saldo a favor. </>}
+              <button type="button" className="pu-link" disabled={locked} onClick={() => { setCreditCustomer(null); setUseCredit(false); setChoosingHolder(true); }}>Cambiar cliente</button></p>}
+            {charge > 0n && !onCredit && !creditOwner && (choosingHolder
+              ? <div className="pu-label"><span>¿De qué cliente es el saldo a favor?</span>
+                <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Cliente del saldo a favor" onSelect={(selected) => { setCreditCustomer(selected); setUseCredit(true); setChoosingHolder(false); }} />
+                <button type="button" className="pu-link" disabled={locked} onClick={() => setChoosingHolder(false)}>No usar saldo a favor</button></div>
+              : <div><button type="button" className="pu-link" disabled={locked} onClick={() => setChoosingHolder(true)}>Pagar con saldo a favor de un cliente</button></div>)}
+            {charge > 0n && due === 0n && <p className="pu-note" style={{ margin: 0 }}>El saldo a favor cubre toda la diferencia. Solo queda confirmar.</p>}
+            {due > 0n && <div className="pu-formgrid">
+              <label>{usedCredit > 0n ? 'Cobrar los ' + show(currency, due) + ' que faltan con' : 'Cobrar con'}<select value={chargeMethod} disabled={locked} onChange={(event) => setChargeMethod(event.target.value as SalePaymentMethod | 'onCredit')}>
+                {paymentMethods.map((method) => <option key={method} value={method}>{methodLabels[method]}</option>)}
                 <option value="onCredit">Fiado (a cuenta del cliente)</option></select></label>
               {onCredit && <>
                 <label>Entrega ahora <small className="pu-hint">(opcional)</small><input inputMode="decimal" value={downAmount} disabled={locked} placeholder="0"
-                  aria-invalid={downCents < 0n || downCents >= charge || undefined} onChange={(event) => setDownAmount(event.target.value)} /></label>
+                  aria-invalid={downCents < 0n || downCents >= due || undefined} onChange={(event) => setDownAmount(event.target.value)} /></label>
                 {downCents > 0n && <label>Entrega con<select value={downMethod} disabled={locked} onChange={(event) => setDownMethod(event.target.value as SalePaymentMethod)}>
-                  {(Object.keys(methodLabels) as SalePaymentMethod[]).map((method) => <option key={method} value={method}>{methodLabels[method]}</option>)}</select></label>}
+                  {paymentMethods.map((method) => <option key={method} value={method}>{methodLabels[method]}</option>)}</select></label>}
               </>}
-              {chargeMethod === 'cash' && <label>Efectivo recibido<input inputMode="decimal" value={cashReceived} disabled={locked} placeholder={formatAmount(quote.charge)}
-                aria-invalid={Boolean(cashReceived) && (!received || cents(received) < charge) || undefined} onChange={(event) => setCashReceived(event.target.value)} />
+              {paysCash && <label>Efectivo recibido<input inputMode="decimal" value={cashReceived} disabled={locked} placeholder={formatAmount(decimalText(due))}
+                aria-invalid={Boolean(cashReceived) && (!received || cents(received) < due) || undefined} onChange={(event) => setCashReceived(event.target.value)} />
                 {change > 0n && <span className="pu-hint">Vuelto: {show(currency, change)}</span>}</label>}
             </div>}
-            {charge > 0n && onCredit && <div className="pu-label">
-              {creditOwner ? <p className="pu-note" style={{ margin: 0 }}>Quedan {show(currency, charge - (downCents > 0n ? downCents : 0n))} a cuenta de <b>{creditOwner.name}</b>.
+            {onCredit && <div className="pu-label">
+              {creditOwner ? <p className="pu-note" style={{ margin: 0 }}>Quedan {show(currency, due - (downCents > 0n ? downCents : 0n))} a cuenta de <b>{creditOwner.name}</b>.
                 {' '}<button type="button" className="pu-link" disabled={locked} onClick={() => setCreditCustomer(null)} hidden={!creditCustomer}>Cambiar cliente</button></p>
                 : <><span>¿A qué cliente se anota el fiado?</span>
                   <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Cliente del fiado" onSelect={(selected) => setCreditCustomer(selected)} /></>}
             </div>}
-            {refund > 0n && <div className="pu-label"><span>Reintegro de {show(currency, quote.refund)} con los medios del pago original</span>
-              {quote.refundOptions.length === 0 && <span className="pu-error">La venta no tiene cobros disponibles para reintegrar.</span>}
-              <div className="pu-formgrid">{quote.refundOptions.map((option: SalePayment) => <label key={option.method}>{methodLabels[option.method]} <small className="pu-hint">hasta {show(currency, option.amount)}</small>
+            {refund > 0n && <div className="pu-label"><span>¿Qué hacés con los {show(currency, quote.refund)} a favor del cliente?</span>
+              <div className="pu-segment" role="radiogroup" aria-label="Qué hacer con lo que queda a favor" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 10 }}>
+                {([[false, 'Devolver la plata', 'Con los medios con que pagó'], [true, 'Dejar saldo a favor', 'Para que lo use en otra compra']] as const).map(([value, title, hint]) =>
+                  <button key={title} type="button" role="radio" aria-checked={keepCredit === value} className="pu-choice" disabled={locked}
+                    onClick={() => { setKeepCredit(value); setAllocation(refundAllocation(quote, value)); }}><b>{title}</b><small>{hint}</small></button>)}
+              </div>
+              {!keepCredit && <div className="pu-formgrid">{[...quote.refundOptions, ...(quote.refundOptions.reduce((total, option) => total + cents(option.amount), 0n) < refund
+                ? [{ method: 'store_credit' as const, amount: quote.refund }] : [])].map((option: SalePayment) => <label key={option.method}>{methodLabels[option.method]} <small className="pu-hint">hasta {show(currency, option.amount)}</small>
                 <input inputMode="decimal" value={allocation[option.method] ?? ''} disabled={locked} aria-label={'Reintegro en ' + methodLabels[option.method]}
-                  onChange={(event) => setAllocation((value) => ({ ...value, [option.method]: event.target.value }))} /></label>)}</div>
-              {quote.refundOptions.some((option) => option.method !== 'cash' && cents(allocation[option.method] && parsePrice(allocation[option.method]) || '0.00') > 0n) &&
+                  onChange={(event) => setAllocation((value) => ({ ...value, [option.method]: event.target.value }))} /></label>)}</div>}
+              {leftCredit > 0n && (creditOwner ? <p style={{ margin: 0 }}>Le quedan <b>{show(currency, leftCredit)}</b> a favor a <b>{creditOwner.name}</b>.
+                {' '}<button type="button" className="pu-link" disabled={locked} onClick={() => setCreditCustomer(null)} hidden={!creditCustomer}>Cambiar cliente</button></p>
+                : <><span>¿A qué cliente le queda el saldo?</span>
+                  <CustomerPicker storeId={storeId} disabled={locked} selection={null} label="Cliente del saldo a favor" onSelect={(selected) => setCreditCustomer(selected)} /></>)}
+              {quote.refundOptions.some((option) => option.method !== 'cash' && !keepCredit && cents(allocation[option.method] && parsePrice(allocation[option.method]) || '0.00') > 0n) &&
                 <p className="pu-hint">Los reintegros por transferencia, tarjeta o QR no salen del efectivo de la caja. El sistema no revierte pagos con tarjeta: hacelo en el procesador y registralo acá.</p>}
             </div>}
           </div>
@@ -514,17 +562,19 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
             <li><span>Vuelven</span><b>{chosen.reduce((total, line) => total + line.quantity!, 0)} u.</b></li>
             <li><span>A revisión</span><b>{chosen.filter((line) => line.row.condition === 'quarantine').reduce((total, line) => total + line.quantity!, 0)} u.</b></li>
             {mode === 'exchange' && <li><span>Se lleva</span><b>{replacementRows.reduce((total, row) => total + (row.quantity ?? 0), 0)} u.</b></li>}
-            <li><span>Cobro</span><b>{quote ? show(currency, quote.charge) : '—'}</b></li>
+            {usedCredit > 0n && <li><span>Con saldo a favor</span><b>{show(currency, usedCredit)}</b></li>}
+            <li><span>Cobro</span><b>{quote ? show(currency, due) : '—'}</b></li>
             <li><span>Descuento del fiado</span><b>{quote ? show(currency, quote.debtCredit) : '—'}</b></li>
-            <li className="total"><span>Reintegro</span><b>{quote ? show(currency, quote.refund) : '—'}</b></li>
+            {leftCredit > 0n && <li><span>Queda a favor</span><b>{show(currency, leftCredit)}</b></li>}
+            <li className="total"><span>Reintegro</span><b>{quote ? show(currency, refund - leftCredit) : '—'}</b></li>
           </ul>
           {request && !quote && !current?.error && <p className="pu-hint" role="status">Calculando la diferencia…</p>}
           {problems.length > 0 && chosen.length > 0 && <ul className="pu-hint" style={{ paddingLeft: 18, margin: '12px 0 0' }}>{problems.map((item) => <li key={item}>{item}</li>)}</ul>}
-          <button ref={confirmButton} type="submit" data-submit="operation" className="pu-btn primary wide" disabled={!ready || locked}>Revisar y confirmar</button>
+          <button ref={confirmButton} type="button" className="pu-btn primary wide" disabled={!ready || locked} onClick={() => setReviewing(true)}>Revisar y confirmar</button>
           <button type="button" className="pu-btn wide" disabled={phase === 'saving'} onClick={onClose}>Cancelar</button>
         </div>
       </aside>
-    </form>}
+    </div>}
     {reviewing && quote && <Modal title="Confirmar operación" returnTo={confirmButton.current} busy={phase === 'saving'} onClose={() => { if (phase === 'edit') setReviewing(false); }}
       footer={<>
         <button type="button" className="pu-btn" disabled={phase !== 'edit'} onClick={() => setReviewing(false)}>Volver a editar</button>
@@ -538,10 +588,13 @@ export function ReturnOperation({ sale, storeId, registers, locations, timezone,
         <b>{show(currency, cents(line.item.unitPrice) * BigInt(line.quantity!))}</b></div>)}
       {mode === 'exchange' && quote.replacements.map((line) => <div key={line.variantId} className="pu-statrow"><div><b>Se lleva: {line.product}</b>
         <span className="sub">{[line.size, line.color].filter(Boolean).join(' · ')} · {line.quantity} u.</span></div><b>{show(currency, line.subtotal)}</b></div>)}
-      <div className="pu-note"><p>{charge > 0n && onCredit ? (downCents > 0n ? 'El cliente entrega ' + show(currency, down!) + ' y quedan ' : 'Quedan ') + show(currency, charge - (downCents > 0n ? downCents : 0n)) + ' a cuenta de ' + (creditOwner?.name ?? 'el cliente') + '.'
-        : charge > 0n ? 'El cliente paga ' + show(currency, quote.charge) + ' con ' + methodLabels[chargeMethod as SalePaymentMethod].toLowerCase() + '.'
+      <div className="pu-note"><p>{usedCredit > 0n && 'Usa ' + show(currency, usedCredit) + ' del saldo a favor de ' + creditOwner!.name + '. '}
+        {onCredit ? (downCents > 0n ? 'El cliente entrega ' + show(currency, down!) + ' y quedan ' : 'Quedan ') + show(currency, due - (downCents > 0n ? downCents : 0n)) + ' a cuenta de ' + (creditOwner?.name ?? 'el cliente') + '.'
+        : due > 0n ? 'El cliente paga ' + show(currency, due) + ' con ' + methodLabels[chargeMethod as SalePaymentMethod].toLowerCase() + '.'
+        : charge > 0n ? 'No paga nada más.'
         : refund + credit === 0n ? 'Sin diferencia: no hay cobro ni reintegro.'
-          : [credit > 0n && 'Se descuentan ' + show(currency, quote.debtCredit) + ' del fiado.', refund > 0n && 'Se reintegran ' + show(currency, quote.refund) + '.'].filter(Boolean).join(' ')}
+          : [credit > 0n && 'Se descuentan ' + show(currency, quote.debtCredit) + ' del fiado.', refund > leftCredit && 'Se reintegran ' + show(currency, refund - leftCredit) + '.',
+            leftCredit > 0n && 'Le quedan ' + show(currency, leftCredit) + ' a favor a ' + (creditOwner?.name ?? 'el cliente') + '.'].filter(Boolean).join(' ')}
         {' '}Todo se registra en una sola operación.</p></div>
     </Modal>}
   </section>;
@@ -588,8 +641,8 @@ function OperationResult({ result, data, timezone, onFinish }: {
           {charge.change && charge.change !== '0.00' && <><dt>Vuelto</dt><dd>{show(currency, charge.change)}</dd></>}</>}
         {credits.map((item) => <span key={item.id} style={{ display: 'contents' }}><dt>Descontado del fiado</dt><dd>{show(currency, item.amount)}</dd>
           <dt>Saldo del fiado</dt><dd>{show(currency, item.balanceAfter)}</dd></span>)}
-        {refund && <><dt>Reintegrado</dt><dd>{show(currency, refund.amount)}</dd>
-          {refund.payments.map((payment) => <span key={payment.method} style={{ display: 'contents' }}><dt>· {methodLabels[payment.method]}</dt><dd>{show(currency, payment.amount)}</dd></span>)}</>}
+        {refund && <><dt>{refund.method === 'store_credit' ? 'Queda a favor' : 'Reintegrado'}</dt><dd>{show(currency, refund.amount)}</dd>
+          {refund.payments.map((payment) => <span key={payment.method} style={{ display: 'contents' }}><dt>· {payment.method === 'store_credit' ? 'A favor de ' + (refund.creditCustomer || 'el cliente') : methodLabels[payment.method]}</dt><dd>{show(currency, payment.amount)}</dd></span>)}</>}
         {exchange?.credit && <><dt>A cuenta ({exchange.credit.customerName})</dt><dd>{show(currency, exchange.credit.amount)}</dd></>}
         {!charge && !refund && !credits.length && <><dt>Diferencia</dt><dd>{show(currency, '0.00')}</dd></>}
       </dl>
@@ -607,7 +660,7 @@ function OperationResult({ result, data, timezone, onFinish }: {
         <dl className="pu-facts">
           <div><dt>Vuelven</dt><dd>{result.items.reduce((total, item) => total + item.quantity, 0)} u.</dd></div>
           {exchange && <div><dt>Se lleva</dt><dd>{exchange.items.reduce((total, item) => total + item.quantity, 0)} u.</dd></div>}
-          <div><dt>{charge ? 'Cobrado' : refund ? 'Reintegrado' : credits.length ? 'Descontado del fiado' : 'Diferencia'}</dt>
+          <div><dt>{charge ? 'Cobrado' : refund ? (refund.method === 'store_credit' ? 'Queda a favor' : 'Reintegrado') : credits.length ? 'Descontado del fiado' : 'Diferencia'}</dt>
             <dd>{show(currency, charge?.amount ?? refund?.amount ?? credits[0]?.amount ?? '0.00')}</dd></div>
           {credits.length > 0 && refund && <div><dt>Descontado del fiado</dt><dd>{show(currency, credits[0].amount)}</dd></div>}
           {exchange?.credit && <div><dt>A cuenta ({exchange.credit.customerName})</dt><dd>{show(currency, exchange.credit.amount)}</dd></div>}
@@ -626,8 +679,8 @@ function OperationResult({ result, data, timezone, onFinish }: {
                 <td data-label="Detalle">{exchange.credit.customerName}</td><td data-label="Importe" className="num">{show(currency, exchange.credit.amount)}</td></tr>}
               {credits.map((item) => <tr key={item.id}><th scope="row">Descuento del fiado<small>Saldo: {show(currency, item.balanceAfter)}</small></th>
                 <td data-label="Detalle">Cuenta corriente</td><td data-label="Importe" className="num">{show(currency, item.amount)}</td></tr>)}
-              {refund?.payments.map((payment) => <tr key={'r' + payment.method}><th scope="row">Reintegro<small>{payment.method === 'cash' ? 'Sale de la caja' : 'No mueve efectivo'}</small></th>
-                <td data-label="Detalle">{methodLabels[payment.method]}</td><td data-label="Importe" className="num">{show(currency, payment.amount)}</td></tr>)}
+              {refund?.payments.map((payment) => <tr key={'r' + payment.method}><th scope="row">{payment.method === 'store_credit' ? 'Saldo a favor' : 'Reintegro'}<small>{payment.method === 'cash' ? 'Sale de la caja' : 'No mueve efectivo'}</small></th>
+                <td data-label="Detalle">{payment.method === 'store_credit' ? refund.creditCustomer : methodLabels[payment.method]}</td><td data-label="Importe" className="num">{show(currency, payment.amount)}</td></tr>)}
             </tbody>
           </table>
         </div>

@@ -146,3 +146,20 @@ main.app-shell.commercial-shell .cd-actions :is(a, button) { color: var(--side);
   main.app-shell.commercial-shell .cd { grid-template-columns: minmax(0, 1fr); }
   .cd-main > p.cd-card { display: none; }
 }
+
+/* Balance in favour */
+main.app-shell.commercial-shell .cd-credit { background: #e3f1e7; color: #1e5c40; }
+.cd-credit-box { display: grid; gap: 12px; }
+.cd-credit-box p { margin: 0; }
+.cd-reason { display: grid; gap: 6px; max-width: 420px; }
+.cd-credit-moves summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.cd-credit-moves ul { list-style: none; margin: 0; padding: 0; }
+.cd-credit-moves li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.cd-credit-moves li div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.cd-credit-moves strong { white-space: nowrap; }
+.cd-credit-moves strong[data-tone="in"] { color: #1e5c40; }
+.cd-credit-moves strong[data-tone="out"] { color: #8f2017; }
+main.app-shell.commercial-shell .cd-credit-box .cd-actions .cd-primary { background: var(--green); border-color: var(--green); color: #fff; width: auto; text-align: center; }
+main.app-shell.commercial-shell .cd-credit-box .cd-money input { border: 0; box-shadow: none; }
+.cd-credit-moves a { color: inherit; }
+main.app-shell.commercial-shell .cd-list .cd-credit { background: #fff; }

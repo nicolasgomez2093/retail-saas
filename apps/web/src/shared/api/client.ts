@@ -309,7 +309,12 @@ export type CashSessionSummary = {
 };
 export type CashMovementInput = { storeId: string; type: 'manual_in' | 'manual_out'; amount: string; reason: string };
 
-export type Customer = { id: string; name: string; phone: string; email: string; address: string; document: string; wholesale?: boolean };
+export type Customer = { id: string; name: string; phone: string; email: string; address: string; document: string; wholesale?: boolean; storeCredit?: string };
+/** A customer's balance in favour. What goes out is negative. */
+export type CustomerCredit = {
+  currency: string; balance: string; hasMore: boolean; canAdjust: boolean;
+  items: { kind: 'return' | 'sale' | 'receivable' | 'exchange' | 'manual'; amount: string; saleId: string | null; saleNumber: string | null; reason: string; recordedBy: string; createdAt: string }[];
+};
 /** Email, address and document left out keep what the customer already had. */
 export type CustomerInput = { name: string; phone: string; email?: string; address?: string; document?: string; wholesale?: boolean };
 export type CustomerSummary = { customerId: string; lastPurchase: string | null; balances: { currency: string; amount: string }[] };
@@ -340,7 +345,8 @@ export type ReceivablePayment = SalePayment & {
 };
 export type ReceivablePaymentPage = { items: ReceivablePayment[]; debtCredits: ReturnDebtCredit[]; hasMore: boolean; outstandingAmount: string };
 
-export type SalePaymentMethod = 'cash' | 'transfer' | 'debit' | 'credit' | 'qr';
+/** store_credit uses, or leaves, the customer's balance in favour: it is not money of the register. */
+export type SalePaymentMethod = 'cash' | 'transfer' | 'debit' | 'credit' | 'qr' | 'store_credit';
 export type SalePayment = { method: SalePaymentMethod; amount: string };
 export type ReservationDepositInput = { storeId: string; cashSessionId: string; method: SalePaymentMethod; amount: string };
 export type ReservationDeposit = SalePayment & { id: string; cashSessionId: string; createdBy: string; createdAt: string };
@@ -367,7 +373,7 @@ export type SaleInput = {
 );
 export type SaleCustomer = { id: string; name: string; document: string };
 /** Percent per payment method for the whole cart: e.g. { cash: -10, credit: 15 }. */
-export type PaymentAdjustments = Record<SalePaymentMethod, number>;
+export type PaymentAdjustments = Record<Exclude<SalePaymentMethod, 'store_credit'>, number>;
 /** Wholesale sales: cash discount (negative percent) and from how many units a sale is wholesale (0 = only marked customers). */
 export type WholesaleSettings = { cashPercent: number; minUnits: number };
 export type Sale = {
@@ -381,7 +387,7 @@ export type ReturnDisposition = 'sellable' | 'quarantine';
 export type ReturnQuantity = { variantId: string; locationId: string; disposition: ReturnDisposition; quantity: number };
 export type ReturnInput = { storeId: string; reason: string; items: ReturnQuantity[]; sourceExchangeId?: string };
 export type ReturnDebtCredit = { id: string; returnId: string; amount: string; balanceAfter: string; createdBy: string; createdAt: string };
-export type ReturnRefund = { id: string; returnId: string; cashSessionId: string; method: SalePaymentMethod | null; amount: string; createdBy: string; createdAt: string; payments: SalePayment[] };
+export type ReturnRefund = { creditCustomer?: string; id: string; returnId: string; cashSessionId: string; method: SalePaymentMethod | null; amount: string; createdBy: string; createdAt: string; payments: SalePayment[] };
 type ExchangeChargePayment = SalePayment & { cashReceived?: string };
 export type ExchangeCharge = {
   cashSessionId: string; method: SalePaymentMethod | null; amount: string; cashReceived?: string; change?: string;
@@ -389,7 +395,9 @@ export type ExchangeCharge = {
 };
 export type ReturnExchangeInput = Pick<SaleInput, 'storeId' | 'locationId' | 'items'> & {
   debtCreditAmount?: string;
-  charge?: { cashSessionId: string } & (ExchangeChargePayment | { payments: ExchangeChargePayment[] }
+  charge?: { cashSessionId: string } & (ExchangeChargePayment
+    /** customerId: whose balance pays the store_credit part, or the customer of the original sale. */
+    | { customerId?: string; payments: ExchangeChargePayment[] }
     /** The unpaid part becomes a fiado of customerId, or of the customer of the original sale. */
     | { onCredit: true; customerId?: string; payments: ExchangeChargePayment[] });
   refund?: { cashSessionId: string; payments: SalePayment[] };
@@ -423,7 +431,8 @@ export type ReturnOperationInput = {
   /** direct: the replacements take exactly the value of what comes back (no charge, no refund). */
   exchange?: { locationId: string; items: SaleInput['items']; direct?: boolean };
   charge?: ReturnExchangeInput['charge'];
-  refund?: { cashSessionId: string; payments: SalePayment[] };
+  /** customerId: who gets the part left as store_credit. */
+  refund?: { cashSessionId: string; payments: SalePayment[]; customerId?: string };
   debtCreditAmount?: string;
 };
 export type ReturnPreview = {
@@ -853,6 +862,13 @@ export const api = {
   ),
   createCustomer: (storeId: string, input: CustomerInput) =>
     request<Customer>('/customers', json('POST', { storeId, ...input })),
+  customerCredit: (storeId: string, customerId: string, offset = 0) => request<CustomerCredit>(
+    '/customers/' + encodeURIComponent(customerId) + '/credit?' + new URLSearchParams({ store_id: storeId, offset: String(offset) }),
+  ),
+  adjustCustomerCredit: (customerId: string, input: { storeId: string; amount: string; remove: boolean; reason: string }, key: string) => request<CustomerCredit>(
+    '/customers/' + encodeURIComponent(customerId) + '/credit',
+    { ...json('POST', input), headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key } },
+  ),
   updateCustomer: (storeId: string, customerId: string, input: CustomerInput) =>
     request<Customer>('/customers/' + encodeURIComponent(customerId), json('PATCH', { storeId, ...input })),
   reservations: (storeId: string, status: ReservationStatus, offset: number) => request<{ items: Reservation[]; hasMore: boolean }>(
